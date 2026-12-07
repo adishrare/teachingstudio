@@ -6,6 +6,7 @@ import Link from "next/link";
 import { PublicHeader } from "@/components/PublicHeader";
 import { PublicFooter } from "@/components/PublicFooter";
 import { getSupabaseClient, GOOGLE_SIGNIN_SCOPES, isSupabaseConfigured } from "@/lib/supabase";
+import { rememberNextFromUrl, takeNextPath } from "@/lib/workspace";
 import { otpEmailSchema } from "@/lib/validation";
 import { setDemoSession } from "@/lib/store";
 
@@ -31,6 +32,7 @@ export default function LoginPage() {
       return;
     }
     setLoading(true);
+    rememberNextFromUrl();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
@@ -46,6 +48,7 @@ export default function LoginPage() {
 
   async function handleOtpSubmit(e: React.FormEvent) {
     e.preventDefault();
+    rememberNextFromUrl();
     setMessage(null);
     if (!consentChecked) {
       setMessage({ type: "err", text: "Please accept the Privacy Notice before signing in." });
@@ -100,7 +103,7 @@ export default function LoginPage() {
       if (error) {
         setMessage({ type: "err", text: "Invalid or expired OTP. Please try again." });
       } else {
-        router.push("/dashboard/");
+        router.push(takeNextPath() ?? "/dashboard/");
       }
     }
     setLoading(false);
@@ -108,6 +111,7 @@ export default function LoginPage() {
 
   async function handlePasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
+    rememberNextFromUrl();
     setMessage(null);
     if (!consentChecked) {
       setMessage({ type: "err", text: "Please accept the Privacy Notice before signing in." });
@@ -129,7 +133,7 @@ export default function LoginPage() {
       setLoading(false);
       return;
     }
-    router.push("/dashboard/");
+    router.push(takeNextPath() ?? "/dashboard/");
   }
 
   function handleLocalPreviewLogin() {
@@ -142,7 +146,7 @@ export default function LoginPage() {
       fullName: "Dr. Pilot Faculty",
       role: "teacher",
     });
-    router.push("/dashboard/");
+    router.push(takeNextPath() ?? "/dashboard/");
   }
 
   return (

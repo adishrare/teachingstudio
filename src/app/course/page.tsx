@@ -13,6 +13,8 @@ import {
   Users,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
+import { canTeach, getCurrentUser, loadWorkspace, mergeRemoteWorkspace, persistWorkspace } from "@/lib/workspace";
 import {
   BLOOM_LEVELS,
   computeBlueprint,
@@ -27,13 +29,9 @@ import {
 import {
   cleanText,
   createId,
-  getDemoSession,
-  loadWorkspaceState,
-  saveWorkspaceState,
   type WorkspaceState,
 } from "@/lib/store";
 import { courseOutcomeSchema, studentSchema } from "@/lib/validation";
-import { isSupabaseConfigured } from "@/lib/supabase";
 import { SyllabusPanel } from "@/components/course/SyllabusPanel";
 import { LessonPlanPanel } from "@/components/course/LessonPlanPanel";
 import { AttendancePanel } from "@/components/course/AttendancePanel";
@@ -64,6 +62,7 @@ function CourseWorkspaceInner() {
   const courseId = searchParams.get("id") ?? "";
 
   const [state, setState] = useState<WorkspaceState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<string>("dashboard");
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -89,20 +88,22 @@ function CourseWorkspaceInner() {
 
   useEffect(() => {
     async function init() {
-      const demo = getDemoSession();
-      if (!demo && isSupabaseConfigured) {
-        const { getSupabaseClient } = await import("@/lib/supabase");
-        const supabase = getSupabaseClient();
-        const { data } = await supabase!.auth.getSession();
-        if (!data.session) {
-          router.push("/login/");
-          return;
-        }
-      } else if (!demo && !isSupabaseConfigured) {
+      const user = await getCurrentUser();
+      if (!user) {
         router.push("/login/");
         return;
       }
-      const loaded = loadWorkspaceState();
+      if (!canTeach(user)) {
+        router.push("/student/");
+        return;
+      }
+      let loaded: WorkspaceState;
+      try {
+        loaded = await loadWorkspace(user);
+      } catch (e) {
+        setLoadError(e instanceof Error ? e.message : String(e));
+        return;
+      }
       setState(loaded);
       const cos = loaded.courseOutcomes.filter((c) => c.courseId === courseId);
       if (cos[0]) setItemCoId(cos[0].id);
@@ -110,7 +111,8 @@ function CourseWorkspaceInner() {
     init();
   }, [courseId, router]);
 
-  if (!state) return null;
+  if (loadError) return <LoadErrorScreen message={loadError} />;
+  if (!state) return <LoadingScreen />;
 
   const course = state.courses.find((c) => c.id === courseId) ?? state.courses[0];
   if (!course) {
@@ -128,9 +130,14 @@ function CourseWorkspaceInner() {
   const courseCos = state.courseOutcomes.filter((co) => co.courseId === course.id);
   const yearNorm = DEFAULT_BAND_NORMS[course.yearOfStudy] ?? DEFAULT_BAND_NORMS[1]!;
 
+  function mergeRemote(update: (prev: WorkspaceState) => WorkspaceState) {
+    mergeRemoteWorkspace(update);
+    setState((prev) => (prev ? update(prev) : prev));
+  }
+
   function updateState(next: WorkspaceState) {
     setState(next);
-    saveWorkspaceState(next);
+    persistWorkspace(next);
   }
 
   function handleAddStudent(e: React.FormEvent) {
@@ -642,7 +649,7 @@ function CourseWorkspaceInner() {
           )}
 
           {activeSection === "ca" && (
-            <ContinuousAssessmentPanel course={course} state={state} onUpdateState={updateState} />
+            <ContinuousAssessmentPanel course={course} state={state} onUpdateState={updateState} onRemoteUpdate={mergeRemote} />
           )}
 
           {activeSection === "tests" && (

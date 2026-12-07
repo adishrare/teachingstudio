@@ -170,12 +170,14 @@ d("migrations, roles and live Continuous Assessment", () => {
     expect(tok.token).toHaveLength(24);
 
     expect(await rpc(student, "ca_join", [sessionId, "0".repeat(24), "device-aaaa-1111"])).toMatchObject({ ok: false, error: "invalid_token" });
+    expect(await rpc(student, "ca_submit", [sessionId, questionId, 1, "nonce-0000-zzzz", 1000])).toMatchObject({ ok: false, error: "not_joined" });
     expect(await rpc(outsider, "ca_join", [sessionId, tok.token, "device-cccc-3333"])).toMatchObject({ ok: false, error: "not_enrolled" });
     expect(await rpc(student, "ca_join", [sessionId, tok.token, "device-aaaa-1111"])).toMatchObject({ ok: true });
     expect(await rpc(student, "ca_join", [sessionId, tok.token, "device-bbbb-2222"])).toMatchObject({ ok: false, error: "other_device" });
 
     const live = (await rpc(student, "ca_live_state", [sessionId])) as Record<string, any>;
     expect(live.state).toBe("question_open");
+    expect(live.verified).toBe(true);
     expect(live.question.text).toContain("ROC");
     expect(live.question).not.toHaveProperty("correctIndex");
     expect(JSON.stringify(live)).not.toContain("correct");
@@ -188,18 +190,69 @@ d("migrations, roles and live Continuous Assessment", () => {
     ).rejects.toThrow(/row-level security/);
 
     // A claimed response time longer than the server elapsed time is replaced (CA-53)
-    const sub = await rpc(student, "ca_submit", [sessionId, questionId, 1, tok.token, "nonce-0001-aaaa", 999999]);
+    const sub = await rpc(student, "ca_submit", [sessionId, questionId, 1, "nonce-0001-aaaa", 999999]);
     expect(sub).toEqual({ ok: true });
     const resp = await sql("select is_correct, marks, time_source, response_time_ms from public.ca_responses where session_id = $1", [sessionId]);
     expect(resp.rows[0]).toMatchObject({ is_correct: true, time_source: "estimated" });
     expect(Number(resp.rows[0].marks)).toBe(1);
     expect(resp.rows[0].response_time_ms).toBeLessThan(5000);
 
-    expect(await rpc(student, "ca_submit", [sessionId, questionId, 2, tok.token, "nonce-0002-bbbb", 1000])).toMatchObject({ ok: false, error: "already_answered" });
+    expect(await rpc(student, "ca_submit", [sessionId, questionId, 2, "nonce-0002-bbbb", 1000])).toMatchObject({ ok: false, error: "already_answered" });
 
     // The teacher sees the response; the student sees only their own
     const t = await as(teacher, () => sql("select count(*)::int as n from public.ca_responses where session_id = $1", [sessionId]));
     expect(t.rows[0].n).toBe(1);
+  });
+
+  it("hides model answers and enforces assignment deadlines and locks", async () => {
+    const asgId = await as(teacher, async () => {
+      const r = await sql(
+        `insert into public.assignments (course_id, title, state, due_at, questions_json)
+         values ($1, 'Assignment 1', 'open', now() + interval '1 day',
+           '[{"id":"q1","prompt":"Derive the DTFT of a[n]","coId":"x","bloomLevel":4,"verb":"derive","marks":5,"modelAnswer":"SECRET MODEL ANSWER"}]')
+         returning id`,
+        [courseId]
+      );
+      return r.rows[0].id as string;
+    });
+
+    // Direct reads of assignments are blocked for students; the function strips model answers
+    const direct = await as(student, () => sql("select * from public.assignments"));
+    expect(direct.rowCount).toBe(0);
+    const mine = (await rpc(student, "my_assignment", [asgId])) as Record<string, any>;
+    expect(mine.ok).toBe(true);
+    expect(JSON.stringify(mine)).not.toContain("SECRET MODEL ANSWER");
+    expect(mine.assignment.questions[0].prompt).toContain("DTFT");
+
+    const sid = mine.studentId as string;
+    // Draft, then submit
+    await as(student, () =>
+      sql("insert into public.assignment_submissions (assignment_id, question_id, student_id, answer_text, status) values ($1, 'q1', $2, 'draft text', 'draft')", [asgId, sid])
+    );
+    await as(student, () =>
+      sql("update public.assignment_submissions set answer_text = 'final', status = 'submitted' where assignment_id = $1", [asgId])
+    );
+    const sub = await sql("select status, submitted_at from public.assignment_submissions where assignment_id = $1", [asgId]);
+    expect(sub.rows[0].status).toBe("submitted");
+    expect(sub.rows[0].submitted_at).not.toBeNull();
+
+    // No edits after submission, no deletes
+    await expect(
+      as(student, () => sql("update public.assignment_submissions set answer_text = 'changed' where assignment_id = $1", [asgId]))
+    ).rejects.toThrow(/already been submitted/);
+    const del = await as(student, () => sql("delete from public.assignment_submissions where assignment_id = $1", [asgId]));
+    expect(del.rowCount).toBe(0);
+
+    // After the deadline (no late window) new answers are refused
+    await sql("update public.assignments set due_at = now() - interval '1 hour', questions_json = questions_json || '[{\"id\":\"q2\",\"prompt\":\"p\",\"marks\":1}]' where id = $1", [asgId]);
+    await expect(
+      as(student, () =>
+        sql("insert into public.assignment_submissions (assignment_id, question_id, student_id, answer_text, status) values ($1, 'q2', $2, 'late', 'submitted')", [asgId, sid])
+      )
+    ).rejects.toThrow(/deadline/);
+
+    // The outsider sees nothing
+    expect(await rpc(outsider, "my_assignment", [asgId])).toMatchObject({ ok: false, error: "not_enrolled" });
   });
 
   it("keeps one teacher's courses and answers hidden from another teacher", async () => {
@@ -223,8 +276,7 @@ d("migrations, roles and live Continuous Assessment", () => {
 
   it("refuses answers once the question is closed", async () => {
     await as(teacher, () => sql("update public.ca_sessions set state = 'question_closed' where id = $1", [sessionId]));
-    const tok = (await rpc(teacher, "ca_current_token", [sessionId])) as { token: string };
-    const r = await rpc(outsider, "ca_submit", [sessionId, questionId, 1, tok.token, "nonce-0003-cccc", 1000]);
+    const r = await rpc(outsider, "ca_submit", [sessionId, questionId, 1, "nonce-0003-cccc", 1000]);
     expect(r).toMatchObject({ ok: false, error: "not_enrolled" });
     const live = (await rpc(student, "ca_live_state", [sessionId])) as Record<string, any>;
     expect(live.question).toBeNull();

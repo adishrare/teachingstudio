@@ -1,0 +1,689 @@
+/**
+ * Mapping between the app's workspace objects (camelCase) and Supabase rows (snake_case).
+ * One TableSpec per collection. Used by workspace-sync.ts to load and to save changes.
+ */
+import { deriveBand, type BloomLevel } from "../assessment-framework";
+import type {
+  AcademicYear,
+  AssignmentEvaluation,
+  AssignmentRecord,
+  AssignmentSubmission,
+  AttendanceEntry,
+  AttendanceSession,
+  CAParticipant,
+  CAResponse,
+  CASession,
+  Course,
+  CourseOutcome,
+  QuestionItem,
+  Semester,
+  StudentGroup,
+  SyllabusDoc,
+  SyllabusTopic,
+  TeacherProfile,
+  TestMark,
+  TestRecord,
+  WorkspaceState,
+} from "../store";
+
+export type Row = Record<string, unknown>;
+
+export interface SyncContext {
+  userId: string;
+}
+
+export interface TableSpec<T> {
+  /** Supabase table name */
+  table: string;
+  /** Workspace collection */
+  collection: keyof WorkspaceState;
+  /** Stable key of an item in the collection */
+  key: (item: T) => string;
+  toRow: (item: T, ctx: SyncContext) => Row;
+  fromRow: (row: Row) => T;
+  /** Columns for upsert conflict resolution (default "id") */
+  onConflict?: string;
+  /** Columns identifying a row for deletion */
+  deleteMatch: (item: T) => Row;
+  /** Rows written by the server (students' live answers): never deleted by a teacher's save */
+  noDelete?: boolean;
+}
+
+const nul = (v: unknown) => (v === "" || v === undefined ? null : v);
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const optStr = (v: unknown) => (v === null || v === undefined || v === "" ? undefined : String(v));
+const num = (v: unknown, d = 0) => (v === null || v === undefined || v === "" ? d : Number(v));
+const optNum = (v: unknown) => (v === null || v === undefined || v === "" ? undefined : Number(v));
+const dateOnly = (v: unknown) => (v ? String(v).slice(0, 10) : "");
+const clampTime = (v: number) => Math.min(120, Math.max(15, Math.round(v || 30)));
+
+export const academicYears: TableSpec<AcademicYear> = {
+  table: "academic_years",
+  collection: "academicYears",
+  key: (x) => x.id,
+  toRow: (x, ctx) => ({ id: x.id, teacher_id: ctx.userId, label: x.label }),
+  fromRow: (r) => ({ id: str(r.id), label: str(r.label) }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const semesters: TableSpec<Semester> = {
+  table: "semesters",
+  collection: "semesters",
+  key: (x) => x.id,
+  toRow: (x, ctx) => ({
+    id: x.id,
+    academic_year_id: x.academicYearId,
+    teacher_id: ctx.userId,
+    name: x.name,
+    commencement_date: nul(x.commencementDate),
+    duration_weeks: x.durationWeeks ?? null,
+    status: x.status,
+    ended_at: nul(x.endedAt),
+    ended_by: x.endedBy ?? null,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    academicYearId: str(r.academic_year_id),
+    name: r.name as Semester["name"],
+    commencementDate: dateOnly(r.commencement_date),
+    durationWeeks: optNum(r.duration_weeks),
+    status: r.status as Semester["status"],
+    endedAt: optStr(r.ended_at),
+    endedBy: (r.ended_by as Semester["endedBy"]) ?? undefined,
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const courses: TableSpec<Course> = {
+  table: "courses",
+  collection: "courses",
+  key: (x) => x.id,
+  toRow: (x, ctx) => ({
+    id: x.id,
+    semester_id: x.semesterId,
+    teacher_id: ctx.userId,
+    name: x.name,
+    code: x.code,
+    semester_number: x.semesterNumber,
+    year_of_study: x.yearOfStudy,
+    section: nul(x.section),
+    course_type: x.courseType,
+    weekly_schedule: x.weeklySchedule ?? [],
+    internal_full_marks: x.internalFullMarks ?? null,
+    external_full_marks: x.externalFullMarks ?? null,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    semesterId: str(r.semester_id),
+    name: str(r.name),
+    code: str(r.code),
+    semesterNumber: num(r.semester_number, 1),
+    yearOfStudy: num(r.year_of_study, 1),
+    section: optStr(r.section),
+    courseType: r.course_type as Course["courseType"],
+    weeklySchedule: (r.weekly_schedule as Course["weeklySchedule"]) ?? [],
+    internalFullMarks: optNum(r.internal_full_marks),
+    externalFullMarks: optNum(r.external_full_marks),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const courseOutcomes: TableSpec<CourseOutcome> = {
+  table: "course_outcomes",
+  collection: "courseOutcomes",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    code: x.code,
+    statement: x.statement,
+    bloom_level: x.bloomLevel,
+    target_level: x.targetLevel,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    code: str(r.code),
+    statement: str(r.statement),
+    bloomLevel: num(r.bloom_level, 1) as BloomLevel,
+    targetLevel: num(r.target_level, 2),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const syllabusDocs: TableSpec<SyllabusDoc> = {
+  table: "syllabus_documents",
+  collection: "syllabusDocs",
+  key: (x) => x.id,
+  toRow: (x, ctx) => ({
+    id: x.id,
+    course_id: x.courseId,
+    file_name: x.fileName,
+    file_type: x.fileType,
+    is_scanned_warning: x.isScannedWarning,
+    co_not_applicable: x.coNotApplicable,
+    created_by: ctx.userId,
+    created_at: nul(x.uploadedAt),
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    fileName: str(r.file_name),
+    fileType: r.file_type as SyllabusDoc["fileType"],
+    isScannedWarning: Boolean(r.is_scanned_warning),
+    coNotApplicable: Boolean(r.co_not_applicable),
+    uploadedAt: str(r.created_at),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const topics: TableSpec<SyllabusTopic> = {
+  table: "topics",
+  collection: "topics",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    module_name: x.moduleName,
+    title: x.title,
+    lecture_hours: x.lectureHours,
+    sort_order: x.sortOrder,
+    co_ids: x.coIds ?? [],
+    planned_date: nul(x.plannedDate),
+    actual_date: nul(x.actualDate),
+    assessment_given: Boolean(x.assessmentGiven),
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    moduleName: str(r.module_name),
+    title: str(r.title),
+    lectureHours: num(r.lecture_hours, 1),
+    sortOrder: num(r.sort_order, 0),
+    coIds: (r.co_ids as string[]) ?? [],
+    plannedDate: optStr(r.planned_date),
+    actualDate: optStr(r.actual_date),
+    assessmentGiven: Boolean(r.assessment_given),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const attendanceSessions: TableSpec<AttendanceSession> = {
+  table: "attendance_sessions",
+  collection: "attendanceSessions",
+  key: (x) => x.id,
+  toRow: (x, ctx) => ({
+    id: x.id,
+    course_id: x.courseId,
+    session_date: x.sessionDate,
+    session_time: x.sessionTime,
+    lab_group_label: nul(x.labGroupLabel),
+    created_by: ctx.userId,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    sessionDate: dateOnly(r.session_date),
+    sessionTime: str(r.session_time),
+    labGroupLabel: optStr(r.lab_group_label),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const attendanceEntries: TableSpec<AttendanceEntry> = {
+  table: "attendance_entries",
+  collection: "attendanceEntries",
+  key: (x) => `${x.sessionId}|${x.studentId}`,
+  onConflict: "session_id,student_id",
+  toRow: (x) => ({
+    id: x.id,
+    session_id: x.sessionId,
+    student_id: x.studentId,
+    present: x.present,
+    remark: x.remark ?? "",
+    remark_visible_to_student: x.remarkVisibleToStudent,
+    remark_source: x.remarkSource,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    sessionId: str(r.session_id),
+    studentId: str(r.student_id),
+    present: Boolean(r.present),
+    remark: str(r.remark),
+    remarkVisibleToStudent: Boolean(r.remark_visible_to_student),
+    remarkSource: r.remark_source as AttendanceEntry["remarkSource"],
+  }),
+  deleteMatch: (x) => ({ session_id: x.sessionId, student_id: x.studentId }),
+};
+
+export const studentGroups: TableSpec<StudentGroup> = {
+  table: "student_groups",
+  collection: "studentGroups",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    name: x.name,
+    kind: x.kind,
+    student_ids: x.studentIds ?? [],
+    lab_day: nul(x.labDay),
+    lab_time: nul(x.labTime),
+    room: nul(x.room),
+    archived: x.archived,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    name: str(r.name),
+    kind: r.kind as StudentGroup["kind"],
+    studentIds: (r.student_ids as string[]) ?? [],
+    labDay: optStr(r.lab_day),
+    labTime: optStr(r.lab_time),
+    room: optStr(r.room),
+    archived: Boolean(r.archived),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const questions: TableSpec<QuestionItem> = {
+  table: "questions",
+  collection: "questions",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    topic_id: nul(x.topicId),
+    co_id: x.coId,
+    text: x.text,
+    options: x.options,
+    correct_index: x.correctIndex,
+    explanation: x.explanation ?? "",
+    bloom_level: x.bloomLevel,
+    band: deriveBand(x.bloomLevel),
+    verb: x.verb ?? "",
+    marks: x.marks,
+    time_sec: clampTime(x.timeSec),
+    source_ref: nul(x.sourceRef),
+    status: x.status,
+    created_by: x.createdBy,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    topicId: optStr(r.topic_id),
+    coId: str(r.co_id),
+    text: str(r.text),
+    options: (r.options as QuestionItem["options"]) ?? ["", "", "", ""],
+    correctIndex: num(r.correct_index, 0),
+    explanation: str(r.explanation),
+    bloomLevel: num(r.bloom_level, 1) as BloomLevel,
+    verb: str(r.verb),
+    marks: num(r.marks, 1),
+    timeSec: num(r.time_sec, 30),
+    sourceRef: optStr(r.source_ref),
+    status: r.status as QuestionItem["status"],
+    createdBy: r.created_by as QuestionItem["createdBy"],
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const caSessions: TableSpec<CASession> = {
+  table: "ca_sessions",
+  collection: "caSessions",
+  key: (x) => x.id,
+  // question_opened_at / question_ends_at are set by the database clock, never by the app.
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    title: x.title ?? "",
+    session_date: nul(x.date),
+    mode: x.mode,
+    group_id: nul(x.groupId),
+    lab_stage: x.labStage ?? null,
+    topic_ids: x.topicIds ?? [],
+    question_ids: x.questionIds ?? [],
+    state: x.state,
+    default_time_sec: x.defaultTimeSec,
+    qr_rotation_sec: x.qrRotationSec,
+    negative_marking: x.negativeMarking,
+    auto_attendance: x.autoAttendance,
+    current_question_index: x.currentQuestionIndex ?? 0,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    title: str(r.title),
+    date: dateOnly(r.session_date),
+    mode: r.mode as CASession["mode"],
+    groupId: optStr(r.group_id),
+    labStage: (r.lab_stage as CASession["labStage"]) ?? undefined,
+    topicIds: (r.topic_ids as string[]) ?? [],
+    questionIds: (r.question_ids as string[]) ?? [],
+    state: r.state as CASession["state"],
+    defaultTimeSec: num(r.default_time_sec, 30),
+    qrRotationSec: num(r.qr_rotation_sec, 10),
+    negativeMarking: Boolean(r.negative_marking),
+    autoAttendance: Boolean(r.auto_attendance),
+    currentQuestionIndex: num(r.current_question_index, 0),
+    questionEndsAtMs: r.question_ends_at ? new Date(String(r.question_ends_at)).getTime() : undefined,
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const caParticipants: TableSpec<CAParticipant> = {
+  table: "ca_participants",
+  collection: "caParticipants",
+  key: (x) => `${x.sessionId}|${x.studentId}`,
+  onConflict: "session_id,student_id",
+  noDelete: true,
+  toRow: (x, ctx) => ({
+    session_id: x.sessionId,
+    student_id: x.studentId,
+    device_id: x.deviceId,
+    joined_at: nul(x.joinedAt),
+    locked_at: nul(x.lockedAt),
+    locked_at_question: x.lockedAtQuestion ?? null,
+    reinstated_by: x.reinstatedBy ? ctx.userId : null,
+  }),
+  fromRow: (r) => ({
+    sessionId: str(r.session_id),
+    studentId: str(r.student_id),
+    deviceId: str(r.device_id),
+    joinedAt: str(r.joined_at),
+    lockedAt: optStr(r.locked_at),
+    lockedAtQuestion: optNum(r.locked_at_question),
+    reinstatedBy: optStr(r.reinstated_by),
+  }),
+  deleteMatch: (x) => ({ session_id: x.sessionId, student_id: x.studentId }),
+};
+
+export const caResponses: TableSpec<CAResponse> = {
+  table: "ca_responses",
+  collection: "caResponses",
+  key: (x) => x.id,
+  noDelete: true,
+  toRow: (x) => ({
+    id: x.id,
+    session_id: x.sessionId,
+    question_id: x.questionId,
+    student_id: x.studentId,
+    selected_option: x.selectedOption,
+    is_correct: x.isCorrect,
+    marks: x.marks,
+    no_response: x.noResponse,
+    response_time_ms: x.responseTimeMs ?? null,
+    time_source: x.timeSource,
+    token_slot: x.tokenSlot ?? null,
+    nonce: x.nonce,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    sessionId: str(r.session_id),
+    questionId: str(r.question_id),
+    studentId: str(r.student_id),
+    selectedOption: r.selected_option === null ? null : num(r.selected_option),
+    isCorrect: Boolean(r.is_correct),
+    marks: num(r.marks),
+    noResponse: Boolean(r.no_response),
+    responseTimeMs: optNum(r.response_time_ms),
+    timeSource: r.time_source as CAResponse["timeSource"],
+    tokenSlot: optNum(r.token_slot),
+    nonce: str(r.nonce),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const tests: TableSpec<TestRecord> = {
+  table: "tests",
+  collection: "tests",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    name: x.name,
+    test_date: x.date,
+    full_marks: x.fullMarks,
+    tagged: x.tagged,
+    items_json: x.items ?? [],
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    name: str(r.name),
+    date: dateOnly(r.test_date),
+    fullMarks: num(r.full_marks),
+    tagged: Boolean(r.tagged),
+    items: (r.items_json as TestRecord["items"]) ?? [],
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const testMarks: TableSpec<TestMark> = {
+  table: "test_marks",
+  collection: "testMarks",
+  key: (x) => `${x.testId}|${x.studentId}|${x.itemId}`,
+  onConflict: "test_id,student_id,item_id",
+  toRow: (x) => ({
+    test_id: x.testId,
+    student_id: x.studentId,
+    item_id: x.itemId,
+    marks_obtained: x.marksObtained,
+  }),
+  fromRow: (r) => ({
+    testId: str(r.test_id),
+    studentId: str(r.student_id),
+    itemId: str(r.item_id),
+    marksObtained: num(r.marks_obtained),
+  }),
+  deleteMatch: (x) => ({ test_id: x.testId, student_id: x.studentId, item_id: x.itemId }),
+};
+
+export const assignments: TableSpec<AssignmentRecord> = {
+  table: "assignments",
+  collection: "assignments",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    title: x.title,
+    mode: x.mode,
+    instructions: x.instructions ?? "",
+    release_at: nul(x.releaseAt),
+    due_at: nul(x.dueAt),
+    allow_late: x.allowLate,
+    late_until: nul(x.lateUntil),
+    late_penalty_pct: x.latePenaltyPct ?? 0,
+    delivery_type: x.deliveryType,
+    delivery_rule: { type: x.deliveryType },
+    shuffle_k: x.shuffleK ?? null,
+    state: x.state,
+    questions_json: x.questions ?? [],
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    title: str(r.title),
+    mode: r.mode as AssignmentRecord["mode"],
+    instructions: str(r.instructions),
+    releaseAt: str(r.release_at),
+    dueAt: str(r.due_at),
+    allowLate: Boolean(r.allow_late),
+    lateUntil: optStr(r.late_until),
+    latePenaltyPct: num(r.late_penalty_pct),
+    deliveryType: (r.delivery_type as AssignmentRecord["deliveryType"]) ?? "all",
+    shuffleK: optNum(r.shuffle_k),
+    state: r.state as AssignmentRecord["state"],
+    questions: (r.questions_json as AssignmentRecord["questions"]) ?? [],
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const assignmentSubmissions: TableSpec<AssignmentSubmission> = {
+  table: "assignment_submissions",
+  collection: "assignmentSubmissions",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    assignment_id: x.assignmentId,
+    question_id: x.questionId,
+    student_id: x.studentId,
+    answer_text: x.answerText ?? "",
+    status: x.status,
+    paste_attempts: x.pasteAttempts ?? 0,
+    saved_at: nul(x.savedAt),
+    submitted_at: nul(x.submittedAt),
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    assignmentId: str(r.assignment_id),
+    questionId: str(r.question_id),
+    studentId: str(r.student_id),
+    answerText: str(r.answer_text),
+    status: r.status as AssignmentSubmission["status"],
+    pasteAttempts: num(r.paste_attempts),
+    savedAt: str(r.saved_at),
+    submittedAt: optStr(r.submitted_at),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const assignmentEvaluations: TableSpec<AssignmentEvaluation> = {
+  table: "assignment_evaluations",
+  collection: "assignmentEvaluations",
+  key: (x) => x.submissionId,
+  onConflict: "submission_id",
+  toRow: (x, ctx) => ({
+    submission_id: x.submissionId,
+    marks: x.marks,
+    comment: x.comment ?? "",
+    proposed_by: x.proposedBy,
+    accepted_at: nul(x.acceptedAt),
+    accepted_by: x.acceptedAt ? ctx.userId : null,
+  }),
+  fromRow: (r) => ({
+    submissionId: str(r.submission_id),
+    marks: num(r.marks),
+    comment: str(r.comment),
+    proposedBy: r.proposed_by as AssignmentEvaluation["proposedBy"],
+    acceptedAt: optStr(r.accepted_at),
+  }),
+  deleteMatch: (x) => ({ submission_id: x.submissionId }),
+};
+
+/** Save order: parents before children. Deletes run in reverse order. */
+export const SPECS_IN_ORDER: TableSpec<any>[] = [
+  academicYears,
+  semesters,
+  courses,
+  // students handled separately (students + course_enrollments)
+  courseOutcomes,
+  syllabusDocs,
+  topics,
+  attendanceSessions,
+  attendanceEntries,
+  studentGroups,
+  questions,
+  caSessions,
+  caParticipants,
+  caResponses,
+  tests,
+  testMarks,
+  assignments,
+  assignmentSubmissions,
+  assignmentEvaluations,
+];
+
+// ---------------------------------------------------------------------------
+// Profile (profiles table). Several text fields are stored in jsonb columns.
+// ---------------------------------------------------------------------------
+function jsonText(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) return v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("\n");
+  return "";
+}
+
+type Flag = { active?: boolean; details?: string } | null | undefined;
+
+export function profileToRow(p: TeacherProfile): Row {
+  return {
+    full_name: p.fullName,
+    avatar_url: nul(p.avatarUrl),
+    date_of_birth: nul(p.dateOfBirth),
+    highest_degree: nul(p.highestDegree),
+    department: nul(p.department),
+    employment_history: p.employmentHistory ?? [],
+    research_areas: nul(p.researchAreas),
+    publications: p.publications ?? [],
+    subjects_taught: { count: p.subjectsTaughtCount ?? 0, text: p.subjectsTaught ?? "" },
+    software_knowledge: nul(p.softwareKnowledge),
+    phd_guidance: { active: p.guidingPhd, details: p.phdGuidanceDetails ?? "" },
+    sponsored_projects: { active: p.conductingSponsoredProjects, details: p.sponsoredProjectsDetails ?? "" },
+    online_courses: { active: p.designedOnlineCourses, details: p.onlineCoursesDetails ?? "" },
+    researcher_ids: {
+      orcid: p.orcid ?? "",
+      googleScholarUrl: p.googleScholarUrl ?? "",
+      scopusId: p.scopusId ?? "",
+      webOfScienceId: p.webOfScienceId ?? "",
+      vidwanId: p.vidwanId ?? "",
+    },
+    patents: p.patents ?? "",
+    books_chapters: p.booksAndChapters ?? "",
+    awards: p.awardsAndHonours ?? "",
+    memberships: p.professionalMemberships ?? "",
+    conferences_fdps: p.conferencesFdps ?? "",
+    invited_talks: p.invitedTalks ?? "",
+    admin_responsibilities: p.adminResponsibilities ?? "",
+    consultancy: nul(p.consultancyWork),
+    reviewer_roles: nul(p.reviewerEditorialRoles),
+    projects_supervised: p.projectsSupervised ?? "",
+    cv_contact: { address: p.address ?? "", linkedinUrl: p.linkedinUrl ?? "", personalWebsite: p.personalWebsite ?? "" },
+  };
+}
+
+export function profileFromRow(r: Row): TeacherProfile {
+  const subjects = (r.subjects_taught ?? {}) as { count?: number; text?: string };
+  const phd = r.phd_guidance as Flag;
+  const sponsored = r.sponsored_projects as Flag;
+  const online = r.online_courses as Flag;
+  const ids = (r.researcher_ids ?? {}) as Record<string, string>;
+  const contact = (r.cv_contact ?? {}) as Record<string, string>;
+  return {
+    fullName: str(r.full_name),
+    email: str(r.email),
+    avatarUrl: optStr(r.avatar_url),
+    dateOfBirth: dateOnly(r.date_of_birth),
+    highestDegree: str(r.highest_degree),
+    department: str(r.department),
+    employmentHistory: Array.isArray(r.employment_history) ? (r.employment_history as TeacherProfile["employmentHistory"]) : [],
+    researchAreas: str(r.research_areas),
+    publications: Array.isArray(r.publications) ? (r.publications as TeacherProfile["publications"]) : [],
+    subjectsTaughtCount: Array.isArray(r.subjects_taught) ? 0 : num(subjects.count, 0),
+    subjectsTaught: Array.isArray(r.subjects_taught) ? jsonText(r.subjects_taught) : str(subjects.text),
+    softwareKnowledge: str(r.software_knowledge),
+    guidingPhd: Boolean(phd?.active),
+    phdGuidanceDetails: str(phd?.details),
+    conductingSponsoredProjects: Boolean(sponsored?.active),
+    sponsoredProjectsDetails: str(sponsored?.details),
+    designedOnlineCourses: Boolean(online?.active),
+    onlineCoursesDetails: str(online?.details),
+    orcid: str(ids.orcid),
+    googleScholarUrl: str(ids.googleScholarUrl),
+    scopusId: str(ids.scopusId),
+    webOfScienceId: str(ids.webOfScienceId),
+    vidwanId: str(ids.vidwanId),
+    patents: jsonText(r.patents),
+    booksAndChapters: jsonText(r.books_chapters),
+    awardsAndHonours: jsonText(r.awards),
+    professionalMemberships: jsonText(r.memberships),
+    conferencesFdps: jsonText(r.conferences_fdps),
+    invitedTalks: jsonText(r.invited_talks),
+    adminResponsibilities: jsonText(r.admin_responsibilities),
+    consultancyWork: str(r.consultancy),
+    reviewerEditorialRoles: str(r.reviewer_roles),
+    projectsSupervised: jsonText(r.projects_supervised),
+    address: str(contact.address),
+    linkedinUrl: str(contact.linkedinUrl),
+    personalWebsite: str(contact.personalWebsite),
+  };
+}

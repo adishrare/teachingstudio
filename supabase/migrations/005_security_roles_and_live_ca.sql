@@ -240,6 +240,17 @@ create trigger students_link_account
 -- ============================================================================
 -- C. Columns the app needs
 -- ============================================================================
+-- A student record exists per course (the app keeps one record per course enrolment), so the
+-- same roll number may appear in two courses of one teacher. Cross-course identity uses the
+-- institute email and roll number (DA-6).
+alter table public.students drop constraint if exists students_institute_roll_no_created_by_key;
+create index if not exists students_email_idx on public.students (lower(email));
+create index if not exists course_enrollments_student_idx on public.course_enrollments (student_id);
+
+alter table public.ca_participants add column if not exists verified_question_index integer;
+alter table public.ca_participants add column if not exists verified_at timestamptz;
+alter table public.ca_participants add column if not exists verified_slot bigint;
+
 alter table public.ca_sessions add column if not exists title text not null default '';
 alter table public.ca_sessions add column if not exists session_date date not null default current_date;
 alter table public.ca_sessions add column if not exists current_question_index integer not null default 0;
@@ -412,7 +423,14 @@ begin
     values (p_session, v_student, p_device)
     returning * into v_part;
   end if;
-  return jsonb_build_object('ok', true, 'studentId', v_student,
+  -- Scanning the projector QR marks the student present for the question on screen (CA-30, CA-32).
+  update public.ca_participants
+     set verified_question_index = v.current_question_index,
+         verified_at = now(),
+         verified_slot = public.ca_slot_now(v.qr_rotation_sec)
+   where id = v_part.id
+  returning * into v_part;
+  return jsonb_build_object('ok', true, 'studentId', v_student, 'questionIndex', v.current_question_index,
     'locked', v_part.locked_at is not null and v_part.reinstated_by is null);
 end;
 $$;
@@ -446,6 +464,7 @@ begin
     'joined', v_part.id is not null,
     'locked', v_part.locked_at is not null and v_part.reinstated_by is null,
     'answered', v_answered,
+    'verified', v_part.verified_question_index is not distinct from v.current_question_index and v_part.id is not null,
     'serverNow', (extract(epoch from clock_timestamp()) * 1000)::bigint,
     'endsAt', case when v.question_ends_at is null then null else (extract(epoch from v.question_ends_at) * 1000)::bigint end,
     'question', case when v.state = 'question_open' and q.id is not null then
@@ -456,8 +475,9 @@ end;
 $$;
 
 -- Student: submit an answer. Correctness and response time are decided here (CA-33, CA-53, SEC-21).
+-- The student must have scanned the QR of this question (ca_join) before answering.
 create or replace function public.ca_submit(
-  p_session uuid, p_question uuid, p_option integer, p_token text, p_nonce text, p_response_ms integer)
+  p_session uuid, p_question uuid, p_option integer, p_nonce text, p_response_ms integer)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   v public.ca_sessions;
@@ -487,8 +507,8 @@ begin
   if clock_timestamp() > v.question_ends_at + interval '2 seconds' then
     return jsonb_build_object('ok', false, 'error', 'time_up');
   end if;
-  if not public.ca_token_valid(p_session, v.current_question_index, p_token, v.qr_rotation_sec) then
-    return jsonb_build_object('ok', false, 'error', 'invalid_token');
+  if v_part.verified_question_index is distinct from v.current_question_index then
+    return jsonb_build_object('ok', false, 'error', 'scan_required');
   end if;
   if p_option is not null and (p_option < 0 or p_option > 3) then
     return jsonb_build_object('ok', false, 'error', 'invalid_option');
@@ -515,7 +535,7 @@ begin
     insert into public.ca_responses (session_id, question_id, student_id, selected_option, is_correct,
       marks, no_response, response_time_ms, time_source, token_slot, nonce)
     values (p_session, p_question, v_student, p_option, v_correct, v_marks, p_option is null,
-      v_time, v_source, public.ca_slot_now(v.qr_rotation_sec), p_nonce);
+      v_time, v_source, v_part.verified_slot, p_nonce);
   exception when unique_violation then
     return jsonb_build_object('ok', false, 'error', 'already_answered');
   end;
@@ -543,12 +563,12 @@ $$;
 grant execute on function public.ca_current_token(uuid) to authenticated;
 grant execute on function public.ca_join(uuid, text, text) to authenticated;
 grant execute on function public.ca_live_state(uuid) to authenticated;
-grant execute on function public.ca_submit(uuid, uuid, integer, text, text, integer) to authenticated;
+grant execute on function public.ca_submit(uuid, uuid, integer, text, integer) to authenticated;
 grant execute on function public.ca_lock_self(uuid) to authenticated;
 revoke execute on function public.ca_current_token(uuid) from anon;
 revoke execute on function public.ca_join(uuid, text, text) from anon;
 revoke execute on function public.ca_live_state(uuid) from anon;
-revoke execute on function public.ca_submit(uuid, uuid, integer, text, text, integer) from anon;
+revoke execute on function public.ca_submit(uuid, uuid, integer, text, integer) from anon;
 revoke execute on function public.ca_lock_self(uuid) from anon;
 
 -- Live updates for the teacher's screen (Supabase Realtime); polling remains the fallback (FL-4).
@@ -559,3 +579,131 @@ do $$ begin
     begin alter publication supabase_realtime add table public.ca_responses; exception when duplicate_object then null; end;
   end if;
 end $$;
+
+-- ============================================================================
+-- E. Assignments for students: no model answers; submissions follow the deadline
+-- ============================================================================
+-- Students no longer read assignments rows directly (questions_json holds model answers).
+drop policy if exists "assignments_student_admin_select" on public.assignments;
+create policy "assignments_admin_select" on public.assignments
+  for select using (public.is_admin());
+
+create or replace function public.my_student_id_for_course(p_course uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select s.id from public.course_enrollments ce
+  join public.students s on s.id = ce.student_id
+  where ce.course_id = p_course and s.user_id = auth.uid()
+  limit 1;
+$$;
+revoke all on function public.my_student_id_for_course(uuid) from public, anon;
+grant execute on function public.my_student_id_for_course(uuid) to authenticated;
+
+-- One assignment as the student may see it (AS-x): questions without model answers.
+create or replace function public.my_assignment(p_assignment uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  a public.assignments;
+  v_student uuid;
+begin
+  select * into a from public.assignments where id = p_assignment;
+  if not found or a.state = 'draft' then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  v_student := public.my_student_id_for_course(a.course_id);
+  if v_student is null then
+    return jsonb_build_object('ok', false, 'error', 'not_enrolled');
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'studentId', v_student,
+    'assignment', jsonb_build_object(
+      'id', a.id, 'courseId', a.course_id, 'title', a.title, 'mode', a.mode,
+      'instructions', a.instructions, 'releaseAt', a.release_at, 'dueAt', a.due_at,
+      'allowLate', a.allow_late, 'lateUntil', a.late_until, 'latePenaltyPct', a.late_penalty_pct,
+      'state', a.state,
+      'questions', coalesce((
+        select jsonb_agg(q - 'modelAnswer') from jsonb_array_elements(a.questions_json) q
+      ), '[]'::jsonb)
+    )
+  );
+end;
+$$;
+revoke all on function public.my_assignment(uuid) from public, anon;
+grant execute on function public.my_assignment(uuid) to authenticated;
+
+-- The signed-in student's assignments (student portal)
+create or replace function public.my_assignments()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', a.id, 'courseId', a.course_id, 'title', a.title, 'dueAt', a.due_at, 'state', a.state)
+    order by a.due_at), '[]'::jsonb)
+  from public.assignments a
+  where a.state <> 'draft' and public.my_student_id_for_course(a.course_id) is not null;
+$$;
+revoke all on function public.my_assignments() from public, anon;
+grant execute on function public.my_assignments() to authenticated;
+
+-- Submissions written by a student must respect the assignment's window, and cannot be
+-- changed after final submission. Teachers' writes (evaluation workflow) are not restricted here.
+create or replace function public.guard_student_submission()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  a public.assignments;
+  v_is_student boolean;
+  v_now timestamptz := now();
+begin
+  select exists (select 1 from public.students s where s.id = new.student_id and s.user_id = auth.uid())
+    into v_is_student;
+  if auth.uid() is null or not v_is_student then
+    return new;
+  end if;
+  select * into a from public.assignments where id = new.assignment_id;
+  if a.state <> 'open' then
+    raise exception 'This assignment is not open for answers.' using errcode = '42501';
+  end if;
+  if a.release_at is not null and v_now < a.release_at then
+    raise exception 'This assignment has not been released yet.' using errcode = '42501';
+  end if;
+  if a.due_at is not null and v_now > a.due_at
+     and not (a.allow_late and (a.late_until is null or v_now <= a.late_until)) then
+    raise exception 'The deadline has passed.' using errcode = '42501';
+  end if;
+  if not exists (select 1 from jsonb_array_elements(a.questions_json) q where q ->> 'id' = new.question_id) then
+    raise exception 'Unknown question.' using errcode = '42501';
+  end if;
+  if tg_op = 'UPDATE' then
+    if old.status in ('submitted', 'late') then
+      raise exception 'This answer has already been submitted.' using errcode = '42501';
+    end if;
+    if new.student_id <> old.student_id or new.assignment_id <> old.assignment_id or new.question_id <> old.question_id then
+      raise exception 'Submission identity cannot change.' using errcode = '42501';
+    end if;
+    new.paste_attempts := greatest(new.paste_attempts, old.paste_attempts);
+  end if;
+  if new.status not in ('draft', 'submitted', 'late') then
+    new.status := 'draft';
+  end if;
+  new.saved_at := v_now;
+  if new.status in ('submitted', 'late') then
+    new.status := case when a.due_at is not null and v_now > a.due_at then 'late' else 'submitted' end;
+    new.submitted_at := v_now;
+  else
+    new.submitted_at := null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists assignment_submissions_guard on public.assignment_submissions;
+create trigger assignment_submissions_guard
+  before insert or update on public.assignment_submissions
+  for each row execute function public.guard_student_submission();
+
+-- Students may not delete their submissions.
+drop policy if exists "submissions_student_own_all" on public.assignment_submissions;
+create policy "submissions_student_own_select" on public.assignment_submissions
+  for select using (public.is_my_student_record(student_id));
+create policy "submissions_student_own_insert" on public.assignment_submissions
+  for insert with check (public.is_my_student_record(student_id));
+create policy "submissions_student_own_update" on public.assignment_submissions
+  for update using (public.is_my_student_record(student_id)) with check (public.is_my_student_record(student_id));

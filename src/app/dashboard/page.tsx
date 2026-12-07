@@ -5,22 +5,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, Calendar, Lock, Plus, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
+import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, takeNextPath } from "@/lib/workspace";
 import {
   cleanText,
   createId,
-  getDemoSession,
-  loadWorkspaceState,
-  saveWorkspaceState,
   type ScheduleSlot,
   type WorkspaceState,
 } from "@/lib/store";
 import { deriveYearOfStudy } from "@/lib/assessment-framework";
 import { academicYearSchema, courseSchema, semesterSchema } from "@/lib/validation";
-import { isSupabaseConfigured, getSupabaseClient } from "@/lib/supabase";
 
 export default function DashboardPage() {
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedYearId, setSelectedYearId] = useState<string>("");
   const [selectedSemId, setSelectedSemId] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
@@ -57,20 +56,27 @@ export default function DashboardPage() {
 
   useEffect(() => {
     async function init() {
-      const demo = getDemoSession();
-      if (!demo && isSupabaseConfigured) {
-        const supabase = getSupabaseClient();
-        const { data } = await supabase!.auth.getSession();
-        if (!data.session) {
-          router.push("/login/");
-          return;
-        }
-      } else if (!demo && !isSupabaseConfigured) {
+      const user = await getCurrentUser();
+      if (!user) {
         router.push("/login/");
         return;
       }
-
-      const loaded = loadWorkspaceState();
+      const next = takeNextPath();
+      if (next) {
+        router.replace(next);
+        return;
+      }
+      if (!canTeach(user)) {
+        router.push("/student/");
+        return;
+      }
+      let loaded: WorkspaceState;
+      try {
+        loaded = await loadWorkspace(user);
+      } catch (e) {
+        setLoadError(e instanceof Error ? e.message : String(e));
+        return;
+      }
       setState(loaded);
       setSelectedYearId(loaded.academicYears[0]?.id ?? "");
       const firstSem = loaded.semesters.find((s) => s.academicYearId === loaded.academicYears[0]?.id);
@@ -79,7 +85,8 @@ export default function DashboardPage() {
     init();
   }, [router]);
 
-  if (!state) return null;
+  if (loadError) return <LoadErrorScreen message={loadError} />;
+  if (!state) return <LoadingScreen />;
 
   const yearSemesters = state.semesters.filter((s) => s.academicYearId === selectedYearId);
   const activeSemester = state.semesters.find((s) => s.id === selectedSemId);
@@ -87,7 +94,7 @@ export default function DashboardPage() {
 
   function updateState(next: WorkspaceState) {
     setState(next);
-    saveWorkspaceState(next);
+    persistWorkspace(next);
   }
 
   function handleAddYear(e: React.FormEvent) {

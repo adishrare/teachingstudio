@@ -1,317 +1,271 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Lock } from "lucide-react";
-import { createId, loadWorkspaceState, saveWorkspaceState, type WorkspaceState } from "@/lib/store";
-import { verifyCaQrToken } from "@/lib/continuous-assessment";
+/**
+ * Student side of Continuous Assessment (3.15).
+ * The projector QR opens /ca/join/?sessionId=…&token=… with the phone's camera.
+ * Each scan marks the student present for the question on screen (CA-30, CA-32);
+ * answers, correctness and response time are handled by the database functions
+ * of migration 005, so the answer key never reaches the phone (SEC-21).
+ */
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AlertTriangle, CheckCircle2, Lock, QrCode } from "lucide-react";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import { getCurrentUser } from "@/lib/workspace";
+import { LoadingScreen } from "@/components/LoadStatus";
 
-const DEMO_QR_SECRET = "hitk-pilot-demo-qr-hmac-key";
+interface LiveState {
+  ok: boolean;
+  error?: string;
+  state?: string;
+  title?: string;
+  questionIndex?: number;
+  questionCount?: number;
+  joined?: boolean;
+  verified?: boolean;
+  locked?: boolean;
+  answered?: boolean;
+  serverNow?: number;
+  endsAt?: number | null;
+  question?: { id: string; text: string; options: string[]; marks: number; timeSec: number } | null;
+}
 
-function StudentCaJoinInner() {
-  const params = useSearchParams();
-  const sessionId = params.get("sessionId") ?? "";
-  const qIndexParam = params.get("q");
-  const tokenParam = params.get("token") ?? "";
+const ERRORS: Record<string, string> = {
+  not_enrolled: "You are not enrolled in this course. Ask your teacher to add your institute email.",
+  session_not_running: "This assessment is not running now.",
+  invalid_token: "This QR code has expired. Scan the code on the screen again.",
+  other_device: "You joined this assessment on another device. Use that device.",
+  device_in_use: "This device is already used by another student in this assessment.",
+  invalid_device: "This browser could not be identified. Reload and scan again.",
+  locked: "You left the app during a question, so you are locked. Ask your teacher to reinstate you.",
+  question_closed: "This question has closed.",
+  time_up: "Time is up for this question.",
+  scan_required: "Scan the QR code on the screen for this question first.",
+  already_answered: "You have already answered this question.",
+};
 
-  const [state, setState] = useState<WorkspaceState | null>(null);
-  const [selectedStudentId, setSelectedStudentId] = useState("");
-  const [deviceId, setDeviceId] = useState("");
-  const [joined, setJoined] = useState(false);
-  const [lockedOut, setLockedOut] = useState(false);
-  const [optionsShownAtMs, setOptionsShownAtMs] = useState<number>(Date.now());
-  const [answeredOption, setAnsweredOption] = useState<number | null>(null);
-  const [tokenInput, setTokenInput] = useState(tokenParam);
-  const [qIndexInput, setQIndexInput] = useState(qIndexParam ? Number(qIndexParam) : 0);
-  const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  useEffect(() => {
-    const loaded = loadWorkspaceState();
-    setState(loaded);
-    let devId = window.localStorage.getItem("ts_student_device_id");
-    if (!devId) {
-      devId = createId();
-      window.localStorage.setItem("ts_student_device_id", devId);
-    }
-    setDeviceId(devId);
-    const firstStu = loaded.students[0];
-    if (firstStu) setSelectedStudentId(firstStu.id);
-  }, []);
-
-  // CA-35 & CA-36: Watch for focus loss / tab switch during active session
-  useEffect(() => {
-    if (!joined || lockedOut || !state) return;
-    const handleFocusLoss = () => {
-      setLockedOut(true);
-      const sess = state.caSessions.find((s) => s.id === sessionId);
-      if (!sess) return;
-
-      // Record lock-out and write system remark into that day's attendance (CA-36)
-      const updatedParticipants = state.caParticipants.map((p) =>
-        p.sessionId === sessionId && p.studentId === selectedStudentId
-          ? { ...p, lockedAt: new Date().toISOString(), lockedAtQuestion: qIndexInput }
-          : p
-      );
-
-      const attSessId = createId();
-      const updatedState: WorkspaceState = {
-        ...state,
-        caParticipants: updatedParticipants,
-        attendanceSessions: [
-          ...state.attendanceSessions,
-          {
-            id: attSessId,
-            courseId: sess.courseId,
-            sessionDate: sess.date,
-            sessionTime: new Date().toTimeString().slice(0, 5),
-          },
-        ],
-        attendanceEntries: [
-          ...state.attendanceEntries,
-          {
-            id: createId(),
-            sessionId: attSessId,
-            studentId: selectedStudentId,
-            present: true,
-            remark: `Left the assessment screen during Continuous Assessment, question ${qIndexInput + 1}`,
-            remarkVisibleToStudent: true,
-            remarkSource: "system",
-          },
-        ],
-      };
-      saveWorkspaceState(updatedState);
-      setState(updatedState);
-    };
-
-    const onVisibility = () => {
-      if (document.hidden) handleFocusLoss();
-    };
-    window.addEventListener("blur", handleFocusLoss);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("blur", handleFocusLoss);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [joined, lockedOut, state, sessionId, selectedStudentId, qIndexInput]);
-
-  if (!state) return null;
-
-  const session = state.caSessions.find((s) => s.id === sessionId) ?? state.caSessions[0];
-  const courseStudents = session
-    ? state.students.filter((st) => st.courseId === session.courseId)
-    : state.students;
-
-  function handleJoinSession() {
-    if (!session || !selectedStudentId) return;
-    setStatusMsg(null);
-
-    // CA-31: Device binding check
-    const existingDeviceUser = state!.caParticipants.find(
-      (p) => p.sessionId === session.id && p.deviceId === deviceId && p.studentId !== selectedStudentId
-    );
-    if (existingDeviceUser) {
-      setStatusMsg({
-        type: "err",
-        text: "Device binding error (CA-31): Another student already joined this session from this device.",
-      });
-      return;
-    }
-
-    const already = state!.caParticipants.find(
-      (p) => p.sessionId === session.id && p.studentId === selectedStudentId
-    );
-    if (!already) {
-      const next: WorkspaceState = {
-        ...state!,
-        caParticipants: [
-          ...state!.caParticipants,
-          {
-            sessionId: session.id,
-            studentId: selectedStudentId,
-            deviceId,
-            joinedAt: new Date().toISOString(),
-          },
-        ],
-      };
-      saveWorkspaceState(next);
-      setState(next);
-    }
-    setJoined(true);
-    setOptionsShownAtMs(Date.now());
+function deviceId(): string {
+  const KEY = "ts_student_device_id";
+  let id = window.localStorage.getItem(KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    window.localStorage.setItem(KEY, id);
   }
+  return id;
+}
 
-  async function handleSubmitOption(optionIdx: number) {
-    if (!session || lockedOut || answeredOption !== null) return;
-    setStatusMsg(null);
+function JoinInner() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const sessionId = params.get("sessionId") ?? "";
+  const token = params.get("token") ?? "";
 
-    const qId = session.questionIds[qIndexInput];
-    const q = state!.questions.find((item) => item.id === qId);
-    if (!q) {
-      setStatusMsg({ type: "err", text: "Question not found." });
+  const [ready, setReady] = useState(false);
+  const [live, setLive] = useState<LiveState | null>(null);
+  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [nowMs, setNowMs] = useState(Date.now());
+  const shownAt = useRef<{ questionId: string; at: number } | null>(null);
+  const clockOffset = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !sessionId) return;
+    const { data, error } = await supabase.rpc("ca_live_state", { p_session: sessionId });
+    if (error) {
+      setMessage({ type: "err", text: "Connection problem. Retrying…" });
       return;
     }
+    const s = data as LiveState;
+    if (s.serverNow) clockOffset.current = s.serverNow - Date.now();
+    setLive(s);
+  }, [sessionId]);
 
-    // CA-32 & SEC-20: Verify rotating signed token if provided
-    if (tokenInput.trim()) {
-      const verified = await verifyCaQrToken(
-        DEMO_QR_SECRET,
-        session.id,
-        qIndexInput,
-        tokenInput.trim(),
-        Date.now(),
-        session.qrRotationSec
-      );
-      if (!verified.valid) {
-        setStatusMsg({
-          type: "err",
-          text: "Expired or invalid QR token (CA-32). Scan the current projector QR code.",
-        });
+  // Sign-in, then join (verify the scanned QR for the current question).
+  useEffect(() => {
+    async function init() {
+      if (!isSupabaseConfigured) {
+        setMessage({ type: "err", text: "Live assessment needs the online system (Supabase is not configured)." });
+        setReady(true);
         return;
       }
+      const user = await getCurrentUser();
+      if (!user) {
+        const here = `/ca/join/?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`;
+        router.replace(`/login/?next=${encodeURIComponent(here)}`);
+        return;
+      }
+      if (sessionId && token) {
+        const { data, error } = await getSupabaseClient()!.rpc("ca_join", {
+          p_session: sessionId,
+          p_token: token,
+          p_device: deviceId(),
+        });
+        const r = (data ?? {}) as { ok?: boolean; error?: string };
+        if (error || !r.ok) {
+          setMessage({ type: "err", text: ERRORS[r.error ?? ""] ?? "Could not join. Scan the QR code again." });
+        } else {
+          setMessage({ type: "ok", text: "Present for this question." });
+        }
+        // Drop the one-time token from the address bar.
+        window.history.replaceState(null, "", `/ca/join/?sessionId=${encodeURIComponent(sessionId)}`);
+      }
+      await refresh();
+      setReady(true);
     }
+    void init();
+  }, [sessionId, token, router, refresh]);
 
-    const responseTimeMs = Math.max(100, Date.now() - optionsShownAtMs);
-    const isCorrect = optionIdx === q.correctIndex;
-    const marks = isCorrect ? 1 : session.negativeMarking ? -0.25 : 0;
-
-    const next: WorkspaceState = {
-      ...state!,
-      caResponses: [
-        ...state!.caResponses.filter(
-          (r) => !(r.sessionId === session.id && r.questionId === q.id && r.studentId === selectedStudentId)
-        ),
-        {
-          id: createId(),
-          sessionId: session.id,
-          questionId: q.id,
-          studentId: selectedStudentId,
-          selectedOption: optionIdx,
-          isCorrect,
-          marks,
-          noResponse: false,
-          responseTimeMs,
-          timeSource: "device",
-          nonce: createId(),
-        },
-      ],
+  // Live updates: Realtime when available, polling as fallback (FL-4).
+  useEffect(() => {
+    if (!ready || !isSupabaseConfigured || !sessionId) return;
+    const supabase = getSupabaseClient()!;
+    const channel = supabase
+      .channel(`ca-${sessionId}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "ca_sessions", filter: `id=eq.${sessionId}` }, () => {
+        void refresh();
+      })
+      .subscribe();
+    const poll = setInterval(() => void refresh(), 2500);
+    const tick = setInterval(() => setNowMs(Date.now()), 500);
+    return () => {
+      clearInterval(poll);
+      clearInterval(tick);
+      void supabase.removeChannel(channel);
     };
-    saveWorkspaceState(next);
-    setState(next);
-    setAnsweredOption(optionIdx);
-    setStatusMsg({ type: "ok", text: "Answer recorded (CA-33)." });
+  }, [ready, sessionId, refresh]);
+
+  // Leaving the app during an open question locks the student (anti-cheating).
+  useEffect(() => {
+    if (!ready) return;
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && live?.state === "question_open" && live.verified && !live.answered) {
+        void getSupabaseClient()?.rpc("ca_lock_self", { p_session: sessionId });
+      }
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [ready, live, sessionId]);
+
+  // Note when the options first appeared on this phone (CA-53).
+  const q = live?.question ?? null;
+  if (q && live?.verified && (!shownAt.current || shownAt.current.questionId !== q.id)) {
+    shownAt.current = { questionId: q.id, at: Date.now() };
   }
 
+  async function answer(option: number) {
+    if (!q || submitting) return;
+    setSubmitting(true);
+    setMessage(null);
+    const responseMs = shownAt.current?.questionId === q.id ? Date.now() - shownAt.current.at : null;
+    const { data, error } = await getSupabaseClient()!.rpc("ca_submit", {
+      p_session: sessionId,
+      p_question: q.id,
+      p_option: option,
+      p_nonce: crypto.randomUUID(),
+      p_response_ms: responseMs,
+    });
+    const r = (data ?? {}) as { ok?: boolean; error?: string };
+    if (error || !r.ok) {
+      setMessage({ type: "err", text: ERRORS[r.error ?? ""] ?? "Your answer was not recorded. Try again." });
+    } else {
+      setMessage({ type: "ok", text: "Answer recorded." });
+    }
+    await refresh();
+    setSubmitting(false);
+  }
+
+  if (!ready) return <LoadingScreen label="Joining the assessment…" />;
+
+  const remaining =
+    live?.endsAt && live.state === "question_open"
+      ? Math.max(0, Math.ceil((live.endsAt - (nowMs + clockOffset.current)) / 1000))
+      : null;
+
   return (
-    <div className="min-h-screen bg-mist p-4 text-ink flex items-center justify-center">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-sm space-y-5">
-        <div>
-          <span className="rounded-full bg-sky-tint px-2.5 py-0.5 text-[10px] font-bold uppercase text-slate">
-            Student Live Assessment
-          </span>
-          <h1 className="mt-2 text-xl font-black">{session?.title ?? "No active session"}</h1>
-        </div>
+    <div className="flex min-h-screen items-center justify-center bg-mist p-4 text-ink">
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xs">
+        <p className="text-[11px] font-bold uppercase tracking-wide text-muted">The Teaching Studio · Live assessment</p>
+        <h1 className="mt-1 text-lg font-black">{live?.title || "Continuous Assessment"}</h1>
 
-        {lockedOut ? (
-          <div className="rounded-xl bg-peach-tint p-5 text-center space-y-2">
-            <Lock className="mx-auto h-8 w-8 text-rose" />
-            <p className="font-black text-rose">Locked Out (CA-36)</p>
-            <p className="text-xs text-ink">
-              You left the assessment screen. Ask your teacher to reinstate you if this was accidental.
-            </p>
-          </div>
-        ) : !joined ? (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-bold mb-1">Select Student (Demo)</label>
-              <select
-                value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-xs"
-              >
-                {courseStudents.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.instituteRollNo} — {st.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="button"
-              onClick={handleJoinSession}
-              className="w-full rounded-xl bg-slate py-2.5 text-sm font-bold text-white"
-            >
-              Join Live Session
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div>
-                <label className="block font-bold mb-1">Question #</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={Math.max(1, session?.questionIds.length ?? 1)}
-                  value={qIndexInput + 1}
-                  onChange={(e) => {
-                    setQIndexInput(Math.max(0, Number(e.target.value) - 1));
-                    setAnsweredOption(null);
-                    setOptionsShownAtMs(Date.now());
-                  }}
-                  className="w-full rounded-lg border border-mist px-2.5 py-1.5"
-                />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">QR Token (optional in preview)</label>
-                <input
-                  type="text"
-                  placeholder="16-char token"
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  className="w-full rounded-lg border border-mist px-2.5 py-1.5 font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              {["A", "B", "C", "D"].map((letter, idx) => (
-                <button
-                  key={letter}
-                  type="button"
-                  disabled={answeredOption !== null}
-                  onClick={() => handleSubmitOption(idx)}
-                  className={`rounded-2xl py-8 text-2xl font-black transition ${
-                    answeredOption === idx
-                      ? "bg-sage text-white"
-                      : "bg-slate text-white hover:opacity-95 disabled:opacity-40"
-                  }`}
-                >
-                  {letter}
-                </button>
-              ))}
-            </div>
+        {message && (
+          <div
+            role="status"
+            className={`mt-3 flex items-start gap-2 rounded-xl p-3 text-sm font-bold ${
+              message.type === "ok" ? "bg-sage/10 text-deep-sage" : "bg-peach-tint text-rose"
+            }`}
+          >
+            {message.type === "ok" ? <CheckCircle2 className="mt-0.5 h-4 w-4" /> : <AlertTriangle className="mt-0.5 h-4 w-4" />}
+            {message.text}
           </div>
         )}
 
-        {statusMsg && (
-          <div
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-bold ${
-              statusMsg.type === "ok" ? "bg-sage-tint text-deep-sage" : "bg-peach-tint text-rose"
-            }`}
-          >
-            {statusMsg.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
-            <span>{statusMsg.text}</span>
+        {live && !live.ok && (
+          <p className="mt-4 text-sm font-bold text-rose">{ERRORS[live.error ?? ""] ?? "Not available."}</p>
+        )}
+
+        {live?.ok && live.locked && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-peach-tint p-3 text-sm font-bold text-rose">
+            <Lock className="h-4 w-4" /> {ERRORS.locked}
           </div>
+        )}
+
+        {live?.ok && !live.locked && live.state === "question_open" && q && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between text-xs font-bold text-muted">
+              <span>
+                Question {(live.questionIndex ?? 0) + 1} of {live.questionCount}
+              </span>
+              {remaining !== null && <span aria-live="polite">{remaining}s left</span>}
+            </div>
+            {!live.verified ? (
+              <div className="mt-4 flex items-center gap-2 rounded-xl bg-sky/10 p-3 text-sm font-bold text-slate">
+                <QrCode className="h-4 w-4" /> Scan the QR code on the screen to answer this question.
+              </div>
+            ) : live.answered ? (
+              <p className="mt-4 rounded-xl bg-sage/10 p-3 text-sm font-bold text-deep-sage">
+                Answer recorded. Wait for the next question.
+              </p>
+            ) : (
+              <>
+                <p className="mt-3 text-base font-bold">{q.text}</p>
+                <div className="mt-4 grid gap-2">
+                  {q.options.map((opt, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled={submitting || remaining === 0}
+                      onClick={() => void answer(i)}
+                      className="rounded-xl border-2 border-mist px-4 py-3 text-left text-sm font-bold hover:border-slate disabled:opacity-50"
+                    >
+                      <span className="mr-2 text-slate">{String.fromCharCode(65 + i)}.</span>
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {live?.ok && !live.locked && live.state !== "question_open" && (
+          <p className="mt-4 text-sm text-muted">
+            {live.state === "completed"
+              ? "This assessment has ended. Your results will appear in your course page."
+              : live.state === "question_closed"
+                ? "Question closed. Wait for the next question and scan its QR code."
+                : "Waiting for the teacher to open the next question…"}
+          </p>
         )}
       </div>
     </div>
   );
 }
 
-export default function StudentCaJoinPage() {
+export default function CaJoinPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-muted">Loading live session...</div>}>
-      <StudentCaJoinInner />
+    <Suspense fallback={<LoadingScreen label="Opening…" />}>
+      <JoinInner />
     </Suspense>
   );
 }
