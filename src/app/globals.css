@@ -1,32 +1,32 @@
 @import "tailwindcss";
 
-/* Corporate Luminous & Eye-Soothing Theme Tokens (UI-1 to UI-6) */
+/* HITK Corporate Theme (matching EC Project Management System) */
 @theme {
   --color-ink: #0F172A;
-  --color-slate: #1E40AF;
-  --color-muted: #475569;
+  --color-slate: #0E7490;
+  --color-muted: #64748B;
   --color-white: #FFFFFF;
-  --color-mist: #F1F5F9;
+  --color-mist: #F8FAFC;
 
-  --color-sage: #10B981;
-  --color-sky: #0EA5E9;
-  --color-peach: #F59E0B;
-  --color-lavender: #6366F1;
-  --color-butter: #EAB308;
+  --color-sage: #059669;
+  --color-sky: #0284C7;
+  --color-peach: #D97706;
+  --color-lavender: #7C3AED;
+  --color-butter: #F59E0B;
   --color-deep-sage: #047857;
-  --color-rose: #BE123C;
+  --color-rose: #DC2626;
 
-  /* Luminous card tints (eye-soothing, crisp contrast) */
+  /* Crisp corporate tints */
   --color-sage-tint: #ECFDF5;
-  --color-sky-tint: #EFF6FF;
-  --color-peach-tint: #FFF7ED;
-  --color-lavender-tint: #EEF2FF;
-  --color-butter-tint: #FEFCE8;
+  --color-sky-tint: #F0F9FF;
+  --color-peach-tint: #FFFBEB;
+  --color-lavender-tint: #F5F3FF;
+  --color-butter-tint: #FEF3C7;
 
-  /* Dark mode tokens (UI-6) */
+  /* Dark mode tokens */
   --color-dark-bg: #0B1120;
   --color-dark-card: #162032;
-  --color-dark-text: #F1F5F9;
+  --color-dark-text: #F8FAFC;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
@@ -39,7 +39,7 @@
   }
 
   body {
-    background-color: var(--color-white);
+    background-color: var(--color-mist);
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
