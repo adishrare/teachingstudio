@@ -28,7 +28,8 @@
   --color-dark-card: #162032;
   --color-dark-text: #F1F5F9;
 
-  --font-sans: var(--font-lato), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
   --font-devanagari: var(--font-noto-devanagari), serif;
 }
 
@@ -41,7 +42,13 @@
     background-color: var(--color-white);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
   }
 
   html.dark body {

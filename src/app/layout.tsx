@@ -1,12 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Lato, Noto_Serif_Devanagari } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans, Noto_Serif_Devanagari } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 
-const lato = Lato({
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "700", "900"],
-  variable: "--font-lato",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+  variable: "--font-jakarta",
   display: "swap",
 });
 
@@ -37,7 +44,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${lato.variable} ${notoDevanagari.variable}`}>
+    <html lang="en" className={`${inter.variable} ${jakarta.variable} ${notoDevanagari.variable}`}>
       <body className="min-h-screen antialiased">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
