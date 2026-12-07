@@ -67,16 +67,20 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithOtp({
         email: parsed.data.email,
         options: {
-          shouldCreateUser: true,
+          shouldCreateUser: false,
           emailRedirectTo: `${window.location.origin}/dashboard/`,
         },
       });
-      if (error) {
-        // SEC-12: Generic message so accounts cannot be enumerated
-        setMessage({ type: "err", text: "Unable to send OTP right now. Please check your email and try again." });
+      // SEC-12: Always show the same generic message so unregistered vs registered emails cannot be discovered.
+      // With shouldCreateUser: false, Supabase does not create accounts or send OTPs to unregistered emails.
+      if (error && error.status === 429) {
+        setMessage({ type: "err", text: "Too many OTP requests. Please wait a few minutes and try again." });
       } else {
         setOtpSent(true);
-        setMessage({ type: "ok", text: "An OTP code has been sent to your email." });
+        setMessage({
+          type: "ok",
+          text: "If this email is registered, a 6-digit OTP has been sent (valid for 10 minutes).",
+        });
       }
     } else {
       const token = otpToken.trim();
@@ -199,14 +203,14 @@ export default function LoginPage() {
               </div>
               {otpSent && (
                 <div>
-                  <label className="block text-xs font-bold mb-1">One-Time Password (OTP)</label>
+                  <label className="block text-xs font-bold mb-1">6-digit OTP</label>
                   <input
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     required
-                    maxLength={10}
-                    placeholder="Enter OTP from email"
+                    maxLength={6}
+                    placeholder="Enter 6-digit OTP"
                     value={otpToken}
                     onChange={(e) => setOtpToken(e.target.value)}
                     className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-sm tracking-widest dark:border-dark-bg dark:bg-dark-bg"
@@ -218,7 +222,7 @@ export default function LoginPage() {
                 disabled={loading}
                 className="w-full rounded-xl bg-sage px-4 py-2.5 text-sm font-bold text-ink transition hover:opacity-95 disabled:opacity-60"
               >
-                {otpSent ? "Verify OTP" : "Send OTP"}
+                {otpSent ? "Verify 6-digit OTP" : "Send 6-digit OTP"}
               </button>
             </form>
           ) : (
