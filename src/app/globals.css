@@ -1,32 +1,32 @@
 @import "tailwindcss";
 
-/* Section 5.9 Visual design and colour theme (UI-1 to UI-6) */
+/* Corporate Luminous & Eye-Soothing Theme Tokens (UI-1 to UI-6) */
 @theme {
-  --color-ink: #2E3A4B;
-  --color-slate: #3E5570;
-  --color-muted: #5F6B7A;
+  --color-ink: #0F172A;
+  --color-slate: #1E40AF;
+  --color-muted: #475569;
   --color-white: #FFFFFF;
-  --color-mist: #EEF3F7;
+  --color-mist: #F1F5F9;
 
-  --color-sage: #8DBBA7;
-  --color-sky: #A8C6E2;
-  --color-peach: #F2C9B5;
-  --color-lavender: #CDBDE6;
-  --color-butter: #F4E2A6;
-  --color-deep-sage: #5E8F7B;
-  --color-rose: #A0566A;
+  --color-sage: #10B981;
+  --color-sky: #0EA5E9;
+  --color-peach: #F59E0B;
+  --color-lavender: #6366F1;
+  --color-butter: #EAB308;
+  --color-deep-sage: #047857;
+  --color-rose: #BE123C;
 
-  /* Card tints */
-  --color-sage-tint: #E3F0EA;
-  --color-sky-tint: #E6EFF8;
-  --color-peach-tint: #FBEDE6;
-  --color-lavender-tint: #EFEAF7;
-  --color-butter-tint: #FBF5DF;
+  /* Luminous card tints (eye-soothing, crisp contrast) */
+  --color-sage-tint: #ECFDF5;
+  --color-sky-tint: #EFF6FF;
+  --color-peach-tint: #FFF7ED;
+  --color-lavender-tint: #EEF2FF;
+  --color-butter-tint: #FEFCE8;
 
   /* Dark mode tokens (UI-6) */
-  --color-dark-bg: #1F2733;
-  --color-dark-card: #2E3A4B;
-  --color-dark-text: #EEF3F7;
+  --color-dark-bg: #0B1120;
+  --color-dark-card: #162032;
+  --color-dark-text: #F1F5F9;
 
   --font-sans: var(--font-lato), ui-sans-serif, system-ui, sans-serif;
   --font-devanagari: var(--font-noto-devanagari), serif;
