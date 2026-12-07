@@ -1,0 +1,375 @@
+import type { BloomLevel } from "./assessment-framework";
+import type {
+  CAParticipant,
+  CAResponse,
+  CASession,
+  CourseOutcome,
+  QuestionItem,
+  StudentRecord,
+} from "./store";
+
+/**
+ * 3.15.10 & SEC-20: Compute current time slot for rotating QR codes.
+ */
+export function computeQrTimeSlot(nowMs: number, rotationSec = 10): number {
+  const safePeriod = Math.max(5, Math.min(15, rotationSec));
+  return Math.floor(nowMs / (safePeriod * 1000));
+}
+
+/**
+ * 3.15.10 & SEC-20: Sign (sessionId | questionIndex | timeSlot) using Web Crypto HMAC-SHA-256
+ * and return a 16-character token. (In production, signing runs inside a Supabase Edge Function
+ * so the server secret never leaves the server.)
+ */
+export async function generateCaQrToken(
+  secret: string,
+  sessionId: string,
+  questionIndex: number,
+  timeSlot: number
+): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const payload = `${sessionId}|${questionIndex}|${timeSlot}`;
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
+  const hex = Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return hex.slice(0, 16);
+}
+
+/**
+ * CA-32: Token is valid only for its question and for the current or previous time window.
+ */
+export async function verifyCaQrToken(
+  secret: string,
+  sessionId: string,
+  questionIndex: number,
+  token: string,
+  nowMs: number,
+  rotationSec = 10
+): Promise<{ valid: boolean; matchedSlot: number | null }> {
+  const currentSlot = computeQrTimeSlot(nowMs, rotationSec);
+  const expectedCurrent = await generateCaQrToken(secret, sessionId, questionIndex, currentSlot);
+  if (token === expectedCurrent) {
+    return { valid: true, matchedSlot: currentSlot };
+  }
+  const expectedPrev = await generateCaQrToken(secret, sessionId, questionIndex, currentSlot - 1);
+  if (token === expectedPrev) {
+    return { valid: true, matchedSlot: currentSlot - 1 };
+  }
+  return { valid: false, matchedSlot: null };
+}
+
+/**
+ * CA-14: Shuffle options once on approval, updating correctIndex accurately.
+ */
+export function shuffleQuestionOptions(q: QuestionItem): QuestionItem {
+  const tagged = q.options.map((text, idx) => ({
+    text,
+    isCorrect: idx === q.correctIndex,
+  }));
+  for (let i = tagged.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tagged[i], tagged[j]] = [tagged[j]!, tagged[i]!];
+  }
+  return {
+    ...q,
+    options: tagged.map((t) => t.text) as [string, string, string, string],
+    correctIndex: tagged.findIndex((t) => t.isCorrect),
+    status: "approved",
+  };
+}
+
+/**
+ * LG-3 & LG-4: Match students by roll-number range (in class list order).
+ */
+export function matchStudentsByRollRange(
+  students: StudentRecord[],
+  startRoll: string,
+  endRoll: string,
+  rollMode: "institute" | "university"
+): StudentRecord[] {
+  const getRoll = (s: StudentRecord) =>
+    (rollMode === "institute" ? s.instituteRollNo : s.universityRollNo).trim().toLowerCase();
+  const startIdx = students.findIndex((s) => getRoll(s) === startRoll.trim().toLowerCase());
+  const endIdx = students.findIndex((s) => getRoll(s) === endRoll.trim().toLowerCase());
+  if (startIdx < 0 || endIdx < 0) return [];
+  const [lo, hi] = startIdx <= endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+  return students.slice(lo, hi + 1);
+}
+
+/**
+ * LG-3 & LG-4: Match comma/space/newline-separated roll numbers against class list.
+ */
+export function matchStudentsByRollList(
+  students: StudentRecord[],
+  rawText: string,
+  rollMode: "institute" | "university"
+): { matched: StudentRecord[]; notFound: string[] } {
+  const tokens = rawText
+    .split(/[\s,;]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const matched: StudentRecord[] = [];
+  const notFound: string[] = [];
+  const seenIds = new Set<string>();
+
+  for (const tok of tokens) {
+    const lower = tok.toLowerCase();
+    const found = students.find(
+      (s) =>
+        (rollMode === "institute" ? s.instituteRollNo : s.universityRollNo).toLowerCase() === lower
+    );
+    if (found) {
+      if (!seenIds.has(found.id)) {
+        seenIds.add(found.id);
+        matched.push(found);
+      }
+    } else {
+      notFound.push(tok);
+    }
+  }
+  return { matched, notFound };
+}
+
+export interface QuestionStat {
+  questionId: string;
+  text: string;
+  coId: string;
+  bloomLevel: BloomLevel;
+  facilityPct: number;
+  optionCounts: [number, number, number, number];
+  medianResponseMs: number | null;
+  flagged: boolean;
+  flagReason?: string;
+}
+
+export interface LearnerClassification {
+  studentId: string;
+  name: string;
+  sessionsAttended: number;
+  rollingMeanPct: number | null;
+  status: "slow" | "fast" | "regular" | "not yet classified";
+}
+
+export interface SessionAnalytics {
+  joinedCount: number;
+  absentCount: number;
+  lockedCount: number;
+  meanPct: number;
+  medianPct: number;
+  stdDevPct: number;
+  questionStats: QuestionStat[];
+  byCo: Record<string, { correct: number; total: number; pct: number }>;
+  byBloom: Record<number, { correct: number; total: number; pct: number }>;
+  learners: LearnerClassification[];
+  remedialNeeded: { scope: string; pct: number; suggestion: string }[];
+}
+
+function median(nums: number[]): number {
+  if (nums.length === 0) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? Math.round(((sorted[mid - 1]! + sorted[mid]!) / 2) * 10) / 10
+    : Math.round(sorted[mid]! * 10) / 10;
+}
+
+/**
+ * CA-41 to CA-55: Computes session statistics, item facility, response-time medians,
+ * rolling slow/fast learner classification, and remedial drafts.
+ */
+export function computeSessionAnalytics(
+  session: CASession,
+  questions: QuestionItem[],
+  participants: CAParticipant[],
+  responses: CAResponse[],
+  allCompletedSessions: CASession[],
+  allResponses: CAResponse[],
+  enrolledStudents: StudentRecord[],
+  courseCos: CourseOutcome[]
+): SessionAnalytics {
+  const sessionQuestions = session.questionIds
+    .map((id) => questions.find((q) => q.id === id))
+    .filter((q): q is QuestionItem => Boolean(q));
+
+  const sessionParticipants = participants.filter((p) => p.sessionId === session.id);
+  const sessionResponses = responses.filter((r) => r.sessionId === session.id);
+
+  const joinedIds = new Set(sessionParticipants.map((p) => p.studentId));
+  const lockedCount = sessionParticipants.filter((p) => Boolean(p.lockedAt) && !p.reinstatedBy).length;
+  const absentCount = enrolledStudents.filter((s) => !joinedIds.has(s.id)).length;
+
+  // Per-student session percentage (CA-50: absent students excluded from class stats)
+  const studentScores: number[] = [];
+  const qCount = Math.max(1, sessionQuestions.length);
+
+  for (const p of sessionParticipants) {
+    const stuRes = sessionResponses.filter((r) => r.studentId === p.studentId);
+    const totalMarks = stuRes.reduce((acc, r) => acc + r.marks, 0);
+    studentScores.push(Math.max(0, Math.round((totalMarks / qCount) * 1000) / 10));
+  }
+
+  const meanPct =
+    studentScores.length > 0
+      ? Math.round((studentScores.reduce((a, b) => a + b, 0) / studentScores.length) * 10) / 10
+      : 0;
+  const medianPct = median(studentScores);
+  const variance =
+    studentScores.length > 0
+      ? studentScores.reduce((acc, s) => acc + (s - meanPct) ** 2, 0) / studentScores.length
+      : 0;
+  const stdDevPct = Math.round(Math.sqrt(variance) * 10) / 10;
+
+  // Question stats & CA-44 flagging
+  const byCo: Record<string, { correct: number; total: number; pct: number }> = {};
+  const byBloom: Record<number, { correct: number; total: number; pct: number }> = {};
+
+  const questionStats: QuestionStat[] = sessionQuestions.map((q) => {
+    const qRes = sessionResponses.filter((r) => r.questionId === q.id);
+    const optionCounts: [number, number, number, number] = [0, 0, 0, 0];
+    let correctCount = 0;
+    const rtList: number[] = [];
+
+    for (const r of qRes) {
+      if (r.selectedOption !== null && r.selectedOption >= 0 && r.selectedOption <= 3) {
+        optionCounts[r.selectedOption]! += 1;
+      }
+      if (r.isCorrect) correctCount += 1;
+      if (!r.noResponse && typeof r.responseTimeMs === "number") {
+        rtList.push(r.responseTimeMs);
+      }
+    }
+
+    const denom = Math.max(1, sessionParticipants.length);
+    const facilityPct = sessionParticipants.length > 0 ? Math.round((correctCount / denom) * 100) : 0;
+
+    // CO aggregation
+    if (!byCo[q.coId]) byCo[q.coId] = { correct: 0, total: 0, pct: 0 };
+    byCo[q.coId]!.correct += correctCount;
+    byCo[q.coId]!.total += sessionParticipants.length;
+
+    // Bloom aggregation
+    if (!byBloom[q.bloomLevel]) byBloom[q.bloomLevel] = { correct: 0, total: 0, pct: 0 };
+    byBloom[q.bloomLevel]!.correct += correctCount;
+    byBloom[q.bloomLevel]!.total += sessionParticipants.length;
+
+    // CA-44: Flag facility < 20% or > 95% or distractor > correct
+    const maxWrongCount = Math.max(
+      ...optionCounts.filter((_, idx) => idx !== q.correctIndex)
+    );
+    let flagged = false;
+    let flagReason: string | undefined;
+    if (sessionParticipants.length > 0) {
+      if (facilityPct < 20) {
+        flagged = true;
+        flagReason = "Facility below 20% (too difficult / unclear)";
+      } else if (facilityPct > 95) {
+        flagged = true;
+        flagReason = "Facility above 95% (too easy)";
+      } else if (maxWrongCount > correctCount) {
+        flagged = true;
+        flagReason = "A wrong option drew more answers than the correct one";
+      }
+    }
+
+    return {
+      questionId: q.id,
+      text: q.text,
+      coId: q.coId,
+      bloomLevel: q.bloomLevel,
+      facilityPct,
+      optionCounts,
+      medianResponseMs: rtList.length > 0 ? median(rtList) : null,
+      flagged,
+      flagReason,
+    };
+  });
+
+  for (const co of Object.values(byCo)) {
+    co.pct = co.total > 0 ? Math.round((co.correct / co.total) * 100) : 0;
+  }
+  for (const bl of Object.values(byBloom)) {
+    bl.pct = bl.total > 0 ? Math.round((bl.correct / bl.total) * 100) : 0;
+  }
+
+  // CA-46: Rolling mean over last 5 completed sessions (<3 sessions -> not yet classified)
+  const completedSorted = [...allCompletedSessions]
+    .filter((s) => s.courseId === session.courseId && s.mode === session.mode && s.state === "completed")
+    .slice(-5);
+
+  const learners: LearnerClassification[] = enrolledStudents.map((st) => {
+    const attendedSessions = completedSorted.filter((cs) =>
+      participants.some((p) => p.sessionId === cs.id && p.studentId === st.id)
+    );
+    if (attendedSessions.length < 3) {
+      return {
+        studentId: st.id,
+        name: st.name,
+        sessionsAttended: attendedSessions.length,
+        rollingMeanPct: null,
+        status: "not yet classified",
+      };
+    }
+    const perSessionPcts = attendedSessions.map((cs) => {
+      const res = allResponses.filter((r) => r.sessionId === cs.id && r.studentId === st.id);
+      const pts = res.reduce((acc, r) => acc + r.marks, 0);
+      return (pts / Math.max(1, cs.questionIds.length)) * 100;
+    });
+    const rollingMeanPct = Math.round(
+      perSessionPcts.reduce((a, b) => a + b, 0) / perSessionPcts.length
+    );
+    const status =
+      rollingMeanPct < 40 ? "slow" : rollingMeanPct >= 80 ? "fast" : "regular";
+    return {
+      studentId: st.id,
+      name: st.name,
+      sessionsAttended: attendedSessions.length,
+      rollingMeanPct,
+      status,
+    };
+  });
+
+  // CA-48: Remedial suggestions for any CO or Bloom level < 60%
+  const remedialNeeded: { scope: string; pct: number; suggestion: string }[] = [];
+  for (const [coId, stats] of Object.entries(byCo)) {
+    if (stats.total > 0 && stats.pct < 60) {
+      const coCode = courseCos.find((c) => c.id === coId)?.code ?? "CO";
+      remedialNeeded.push({
+        scope: coCode,
+        pct: stats.pct,
+        suggestion: `Draft 3 practice MCQs and a 1-paragraph concept recap for ${coCode} (class mean ${stats.pct}%).`,
+      });
+    }
+  }
+  for (const [lvl, stats] of Object.entries(byBloom)) {
+    if (stats.total > 0 && stats.pct < 60) {
+      remedialNeeded.push({
+        scope: `BL${lvl}`,
+        pct: stats.pct,
+        suggestion: `Assign worked examples at BL${lvl} to strengthen problem-solving (class mean ${stats.pct}%).`,
+      });
+    }
+  }
+
+  return {
+    joinedCount: sessionParticipants.length,
+    absentCount,
+    lockedCount,
+    meanPct,
+    medianPct,
+    stdDevPct,
+    questionStats,
+    byCo,
+    byBloom,
+    learners,
+    remedialNeeded,
+  };
+}

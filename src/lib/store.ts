@@ -121,6 +121,91 @@ export interface AttendanceEntry {
   remarkSource: "user" | "system";
 }
 
+export interface StudentGroup {
+  id: string;
+  courseId: string;
+  name: string;
+  kind: "lab" | "team";
+  studentIds: string[];
+  labDay?: string;
+  labTime?: string;
+  room?: string;
+  archived: boolean;
+}
+
+export interface QuestionItem {
+  id: string;
+  courseId: string;
+  topicId?: string;
+  coId: string;
+  text: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+  bloomLevel: BloomLevel;
+  verb: string;
+  marks: number;
+  timeSec: number;
+  sourceRef?: string;
+  status: "draft" | "approved" | "retired";
+  createdBy: "teacher" | "ai";
+}
+
+export type CASessionState =
+  | "draft"
+  | "approved"
+  | "lecture_running"
+  | "waiting_room"
+  | "question_open"
+  | "question_closed"
+  | "paused"
+  | "completed"
+  | "cancelled";
+
+export interface CASession {
+  id: string;
+  courseId: string;
+  title: string;
+  date: string;
+  mode: "theory" | "lab";
+  groupId?: string;
+  labStage?: "pre" | "post";
+  topicIds: string[];
+  questionIds: string[];
+  state: CASessionState;
+  defaultTimeSec: number;
+  qrRotationSec: number;
+  negativeMarking: boolean;
+  autoAttendance: boolean;
+  currentQuestionIndex: number;
+  questionEndsAtMs?: number;
+}
+
+export interface CAParticipant {
+  sessionId: string;
+  studentId: string;
+  deviceId: string;
+  joinedAt: string;
+  lockedAt?: string;
+  lockedAtQuestion?: number;
+  reinstatedBy?: string;
+}
+
+export interface CAResponse {
+  id: string;
+  sessionId: string;
+  questionId: string;
+  studentId: string;
+  selectedOption: number | null;
+  isCorrect: boolean;
+  marks: number;
+  noResponse: boolean;
+  responseTimeMs?: number;
+  timeSource: "device" | "estimated";
+  tokenSlot?: number;
+  nonce: string;
+}
+
 export interface WorkspaceState {
   academicYears: AcademicYear[];
   semesters: Semester[];
@@ -131,6 +216,11 @@ export interface WorkspaceState {
   topics: SyllabusTopic[];
   attendanceSessions: AttendanceSession[];
   attendanceEntries: AttendanceEntry[];
+  studentGroups: StudentGroup[];
+  questions: QuestionItem[];
+  caSessions: CASession[];
+  caParticipants: CAParticipant[];
+  caResponses: CAResponse[];
   profile: TeacherProfile;
 }
 
@@ -275,6 +365,67 @@ const INITIAL_STATE: WorkspaceState = {
       remarkSource: "user",
     },
   ],
+  studentGroups: [],
+  questions: [
+    {
+      id: "q-ca-1",
+      courseId: "course-ece-501",
+      topicId: "top-1",
+      coId: "co-1",
+      text: "To avoid aliasing when sampling a band-limited signal with maximum frequency fm, the sampling rate fs must satisfy:",
+      options: ["fs < fm", "fs = fm", "fs >= 2 fm", "fs <= 2 fm"],
+      correctIndex: 2,
+      explanation: "By Nyquist-Shannon sampling theorem, fs >= 2 fm prevents spectral overlap.",
+      bloomLevel: 2,
+      verb: "explain",
+      marks: 1,
+      timeSec: 30,
+      sourceRef: "Module 1, Slide 4",
+      status: "approved",
+      createdBy: "teacher",
+    },
+    {
+      id: "q-ca-2",
+      courseId: "course-ece-501",
+      topicId: "top-2",
+      coId: "co-1",
+      text: "A causal LTI system is BIBO stable if and only if the Region of Convergence (ROC) of H(z):",
+      options: [
+        "Contains the unit circle |z| = 1",
+        "Lies strictly inside |z| = 0.5",
+        "Excludes z = infinity",
+        "Is a finite-width ring",
+      ],
+      correctIndex: 0,
+      explanation: "Causality + stability requires all poles inside the unit circle so ROC includes |z| = 1.",
+      bloomLevel: 4,
+      verb: "analyse",
+      marks: 1,
+      timeSec: 45,
+      sourceRef: "Module 1, Slide 12",
+      status: "approved",
+      createdBy: "teacher",
+    },
+  ],
+  caSessions: [
+    {
+      id: "ca-sess-demo",
+      courseId: "course-ece-501",
+      title: "Lecture 1 Quick Check — Sampling & Z-Transform",
+      date: "2026-07-15",
+      mode: "theory",
+      topicIds: ["top-1", "top-2"],
+      questionIds: ["q-ca-1", "q-ca-2"],
+      state: "approved",
+      defaultTimeSec: 30,
+      qrRotationSec: 10,
+      negativeMarking: false,
+      autoAttendance: true,
+      currentQuestionIndex: 0,
+    },
+  ],
+  caParticipants: [],
+  caResponses: [],
   profile: {
     fullName: "Dr. Pilot Faculty",
     email: "faculty.pilot@heritageit.edu.in",
@@ -333,6 +484,11 @@ export function loadWorkspaceState(): WorkspaceState {
       topics: parsed.topics ?? INITIAL_STATE.topics,
       attendanceSessions: parsed.attendanceSessions ?? INITIAL_STATE.attendanceSessions,
       attendanceEntries: parsed.attendanceEntries ?? INITIAL_STATE.attendanceEntries,
+      studentGroups: parsed.studentGroups ?? INITIAL_STATE.studentGroups,
+      questions: parsed.questions ?? INITIAL_STATE.questions,
+      caSessions: parsed.caSessions ?? INITIAL_STATE.caSessions,
+      caParticipants: parsed.caParticipants ?? INITIAL_STATE.caParticipants,
+      caResponses: parsed.caResponses ?? INITIAL_STATE.caResponses,
     };
   } catch {
     return INITIAL_STATE;
