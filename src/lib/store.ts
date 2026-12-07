@@ -206,6 +206,87 @@ export interface CAResponse {
   nonce: string;
 }
 
+export interface TestItem {
+  id: string;
+  label: string;
+  coId: string;
+  bloomLevel: BloomLevel;
+  verb: string;
+  marks: number;
+}
+
+export interface TestRecord {
+  id: string;
+  courseId: string;
+  name: string;
+  date: string;
+  fullMarks: number;
+  tagged: boolean;
+  items: TestItem[];
+}
+
+export interface TestMark {
+  testId: string;
+  studentId: string;
+  itemId: string; // "total" for quick test
+  marksObtained: number;
+}
+
+export interface AssignmentQuestion {
+  id: string;
+  prompt: string;
+  coId: string;
+  bloomLevel: BloomLevel;
+  verb: string;
+  marks: number;
+  modelAnswer: string;
+}
+
+export type AssignmentState =
+  | "draft"
+  | "scheduled"
+  | "open"
+  | "closed"
+  | "under_evaluation"
+  | "results_published";
+
+export interface AssignmentRecord {
+  id: string;
+  courseId: string;
+  title: string;
+  mode: "pdf" | "written" | "ai" | "remedial";
+  instructions: string;
+  releaseAt: string;
+  dueAt: string;
+  allowLate: boolean;
+  lateUntil?: string;
+  latePenaltyPct: number;
+  deliveryType: "all" | "selected" | "attendance_min";
+  shuffleK?: number;
+  state: AssignmentState;
+  questions: AssignmentQuestion[];
+}
+
+export interface AssignmentSubmission {
+  id: string;
+  assignmentId: string;
+  questionId: string;
+  studentId: string;
+  answerText: string;
+  status: "draft" | "submitted" | "late" | "not_submitted";
+  pasteAttempts: number;
+  savedAt: string;
+  submittedAt?: string;
+}
+
+export interface AssignmentEvaluation {
+  submissionId: string;
+  marks: number;
+  comment: string;
+  proposedBy: "teacher" | "ai";
+  acceptedAt?: string;
+}
+
 export interface WorkspaceState {
   academicYears: AcademicYear[];
   semesters: Semester[];
@@ -221,6 +302,11 @@ export interface WorkspaceState {
   caSessions: CASession[];
   caParticipants: CAParticipant[];
   caResponses: CAResponse[];
+  tests: TestRecord[];
+  testMarks: TestMark[];
+  assignments: AssignmentRecord[];
+  assignmentSubmissions: AssignmentSubmission[];
+  assignmentEvaluations: AssignmentEvaluation[];
   profile: TeacherProfile;
 }
 
@@ -426,6 +512,54 @@ const INITIAL_STATE: WorkspaceState = {
   ],
   caParticipants: [],
   caResponses: [],
+  tests: [
+    {
+      id: "test-ct1",
+      courseId: "course-ece-501",
+      name: "Class Test 1",
+      date: "2026-08-10",
+      fullMarks: 15,
+      tagged: true,
+      items: [
+        { id: "ti-1", label: "Q1 (Z-Transform)", coId: "co-1", bloomLevel: 3, verb: "calculate", marks: 7 },
+        { id: "ti-2", label: "Q2 (FIR Design)", coId: "co-2", bloomLevel: 5, verb: "evaluate", marks: 8 },
+      ],
+    },
+  ],
+  testMarks: [
+    { testId: "test-ct1", studentId: "stu-1", itemId: "ti-1", marksObtained: 6 },
+    { testId: "test-ct1", studentId: "stu-1", itemId: "ti-2", marksObtained: 7 },
+    { testId: "test-ct1", studentId: "stu-2", itemId: "ti-1", marksObtained: 5 },
+    { testId: "test-ct1", studentId: "stu-2", itemId: "ti-2", marksObtained: 6.5 },
+  ],
+  assignments: [
+    {
+      id: "asg-1",
+      courseId: "course-ece-501",
+      title: "Assignment 1: Filter Design & Stability",
+      mode: "written",
+      instructions: "Show all steps clearly. Use LaTeX notation for transfer functions.",
+      releaseAt: "2026-08-01T09:00",
+      dueAt: "2026-08-20T23:59",
+      allowLate: false,
+      latePenaltyPct: 0,
+      deliveryType: "all",
+      state: "open",
+      questions: [
+        {
+          id: "aq-1",
+          prompt: "Design a linear-phase FIR low-pass filter using Hamming window for fc = 1 kHz, fs = 8 kHz, N = 7.",
+          coId: "co-2",
+          bloomLevel: 6,
+          verb: "design",
+          marks: 10,
+          modelAnswer: "Compute wc = 2*pi*fc/fs = pi/4; compute hd[n] = sin(wc*(n-3))/(pi*(n-3)); multiply by Hamming window w[n].",
+        },
+      ],
+    },
+  ],
+  assignmentSubmissions: [],
+  assignmentEvaluations: [],
   profile: {
     fullName: "Dr. Pilot Faculty",
     email: "faculty.pilot@heritageit.edu.in",
@@ -489,6 +623,11 @@ export function loadWorkspaceState(): WorkspaceState {
       caSessions: parsed.caSessions ?? INITIAL_STATE.caSessions,
       caParticipants: parsed.caParticipants ?? INITIAL_STATE.caParticipants,
       caResponses: parsed.caResponses ?? INITIAL_STATE.caResponses,
+      tests: parsed.tests ?? INITIAL_STATE.tests,
+      testMarks: parsed.testMarks ?? INITIAL_STATE.testMarks,
+      assignments: parsed.assignments ?? INITIAL_STATE.assignments,
+      assignmentSubmissions: parsed.assignmentSubmissions ?? INITIAL_STATE.assignmentSubmissions,
+      assignmentEvaluations: parsed.assignmentEvaluations ?? INITIAL_STATE.assignmentEvaluations,
     };
   } catch {
     return INITIAL_STATE;

@@ -38,6 +38,8 @@ import { SyllabusPanel } from "@/components/course/SyllabusPanel";
 import { LessonPlanPanel } from "@/components/course/LessonPlanPanel";
 import { AttendancePanel } from "@/components/course/AttendancePanel";
 import { ContinuousAssessmentPanel } from "@/components/course/ContinuousAssessmentPanel";
+import { TestsPanel } from "@/components/course/TestsPanel";
+import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
 
 const SIDE_PANEL_SECTIONS = [
   { id: "dashboard", label: "1. Course Dashboard", phase: 1 },
@@ -47,8 +49,8 @@ const SIDE_PANEL_SECTIONS = [
   { id: "lesson-plan", label: "5. Lesson Plan", phase: 2 },
   { id: "attendance", label: "6. Attendance Records", phase: 2 },
   { id: "ca", label: "7. Continuous Assessment", phase: 3 },
-  { id: "tests", label: "8. Tests (Phase 4)", phase: 4 },
-  { id: "assignments", label: "9. Assignments (Phase 4)", phase: 4 },
+  { id: "tests", label: "8. Tests", phase: 4 },
+  { id: "assignments", label: "9. Assignments", phase: 4 },
   { id: "rubrics", label: "10. Evaluation Rubrics (Phase 5)", phase: 5 },
   { id: "attainments", label: "11. Attainments (Phase 5)", phase: 5 },
   { id: "materials", label: "12. Study Materials (Phase 6)", phase: 6 },
@@ -285,7 +287,7 @@ function CourseWorkspaceInner() {
           <p className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-white/50">Course Menu</p>
           <nav className="mt-3 space-y-1">
             {SIDE_PANEL_SECTIONS.map((sec) => {
-              const disabled = sec.phase > 3;
+              const disabled = sec.phase > 4;
               return (
                 <button
                   key={sec.id}
@@ -641,6 +643,14 @@ function CourseWorkspaceInner() {
 
           {activeSection === "ca" && (
             <ContinuousAssessmentPanel course={course} state={state} onUpdateState={updateState} />
+          )}
+
+          {activeSection === "tests" && (
+            <TestsPanel course={course} state={state} onUpdateState={updateState} />
+          )}
+
+          {activeSection === "assignments" && (
+            <AssignmentsPanel course={course} state={state} onUpdateState={updateState} />
           )}
         </section>
       </div>
