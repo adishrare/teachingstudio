@@ -34,7 +34,8 @@ export default function DashboardPage() {
   const [semDate, setSemDate] = useState("2027-01-15");
   const [semDuration, setSemDuration] = useState("18");
 
-  const [endSemModal, setEndSemModal] = useState<{
+  const [semActionModal, setSemActionModal] = useState<{
+    action: "end" | "delete";
     semId: string;
     semLabel: string;
     step: 1 | 2;
@@ -161,6 +162,25 @@ export default function DashboardPage() {
       semesters: state!.semesters.map((s) => (s.id === semId ? { ...s, status: "finalised" } : s)),
     };
     updateState(next);
+  }
+
+  function handleDeleteSemester(semId: string) {
+    const deletedCourseIds = new Set(
+      state!.courses.filter((c) => c.semesterId === semId).map((c) => c.id)
+    );
+    const remainingSemesters = state!.semesters.filter((s) => s.id !== semId);
+    const next: WorkspaceState = {
+      ...state!,
+      semesters: remainingSemesters,
+      courses: state!.courses.filter((c) => c.semesterId !== semId),
+      students: state!.students.filter((st) => !deletedCourseIds.has(st.courseId)),
+      courseOutcomes: state!.courseOutcomes.filter((co) => !deletedCourseIds.has(co.courseId)),
+    };
+    updateState(next);
+    if (selectedSemId === semId) {
+      const nextSem = remainingSemesters.find((s) => s.academicYearId === selectedYearId);
+      setSelectedSemId(nextSem?.id ?? "");
+    }
   }
 
   function handleAddCourse(e: React.FormEvent) {
@@ -364,7 +384,8 @@ export default function DashboardPage() {
                           .toString(36)
                           .slice(2, 6)
                           .toUpperCase()}`;
-                        setEndSemModal({
+                        setSemActionModal({
+                          action: "end",
                           semId: sem.id,
                           semLabel: `${sem.name} Semester`,
                           step: 1,
@@ -377,17 +398,42 @@ export default function DashboardPage() {
                       End semester (SE-1)
                     </button>
                   )}
-                  {sem.id === selectedSemId && sem.status === "ended" && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleFinaliseSemester(sem.id);
-                      }}
-                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-slate hover:underline"
-                    >
-                      <Lock className="h-3 w-3" /> Finalise semester (SE-4)
-                    </button>
+                  {sem.id === selectedSemId && (sem.status === "ended" || sem.status === "finalised") && (
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                      {sem.status === "ended" && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleFinaliseSemester(sem.id);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-slate hover:underline"
+                        >
+                          <Lock className="h-3 w-3" /> Finalise semester (SE-4)
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const token = `DEL-${sem.name.toUpperCase()}-${Math.random()
+                            .toString(36)
+                            .slice(2, 6)
+                            .toUpperCase()}`;
+                          setSemActionModal({
+                            action: "delete",
+                            semId: sem.id,
+                            semLabel: `${sem.name} Semester`,
+                            step: 1,
+                            confirmToken: token,
+                            typedToken: "",
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-rose hover:underline"
+                      >
+                        <Trash2 className="h-3 w-3" /> Delete semester
+                      </button>
+                    </div>
                   )}
                 </div>
               ))
@@ -627,36 +673,45 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {endSemModal && (
+      {semActionModal && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="end-sem-title"
+          aria-labelledby="sem-action-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-xs"
         >
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-dark-card">
-            <h2 id="end-sem-title" className="text-lg font-black text-rose">
-              End {endSemModal.semLabel}?
+            <h2 id="sem-action-title" className="text-lg font-black text-rose">
+              {semActionModal.action === "delete" ? "Delete" : "End"} {semActionModal.semLabel}?
             </h2>
 
-            {endSemModal.step === 1 ? (
+            {semActionModal.step === 1 ? (
               <div className="mt-3 space-y-4">
                 <p className="text-sm text-muted dark:text-dark-text/80">
-                  Do you really want to end <strong>{endSemModal.semLabel}</strong>? Ending a semester closes all
-                  teaching features (Continuous Assessment, attendance, assignments, recordings) and makes forums
-                  read-only (SE-3). Marks entry remains open until you finalise the semester.
+                  {semActionModal.action === "delete" ? (
+                    <>
+                      Do you really want to permanently delete <strong>{semActionModal.semLabel}</strong> and all of its
+                      courses, students, and Course Outcomes? This cannot be undone.
+                    </>
+                  ) : (
+                    <>
+                      Do you really want to end <strong>{semActionModal.semLabel}</strong>? Ending a semester closes all
+                      teaching features (Continuous Assessment, attendance, assignments, recordings) and makes forums
+                      read-only (SE-3). Marks entry remains open until you finalise the semester.
+                    </>
+                  )}
                 </p>
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setEndSemModal(null)}
+                    onClick={() => setSemActionModal(null)}
                     className="rounded-xl border border-mist px-4 py-2 text-xs font-bold text-muted hover:bg-mist dark:border-dark-bg"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEndSemModal({ ...endSemModal, step: 2 })}
+                    onClick={() => setSemActionModal({ ...semActionModal, step: 2 })}
                     className="rounded-xl bg-rose px-4 py-2 text-xs font-bold text-white"
                   >
                     OK, Continue
@@ -666,38 +721,42 @@ export default function DashboardPage() {
             ) : (
               <div className="mt-3 space-y-4">
                 <p className="text-sm text-muted dark:text-dark-text/80">
-                  To confirm ending <strong>{endSemModal.semLabel}</strong>, type or paste the auto-generated
-                  confirmation code below:
+                  To confirm {semActionModal.action === "delete" ? "deleting" : "ending"}{" "}
+                  <strong>{semActionModal.semLabel}</strong>, type or paste the auto-generated confirmation code below:
                 </p>
                 <div className="select-all rounded-xl bg-mist px-3 py-2 text-center font-mono text-sm font-black tracking-wider text-ink dark:bg-dark-bg dark:text-dark-text">
-                  {endSemModal.confirmToken}
+                  {semActionModal.confirmToken}
                 </div>
                 <input
                   type="text"
                   autoFocus
                   placeholder="Paste confirmation code here"
-                  value={endSemModal.typedToken}
-                  onChange={(e) => setEndSemModal({ ...endSemModal, typedToken: e.target.value })}
+                  value={semActionModal.typedToken}
+                  onChange={(e) => setSemActionModal({ ...semActionModal, typedToken: e.target.value })}
                   className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 font-mono text-sm dark:border-dark-bg dark:bg-dark-bg"
                 />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setEndSemModal(null)}
+                    onClick={() => setSemActionModal(null)}
                     className="rounded-xl border border-mist px-4 py-2 text-xs font-bold text-muted hover:bg-mist dark:border-dark-bg"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
-                    disabled={endSemModal.typedToken.trim() !== endSemModal.confirmToken}
+                    disabled={semActionModal.typedToken.trim() !== semActionModal.confirmToken}
                     onClick={() => {
-                      handleEndSemester(endSemModal.semId);
-                      setEndSemModal(null);
+                      if (semActionModal.action === "delete") {
+                        handleDeleteSemester(semActionModal.semId);
+                      } else {
+                        handleEndSemester(semActionModal.semId);
+                      }
+                      setSemActionModal(null);
                     }}
                     className="rounded-xl bg-rose px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
                   >
-                    OK, End Semester
+                    {semActionModal.action === "delete" ? "OK, Delete Semester" : "OK, End Semester"}
                   </button>
                 </div>
               </div>
