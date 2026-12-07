@@ -10,10 +10,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit tests/security",
     "test:security": "vitest run tests/security",
-    "test:db": "vitest run tests/db"
+    "test:db": "vitest run tests/db",
+    "postinstall": "node scripts/copy-browser-assets.mjs",
+    "prebuild": "node scripts/copy-browser-assets.mjs",
+    "test:e2e": "node tests/e2e/syllabus-upload.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/noto-serif-devanagari": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@supabase/supabase-js": "^2.49.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "dompurify": "^3.2.4",
     "lucide-react": "^0.475.0",
     "mammoth": "^1.13.1",
@@ -33,6 +40,7 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "pg": "^8.23.1",
+    "playwright-core": "^1.65.2",
     "tailwindcss": "^4.0.14",
     "typescript": "^5.8.2",
     "vitest": "^3.0.9"
