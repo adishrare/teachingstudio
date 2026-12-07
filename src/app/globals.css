@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+/* Section 5.9 Visual design and colour theme (UI-1 to UI-6) */
+@theme {
+  --color-ink: #2E3A4B;
+  --color-slate: #3E5570;
+  --color-muted: #5F6B7A;
+  --color-white: #FFFFFF;
+  --color-mist: #EEF3F7;
+
+  --color-sage: #8DBBA7;
+  --color-sky: #A8C6E2;
+  --color-peach: #F2C9B5;
+  --color-lavender: #CDBDE6;
+  --color-butter: #F4E2A6;
+  --color-deep-sage: #5E8F7B;
+  --color-rose: #A0566A;
+
+  /* Card tints */
+  --color-sage-tint: #E3F0EA;
+  --color-sky-tint: #E6EFF8;
+  --color-peach-tint: #FBEDE6;
+  --color-lavender-tint: #EFEAF7;
+  --color-butter-tint: #FBF5DF;
+
+  /* Dark mode tokens (UI-6) */
+  --color-dark-bg: #1F2733;
+  --color-dark-card: #2E3A4B;
+  --color-dark-text: #EEF3F7;
+
+  --font-sans: var(--font-lato), ui-sans-serif, system-ui, sans-serif;
+  --font-devanagari: var(--font-noto-devanagari), serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-white);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark body {
+    background-color: var(--color-dark-bg);
+    color: var(--color-dark-text);
+  }
+}
+
+/* LP-11: Respect user's reduce-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

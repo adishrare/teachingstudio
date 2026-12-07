@@ -1,0 +1,625 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  Plus,
+  Upload,
+  Users,
+} from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import {
+  BLOOM_LEVELS,
+  computeBlueprint,
+  DEFAULT_BAND_NORMS,
+  DEFAULT_VERB_BANK,
+  deriveBand,
+  validateAssessableItem,
+  type AssessableItemInput,
+  type AssessmentComponent,
+  type BloomLevel,
+} from "@/lib/assessment-framework";
+import {
+  cleanText,
+  createId,
+  getDemoSession,
+  loadWorkspaceState,
+  saveWorkspaceState,
+  type WorkspaceState,
+} from "@/lib/store";
+import { courseOutcomeSchema, studentSchema } from "@/lib/validation";
+
+const SIDE_PANEL_SECTIONS = [
+  { id: "dashboard", label: "1. Course Dashboard", phase: 1 },
+  { id: "students", label: "2. Students (3.7)", phase: 1 },
+  { id: "framework", label: "3. COs & Assessment Framework (3.13)", phase: 1 },
+  { id: "syllabus", label: "4. Syllabus (Phase 2)", phase: 2 },
+  { id: "lesson-plan", label: "5. Lesson Plan (Phase 2)", phase: 2 },
+  { id: "attendance", label: "6. Attendance Records (Phase 2)", phase: 2 },
+  { id: "ca", label: "7. Continuous Assessment (Phase 3)", phase: 3 },
+  { id: "tests", label: "8. Tests (Phase 4)", phase: 4 },
+  { id: "assignments", label: "9. Assignments (Phase 4)", phase: 4 },
+  { id: "rubrics", label: "10. Evaluation Rubrics (Phase 5)", phase: 5 },
+  { id: "attainments", label: "11. Attainments (Phase 5)", phase: 5 },
+  { id: "materials", label: "12. Study Materials (Phase 6)", phase: 6 },
+  { id: "performance", label: "13. Performance Tracking (Phase 6)", phase: 6 },
+  { id: "forum", label: "14. Forum Discussion (Phase 7)", phase: 7 },
+];
+
+function CourseWorkspaceInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const courseId = searchParams.get("id") ?? "";
+
+  const [state, setState] = useState<WorkspaceState | null>(null);
+  const [activeSection, setActiveSection] = useState<string>("dashboard");
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Student form
+  const [stuName, setStuName] = useState("");
+  const [stuInstRoll, setStuInstRoll] = useState("");
+  const [stuUnivRoll, setStuUnivRoll] = useState("");
+  const [stuEmail, setStuEmail] = useState("");
+
+  // CO form
+  const [coCode, setCoCode] = useState("CO3");
+  const [coStatement, setCoStatement] = useState("");
+  const [coBloom, setCoBloom] = useState<BloomLevel>(4);
+
+  // Assessment Framework Blueprint Tester
+  const [testItems, setTestItems] = useState<AssessableItemInput[]>([]);
+  const [itemCoId, setItemCoId] = useState("");
+  const [itemBl, setItemBl] = useState<BloomLevel>(3);
+  const [itemVerb, setItemVerb] = useState("calculate");
+  const [itemVerbReason, setItemVerbReason] = useState("");
+  const [itemMarks, setItemMarks] = useState(5);
+  const [itemComp, setItemComp] = useState<AssessmentComponent>("test");
+
+  useEffect(() => {
+    const demo = getDemoSession();
+    if (!demo) {
+      router.push("/login/");
+      return;
+    }
+    const loaded = loadWorkspaceState();
+    setState(loaded);
+    const cos = loaded.courseOutcomes.filter((c) => c.courseId === courseId);
+    if (cos[0]) setItemCoId(cos[0].id);
+  }, [courseId, router]);
+
+  if (!state) return null;
+
+  const course = state.courses.find((c) => c.id === courseId) ?? state.courses[0];
+  if (!course) {
+    return (
+      <AppShell title="Course not found" userName={state.profile.fullName}>
+        <p className="text-sm">No course selected.</p>
+        <Link href="/dashboard/" className="mt-3 inline-block text-sm font-bold text-slate underline">
+          Back to Workspace
+        </Link>
+      </AppShell>
+    );
+  }
+
+  const courseStudents = state.students.filter((s) => s.courseId === course.id);
+  const courseCos = state.courseOutcomes.filter((co) => co.courseId === course.id);
+  const yearNorm = DEFAULT_BAND_NORMS[course.yearOfStudy] ?? DEFAULT_BAND_NORMS[1]!;
+
+  function updateState(next: WorkspaceState) {
+    setState(next);
+    saveWorkspaceState(next);
+  }
+
+  function handleAddStudent(e: React.FormEvent) {
+    e.preventDefault();
+    setBanner(null);
+    const parsed = studentSchema.safeParse({
+      name: cleanText(stuName),
+      instituteRollNo: cleanText(stuInstRoll),
+      universityRollNo: cleanText(stuUnivRoll),
+      email: cleanText(stuEmail),
+    });
+    if (!parsed.success) {
+      setBanner({ type: "err", text: parsed.error.issues[0]?.message ?? "Invalid student fields." });
+      return;
+    }
+    const next: WorkspaceState = {
+      ...state!,
+      students: [
+        ...state!.students,
+        {
+          id: createId(),
+          courseId: course!.id,
+          ...parsed.data,
+        },
+      ],
+    };
+    updateState(next);
+    setStuName("");
+    setStuInstRoll("");
+    setStuUnivRoll("");
+    setStuEmail("");
+    setBanner({ type: "ok", text: "Student added to course roster." });
+  }
+
+  function handleDownloadCsvTemplate() {
+    const csv = [
+      "name,instituteRollNo,universityRollNo,email,contactNumber,parentEmail",
+      "Ananya Roy,HITK/ECE/24/003,12600324003,ananya.roy@heritageit.edu.in,,",
+    ].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${course!.code}_students_template.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleBulkCsvUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const added: WorkspaceState["students"] = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i]!.split(",").map((c) => cleanText(c));
+      const parsed = studentSchema.safeParse({
+        name: cols[0] ?? "",
+        instituteRollNo: cols[1] ?? "",
+        universityRollNo: cols[2] ?? "",
+        email: cols[3] ?? "",
+        contactNumber: cols[4] || undefined,
+        parentEmail: cols[5] || undefined,
+      });
+      if (parsed.success) {
+        added.push({ id: createId(), courseId: course!.id, ...parsed.data });
+      }
+    }
+    if (added.length === 0) {
+      setBanner({ type: "err", text: "No valid student rows found in CSV." });
+    } else {
+      updateState({ ...state!, students: [...state!.students, ...added] });
+      setBanner({ type: "ok", text: `Imported ${added.length} student(s) from CSV.` });
+    }
+    e.target.value = "";
+  }
+
+  function handleAddCo(e: React.FormEvent) {
+    e.preventDefault();
+    setBanner(null);
+    const parsed = courseOutcomeSchema.safeParse({
+      code: cleanText(coCode).toUpperCase(),
+      statement: cleanText(coStatement),
+      bloomLevel: coBloom,
+      targetLevel: 2,
+    });
+    if (!parsed.success) {
+      setBanner({ type: "err", text: parsed.error.issues[0]?.message ?? "Invalid CO." });
+      return;
+    }
+    const newCo = {
+      id: createId(),
+      courseId: course!.id,
+      code: parsed.data.code,
+      statement: parsed.data.statement,
+      bloomLevel: parsed.data.bloomLevel as BloomLevel,
+      targetLevel: parsed.data.targetLevel,
+    };
+    updateState({ ...state!, courseOutcomes: [...state!.courseOutcomes, newCo] });
+    setCoStatement("");
+    setBanner({ type: "ok", text: `${newCo.code} saved.` });
+  }
+
+  const selectedCo = courseCos.find((c) => c.id === itemCoId) ?? courseCos[0];
+  const candidateItem: AssessableItemInput | null = selectedCo
+    ? {
+        coId: selectedCo.id,
+        coMaxBloomLevel: selectedCo.bloomLevel,
+        bloomLevel: itemBl,
+        verb: itemVerb,
+        verbReason: itemVerbReason,
+        marks: itemMarks,
+        component: itemComp,
+        questionType: itemComp === "continuous_assessment" ? "mcq" : "short",
+        hasScenarioOrData: true,
+        hasMarkingScheme: true,
+      }
+    : null;
+
+  const candidateIssues = candidateItem ? validateAssessableItem(candidateItem) : [];
+  const hasBlockingError = candidateIssues.some((i) => i.severity === "error");
+  const blueprint = computeBlueprint(testItems);
+
+  function handleAddFrameworkItem() {
+    if (!candidateItem || hasBlockingError) return;
+    setTestItems((prev) => [...prev, { ...candidateItem, id: createId() }]);
+    setItemVerbReason("");
+  }
+
+  return (
+    <AppShell title={`${course.code} — ${course.name}`} userName={state.profile.fullName}>
+      <div className="mb-4 flex items-center justify-between">
+        <Link href="/dashboard/" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Academic Workspace
+        </Link>
+        <span className="rounded-full bg-sage-tint px-3 py-1 text-xs font-bold text-deep-sage">
+          Year {course.yearOfStudy} · {course.courseType.toUpperCase()}
+        </span>
+      </div>
+
+      {banner && (
+        <div
+          className={`mb-4 rounded-xl px-4 py-2.5 text-xs font-bold ${
+            banner.type === "ok" ? "bg-sage-tint text-deep-sage" : "bg-peach-tint text-rose"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Course Side Panel (Section 3.8) */}
+        <aside className="rounded-2xl bg-white p-4 dark:bg-dark-card lg:col-span-3">
+          <p className="px-2 text-xs font-black uppercase text-muted">Course Menu (3.8)</p>
+          <nav className="mt-3 space-y-1">
+            {SIDE_PANEL_SECTIONS.map((sec) => {
+              const disabled = sec.phase > 1;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setActiveSection(sec.id)}
+                  className={`w-full rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
+                    activeSection === sec.id
+                      ? "bg-slate text-white"
+                      : disabled
+                      ? "cursor-not-allowed text-muted/60"
+                      : "text-ink hover:bg-mist dark:text-dark-text dark:hover:bg-dark-bg"
+                  }`}
+                >
+                  {sec.label}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Main Course Panel */}
+        <section className="rounded-2xl bg-white p-6 dark:bg-dark-card lg:col-span-9">
+          {activeSection === "dashboard" && (
+            <div className="space-y-6">
+              <h1 className="text-xl font-black">Course Dashboard (3.9)</h1>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="rounded-xl bg-sky-tint p-4 dark:bg-dark-bg">
+                  <p className="text-xs font-bold text-muted">Enrolled Students</p>
+                  <p className="mt-1 text-2xl font-black">{courseStudents.length}</p>
+                </div>
+                <div className="rounded-xl bg-sage-tint p-4 dark:bg-dark-bg">
+                  <p className="text-xs font-bold text-muted">Course Outcomes (COs)</p>
+                  <p className="mt-1 text-2xl font-black">{courseCos.length}</p>
+                </div>
+                <div className="rounded-xl bg-butter-tint p-4 dark:bg-dark-bg">
+                  <p className="text-xs font-bold text-muted">Year {course.yearOfStudy} Band Norm</p>
+                  <p className="mt-1 text-xs font-bold">
+                    LOCQ {yearNorm.locq[0]}–{yearNorm.locq[1]}% · IOCQ {yearNorm.iocq[0]}–{yearNorm.iocq[1]}% · HOCQ {yearNorm.hocq[0]}–{yearNorm.hocq[1]}%
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-mist p-4 dark:border-dark-bg">
+                <h2 className="text-sm font-bold">Weekly Schedule &amp; Rooms</h2>
+                <ul className="mt-2 space-y-1 text-xs text-muted">
+                  {course.weeklySchedule.map((s, idx) => (
+                    <li key={idx}>
+                      {s.day}: {s.startTime} – {s.endTime} · Room <strong>{s.room}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {activeSection === "students" && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-xl font-black">Students (3.7)</h1>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadCsvTemplate}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-mist px-3 py-2 text-xs font-bold text-ink dark:bg-dark-bg dark:text-dark-text"
+                  >
+                    <Download className="h-3.5 w-3.5" /> CSV Template
+                  </button>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-sage px-3 py-2 text-xs font-bold text-ink">
+                    <Upload className="h-3.5 w-3.5" /> Bulk CSV Import
+                    <input type="file" accept=".csv" onChange={handleBulkCsvUpload} className="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <form onSubmit={handleAddStudent} className="grid gap-3 rounded-xl bg-mist/50 p-4 dark:bg-dark-bg sm:grid-cols-4">
+                <input
+                  type="text"
+                  required
+                  placeholder="Student Name *"
+                  value={stuName}
+                  onChange={(e) => setStuName(e.target.value)}
+                  className="rounded-lg bg-white px-3 py-2 text-xs dark:bg-dark-card"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="Institute Roll *"
+                  value={stuInstRoll}
+                  onChange={(e) => setStuInstRoll(e.target.value)}
+                  className="rounded-lg bg-white px-3 py-2 text-xs dark:bg-dark-card"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="University Roll *"
+                  value={stuUnivRoll}
+                  onChange={(e) => setStuUnivRoll(e.target.value)}
+                  className="rounded-lg bg-white px-3 py-2 text-xs dark:bg-dark-card"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    required
+                    placeholder="HITK Email *"
+                    value={stuEmail}
+                    onChange={(e) => setStuEmail(e.target.value)}
+                    className="min-w-0 flex-1 rounded-lg bg-white px-3 py-2 text-xs dark:bg-dark-card"
+                  />
+                  <button type="submit" className="rounded-lg bg-slate px-3 py-2 text-xs font-bold text-white">
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+
+              <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-mist text-muted dark:bg-dark-bg">
+                    <tr>
+                      <th className="px-3 py-2.5">Name</th>
+                      <th className="px-3 py-2.5">Institute Roll</th>
+                      <th className="px-3 py-2.5">University Roll</th>
+                      <th className="px-3 py-2.5">Email</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-mist dark:divide-dark-bg">
+                    {courseStudents.map((s) => (
+                      <tr key={s.id}>
+                        <td className="px-3 py-2.5 font-bold">{s.name}</td>
+                        <td className="px-3 py-2.5">{s.instituteRollNo}</td>
+                        <td className="px-3 py-2.5">{s.universityRollNo}</td>
+                        <td className="px-3 py-2.5 text-muted">{s.email}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeSection === "framework" && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="text-xl font-black">Course Outcomes &amp; Assessment Framework (3.13)</h1>
+                <p className="text-xs text-muted">
+                  Shared validation module enforcing AF-1 through AF-8, derived bands (LOCQ/IOCQ/HOCQ) and AICTE’s 40% LOCQ cap.
+                </p>
+              </div>
+
+              {/* CO List & Add CO */}
+              <div className="space-y-3">
+                <h2 className="text-sm font-bold">Course Outcomes (COs)</h2>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {courseCos.map((co) => (
+                    <div key={co.id} className="rounded-xl border border-mist p-3 text-xs dark:border-dark-bg">
+                      <div className="flex items-center justify-between">
+                        <span className="font-black text-slate dark:text-sky">{co.code}</span>
+                        <span className="rounded-full bg-sky-tint px-2 py-0.5 text-[10px] font-bold text-ink">
+                          BL{co.bloomLevel} · {deriveBand(co.bloomLevel)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-muted">{co.statement}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <form onSubmit={handleAddCo} className="grid gap-2 rounded-xl bg-mist/50 p-3 dark:bg-dark-bg sm:grid-cols-6">
+                  <input
+                    type="text"
+                    required
+                    placeholder="CO3"
+                    value={coCode}
+                    onChange={(e) => setCoCode(e.target.value)}
+                    className="rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Course outcome statement..."
+                    value={coStatement}
+                    onChange={(e) => setCoStatement(e.target.value)}
+                    className="sm:col-span-3 rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                  />
+                  <select
+                    value={coBloom}
+                    onChange={(e) => setCoBloom(Number(e.target.value) as BloomLevel)}
+                    className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                  >
+                    {([1, 2, 3, 4, 5, 6] as BloomLevel[]).map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        BL{lvl} {BLOOM_LEVELS[lvl].name}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit" className="rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white">
+                    Add CO
+                  </button>
+                </form>
+              </div>
+
+              {/* Interactive Assessment Blueprint Validator */}
+              <div className="rounded-xl border border-mist p-4 dark:border-dark-bg space-y-4">
+                <h2 className="text-sm font-bold">Live Blueprint &amp; Framing Rule Validator (AF-1 to AF-8)</h2>
+
+                <div className="grid gap-3 sm:grid-cols-5">
+                  <select
+                    value={selectedCo?.id ?? ""}
+                    onChange={(e) => setItemCoId(e.target.value)}
+                    className="rounded-lg border border-mist bg-mist/30 px-2.5 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
+                  >
+                    {courseCos.map((co) => (
+                      <option key={co.id} value={co.id}>
+                        {co.code} (max BL{co.bloomLevel})
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={itemComp}
+                    onChange={(e) => setItemComp(e.target.value as AssessmentComponent)}
+                    className="rounded-lg border border-mist bg-mist/30 px-2.5 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
+                  >
+                    <option value="test">Test (BL1–5)</option>
+                    <option value="continuous_assessment">Continuous Assessment (BL1–4)</option>
+                    <option value="assignment">Assignment (BL1–6)</option>
+                    <option value="rubric">Rubric (BL3–6)</option>
+                  </select>
+
+                  <select
+                    value={itemBl}
+                    onChange={(e) => {
+                      const nextBl = Number(e.target.value) as BloomLevel;
+                      setItemBl(nextBl);
+                      setItemVerb(DEFAULT_VERB_BANK[nextBl][0] ?? "");
+                    }}
+                    className="rounded-lg border border-mist bg-mist/30 px-2.5 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
+                  >
+                    {([1, 2, 3, 4, 5, 6] as BloomLevel[]).map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        BL{lvl} ({deriveBand(lvl)})
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="text"
+                    value={itemVerb}
+                    onChange={(e) => setItemVerb(e.target.value)}
+                    placeholder="Action verb"
+                    className="rounded-lg border border-mist bg-mist/30 px-2.5 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
+                  />
+
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min={0.5}
+                      step={0.5}
+                      value={itemMarks}
+                      onChange={(e) => setItemMarks(Number(e.target.value))}
+                      className="w-16 rounded-lg border border-mist bg-mist/30 px-2 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
+                    />
+                    <button
+                      type="button"
+                      disabled={hasBlockingError}
+                      onClick={handleAddFrameworkItem}
+                      className="flex-1 rounded-lg bg-slate px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+
+                {candidateIssues.length > 0 && (
+                  <div className="space-y-1.5">
+                    {candidateIssues.map((iss, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
+                          iss.severity === "error" ? "bg-peach-tint text-rose" : "bg-butter-tint text-ink"
+                        }`}
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          <strong>{iss.ruleId}:</strong> {iss.message}
+                        </span>
+                      </div>
+                    ))}
+                    {candidateIssues.some((i) => i.ruleId === "AF-2") && (
+                      <input
+                        type="text"
+                        placeholder="AF-2 reason (one-line justification for verb)..."
+                        value={itemVerbReason}
+                        onChange={(e) => setItemVerbReason(e.target.value)}
+                        className="w-full rounded-lg border border-butter bg-white px-3 py-1.5 text-xs dark:bg-dark-bg"
+                      />
+                    )}
+                  </div>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl bg-mist/60 p-3 text-xs dark:bg-dark-bg">
+                    <p className="text-muted">Total Marks</p>
+                    <p className="text-lg font-black">{blueprint.totalMarks}</p>
+                  </div>
+                  <div className="rounded-xl bg-sky-tint p-3 text-xs dark:bg-dark-bg">
+                    <p className="text-muted">LOCQ (Cap 40%)</p>
+                    <p className="text-lg font-black">{blueprint.byBand.LOCQ.pct}%</p>
+                  </div>
+                  <div className="rounded-xl bg-sage-tint p-3 text-xs dark:bg-dark-bg">
+                    <p className="text-muted">IOCQ</p>
+                    <p className="text-lg font-black">{blueprint.byBand.IOCQ.pct}%</p>
+                  </div>
+                  <div className="rounded-xl bg-lavender-tint p-3 text-xs dark:bg-dark-bg">
+                    <p className="text-muted">HOCQ</p>
+                    <p className="text-lg font-black">{blueprint.byBand.HOCQ.pct}%</p>
+                  </div>
+                </div>
+
+                {blueprint.totalMarks > 0 && (
+                  <div
+                    className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${
+                      blueprint.locqExceedsCap ? "bg-peach-tint text-rose" : "bg-sage-tint text-deep-sage"
+                    }`}
+                  >
+                    {blueprint.locqExceedsCap ? (
+                      <>
+                        <AlertTriangle className="h-4 w-4" />
+                        AF-4 Blocked on Publish: LOCQ is {blueprint.byBand.LOCQ.pct}% (exceeds 40% AICTE cap).
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        AF-4 Compliant: LOCQ is within the 40% AICTE limit.
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </AppShell>
+  );
+}
+
+export default function CoursePage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-muted">Loading course workspace...</div>}>
+      <CourseWorkspaceInner />
+    </Suspense>
+  );
+}

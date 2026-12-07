@@ -1,0 +1,531 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { BookOpen, Calendar, Lock, Plus, Users } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import {
+  cleanText,
+  createId,
+  getDemoSession,
+  loadWorkspaceState,
+  saveWorkspaceState,
+  type ScheduleSlot,
+  type WorkspaceState,
+} from "@/lib/store";
+import { deriveYearOfStudy } from "@/lib/assessment-framework";
+import { academicYearSchema, courseSchema, semesterSchema } from "@/lib/validation";
+import { isSupabaseConfigured, getSupabaseClient } from "@/lib/supabase";
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const [state, setState] = useState<WorkspaceState | null>(null);
+  const [selectedYearId, setSelectedYearId] = useState<string>("");
+  const [selectedSemId, setSelectedSemId] = useState<string>("");
+  const [error, setError] = useState<string | null>(null);
+
+  // Forms
+  const [newYearLabel, setNewYearLabel] = useState("2027-2028");
+  const [showYearForm, setShowYearForm] = useState(false);
+
+  const [showSemForm, setShowSemForm] = useState(false);
+  const [semName, setSemName] = useState<"Odd" | "Even">("Even");
+  const [semDate, setSemDate] = useState("2027-01-15");
+  const [semDuration, setSemDuration] = useState("18");
+
+  const [showCourseForm, setShowCourseForm] = useState(false);
+  const [courseName, setCourseName] = useState("");
+  const [courseCode, setCourseCode] = useState("");
+  const [courseSemNo, setCourseSemNo] = useState(5);
+  const [courseSection, setCourseSection] = useState("A");
+  const [courseType, setCourseType] = useState<"theory" | "sessional" | "integrated">("theory");
+  const [internalMarks, setInternalMarks] = useState("30");
+  const [externalMarks, setExternalMarks] = useState("70");
+  const [slotDay, setSlotDay] = useState<ScheduleSlot["day"]>("Mon");
+  const [slotStart, setSlotStart] = useState("10:00");
+  const [slotEnd, setSlotEnd] = useState("11:00");
+  const [slotRoom, setSlotRoom] = useState("CB-304");
+
+  useEffect(() => {
+    async function init() {
+      const demo = getDemoSession();
+      if (!demo && isSupabaseConfigured) {
+        const supabase = getSupabaseClient();
+        const { data } = await supabase!.auth.getSession();
+        if (!data.session) {
+          router.push("/login/");
+          return;
+        }
+      } else if (!demo && !isSupabaseConfigured) {
+        router.push("/login/");
+        return;
+      }
+
+      const loaded = loadWorkspaceState();
+      setState(loaded);
+      setSelectedYearId(loaded.academicYears[0]?.id ?? "");
+      const firstSem = loaded.semesters.find((s) => s.academicYearId === loaded.academicYears[0]?.id);
+      setSelectedSemId(firstSem?.id ?? loaded.semesters[0]?.id ?? "");
+    }
+    init();
+  }, [router]);
+
+  if (!state) return null;
+
+  const yearSemesters = state.semesters.filter((s) => s.academicYearId === selectedYearId);
+  const activeSemester = state.semesters.find((s) => s.id === selectedSemId);
+  const semesterCourses = state.courses.filter((c) => c.semesterId === selectedSemId);
+
+  function updateState(next: WorkspaceState) {
+    setState(next);
+    saveWorkspaceState(next);
+  }
+
+  function handleAddYear(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const parsed = academicYearSchema.safeParse({ label: newYearLabel.trim() });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid academic year.");
+      return;
+    }
+    if (state!.academicYears.some((y) => y.label === parsed.data.label)) {
+      setError("This academic year already exists.");
+      return;
+    }
+    const id = createId();
+    const next: WorkspaceState = {
+      ...state!,
+      academicYears: [...state!.academicYears, { id, label: parsed.data.label }],
+    };
+    updateState(next);
+    setSelectedYearId(id);
+    setSelectedSemId("");
+    setShowYearForm(false);
+  }
+
+  function handleAddSemester(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const parsed = semesterSchema.safeParse({
+      academicYearId: selectedYearId,
+      name: semName,
+      commencementDate: semDate,
+      durationWeeks: semDuration ? Number(semDuration) : undefined,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid semester details.");
+      return;
+    }
+    const id = createId();
+    const next: WorkspaceState = {
+      ...state!,
+      semesters: [
+        ...state!.semesters,
+        {
+          id,
+          academicYearId: parsed.data.academicYearId,
+          name: parsed.data.name,
+          commencementDate: parsed.data.commencementDate,
+          durationWeeks: parsed.data.durationWeeks,
+          status: "active",
+        },
+      ],
+    };
+    updateState(next);
+    setSelectedSemId(id);
+    setShowSemForm(false);
+  }
+
+  function handleEndSemester(semId: string) {
+    const next: WorkspaceState = {
+      ...state!,
+      semesters: state!.semesters.map((s) =>
+        s.id === semId ? { ...s, status: "ended", endedAt: new Date().toISOString(), endedBy: "manual" } : s
+      ),
+    };
+    updateState(next);
+  }
+
+  function handleFinaliseSemester(semId: string) {
+    const next: WorkspaceState = {
+      ...state!,
+      semesters: state!.semesters.map((s) => (s.id === semId ? { ...s, status: "finalised" } : s)),
+    };
+    updateState(next);
+  }
+
+  function handleAddCourse(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const parsed = courseSchema.safeParse({
+      semesterId: selectedSemId,
+      name: cleanText(courseName),
+      code: cleanText(courseCode).toUpperCase(),
+      semesterNumber: Number(courseSemNo),
+      section: courseSection ? cleanText(courseSection) : undefined,
+      courseType,
+      weeklySchedule: [{ day: slotDay, startTime: slotStart, endTime: slotEnd, room: cleanText(slotRoom) }],
+      internalFullMarks: internalMarks ? Number(internalMarks) : undefined,
+      externalFullMarks: externalMarks ? Number(externalMarks) : undefined,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid course details.");
+      return;
+    }
+
+    const newCourse = {
+      id: createId(),
+      semesterId: parsed.data.semesterId,
+      name: parsed.data.name,
+      code: parsed.data.code,
+      semesterNumber: parsed.data.semesterNumber,
+      yearOfStudy: deriveYearOfStudy(parsed.data.semesterNumber),
+      section: parsed.data.section,
+      courseType: parsed.data.courseType,
+      weeklySchedule: parsed.data.weeklySchedule,
+      internalFullMarks: parsed.data.internalFullMarks,
+      externalFullMarks: parsed.data.externalFullMarks,
+    };
+
+    updateState({ ...state!, courses: [...state!.courses, newCourse] });
+    setCourseName("");
+    setCourseCode("");
+    setShowCourseForm(false);
+  }
+
+  return (
+    <AppShell title="Academic Workspace" userName={state.profile.fullName}>
+      {error && (
+        <div className="mb-4 rounded-xl bg-peach-tint px-4 py-3 text-sm font-medium text-rose">
+          {error}
+        </div>
+      )}
+
+      {/* Academic Years & Semesters bar (3.4 & 3.5) */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <section className="rounded-2xl bg-white p-5 dark:bg-dark-card lg:col-span-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <h1 className="text-base font-black">Academic Years</h1>
+            <button
+              type="button"
+              onClick={() => setShowYearForm((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg bg-sage-tint px-2.5 py-1 text-xs font-bold text-deep-sage"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Year
+            </button>
+          </div>
+
+          {showYearForm && (
+            <form onSubmit={handleAddYear} className="flex gap-2">
+              <input
+                type="text"
+                value={newYearLabel}
+                onChange={(e) => setNewYearLabel(e.target.value)}
+                placeholder="2027-2028"
+                className="flex-1 rounded-lg border border-mist bg-mist/40 px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
+              />
+              <button type="submit" className="rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white">
+                Save
+              </button>
+            </form>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {state.academicYears.map((ay) => (
+              <button
+                key={ay.id}
+                type="button"
+                onClick={() => {
+                  setSelectedYearId(ay.id);
+                  const first = state.semesters.find((s) => s.academicYearId === ay.id);
+                  setSelectedSemId(first?.id ?? "");
+                }}
+                className={`rounded-xl px-3.5 py-2 text-xs font-bold ${
+                  ay.id === selectedYearId
+                    ? "bg-slate text-white"
+                    : "bg-mist text-ink dark:bg-dark-bg dark:text-dark-text"
+                }`}
+              >
+                {ay.label}
+              </button>
+            ))}
+          </div>
+
+          <hr className="border-mist dark:border-dark-bg" />
+
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-black">Semesters / Sessions</h2>
+            <button
+              type="button"
+              onClick={() => setShowSemForm((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg bg-sky-tint px-2.5 py-1 text-xs font-bold text-slate"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Semester
+            </button>
+          </div>
+
+          {showSemForm && (
+            <form onSubmit={handleAddSemester} className="space-y-2 rounded-xl bg-mist/60 p-3 dark:bg-dark-bg">
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={semName}
+                  onChange={(e) => setSemName(e.target.value as "Odd" | "Even")}
+                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
+                >
+                  <option value="Odd">Odd</option>
+                  <option value="Even">Even</option>
+                </select>
+                <input
+                  type="number"
+                  placeholder="Weeks (opt)"
+                  value={semDuration}
+                  onChange={(e) => setSemDuration(e.target.value)}
+                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
+                />
+              </div>
+              <input
+                type="date"
+                value={semDate}
+                onChange={(e) => setSemDate(e.target.value)}
+                className="w-full rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
+              />
+              <button type="submit" className="w-full rounded-lg bg-slate py-1.5 text-xs font-bold text-white">
+                Create Semester
+              </button>
+            </form>
+          )}
+
+          <div className="space-y-2">
+            {yearSemesters.length === 0 ? (
+              <p className="text-xs text-muted">No semesters yet in this academic year.</p>
+            ) : (
+              yearSemesters.map((sem) => (
+                <div
+                  key={sem.id}
+                  onClick={() => setSelectedSemId(sem.id)}
+                  className={`cursor-pointer rounded-xl border p-3 transition ${
+                    sem.id === selectedSemId
+                      ? "border-slate bg-sky-tint/40 dark:bg-dark-bg"
+                      : "border-mist bg-white dark:border-dark-bg dark:bg-dark-card"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold">{sem.name} Semester</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        sem.status === "active"
+                          ? "bg-sage-tint text-deep-sage"
+                          : sem.status === "ended"
+                          ? "bg-butter-tint text-ink"
+                          : "bg-mist text-muted"
+                      }`}
+                    >
+                      {sem.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                    <Calendar className="h-3 w-3" /> Starts {sem.commencementDate}
+                  </p>
+                  {sem.id === selectedSemId && sem.status === "active" && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleEndSemester(sem.id);
+                      }}
+                      className="mt-2 text-[11px] font-bold text-rose hover:underline"
+                    >
+                      End semester (SE-1)
+                    </button>
+                  )}
+                  {sem.id === selectedSemId && sem.status === "ended" && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleFinaliseSemester(sem.id);
+                      }}
+                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-slate hover:underline"
+                    >
+                      <Lock className="h-3 w-3" /> Finalise semester (SE-4)
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* Courses in selected semester (3.6) */}
+        <section className="rounded-2xl bg-white p-5 dark:bg-dark-card lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black">
+                Courses {activeSemester ? `— ${activeSemester.name} Semester` : ""}
+              </h2>
+              <p className="text-xs text-muted">
+                Click any course to open its side panel, student roster, COs, and Assessment Framework.
+              </p>
+            </div>
+            {activeSemester && activeSemester.status === "active" && (
+              <button
+                type="button"
+                onClick={() => setShowCourseForm((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white"
+              >
+                <Plus className="h-4 w-4" /> Add Course
+              </button>
+            )}
+          </div>
+
+          {showCourseForm && (
+            <form onSubmit={handleAddCourse} className="mt-5 grid gap-3 rounded-xl bg-mist/60 p-4 dark:bg-dark-bg sm:grid-cols-3">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Course Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Data Structures"
+                  value={courseName}
+                  onChange={(e) => setCourseName(e.target.value)}
+                  className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Course Code *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="CS301"
+                  value={courseCode}
+                  onChange={(e) => setCourseCode(e.target.value)}
+                  className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Course Type *</label>
+                <select
+                  value={courseType}
+                  onChange={(e) => setCourseType(e.target.value as typeof courseType)}
+                  className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                >
+                  <option value="theory">Theory</option>
+                  <option value="sessional">Sessional (Lab)</option>
+                  <option value="integrated">Integrated</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Semester (1–8)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={courseSemNo}
+                  onChange={(e) => setCourseSemNo(Number(e.target.value))}
+                  className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Section</label>
+                <input
+                  type="text"
+                  value={courseSection}
+                  onChange={(e) => setCourseSection(e.target.value)}
+                  className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold mb-1">Internal Marks</label>
+                  <input
+                    type="number"
+                    value={internalMarks}
+                    onChange={(e) => setInternalMarks(e.target.value)}
+                    className="w-full rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold mb-1">External Marks</label>
+                  <input
+                    type="number"
+                    value={externalMarks}
+                    onChange={(e) => setExternalMarks(e.target.value)}
+                    className="w-full rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                  />
+                </div>
+              </div>
+              <div className="sm:col-span-3 grid grid-cols-4 gap-2">
+                <select
+                  value={slotDay}
+                  onChange={(e) => setSlotDay(e.target.value as ScheduleSlot["day"])}
+                  className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                >
+                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+                <input type="time" value={slotStart} onChange={(e) => setSlotStart(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card" />
+                <input type="time" value={slotEnd} onChange={(e) => setSlotEnd(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card" />
+                <input type="text" placeholder="Room" value={slotRoom} onChange={(e) => setSlotRoom(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card" />
+              </div>
+              <div className="sm:col-span-3 flex justify-end gap-2">
+                <button type="button" onClick={() => setShowCourseForm(false)} className="rounded-lg px-3 py-1.5 text-xs font-bold text-muted">
+                  Cancel
+                </button>
+                <button type="submit" className="rounded-lg bg-slate px-4 py-1.5 text-xs font-bold text-white">
+                  OK &amp; Save Course
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            {semesterCourses.length === 0 ? (
+              <div className="sm:col-span-2 rounded-xl border border-dashed border-mist p-8 text-center text-sm text-muted">
+                No courses in this semester yet. Click <strong>Add Course</strong> to begin.
+              </div>
+            ) : (
+              semesterCourses.map((c) => {
+                const enrolledCount = state.students.filter((s) => s.courseId === c.id).length;
+                const coCount = state.courseOutcomes.filter((co) => co.courseId === c.id).length;
+                return (
+                  <Link
+                    key={c.id}
+                    href={`/course/?id=${encodeURIComponent(c.id)}`}
+                    className="group rounded-xl border border-mist bg-mist/30 p-5 transition hover:border-slate hover:bg-sky-tint/30 dark:border-dark-bg dark:bg-dark-bg"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="rounded-lg bg-sage-tint px-2.5 py-1 text-xs font-bold text-deep-sage">
+                        {c.code}
+                      </span>
+                      <span className="text-[11px] font-bold uppercase text-muted">
+                        {c.courseType} · Yr {c.yearOfStudy}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 text-base font-bold group-hover:text-slate dark:group-hover:text-sky">
+                      {c.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-muted">
+                      Sem {c.semesterNumber} {c.section ? `· Sec ${c.section}` : ""} ·{" "}
+                      {c.weeklySchedule.map((s) => `${s.day} ${s.startTime} (${s.room})`).join(", ")}
+                    </p>
+                    <div className="mt-4 flex items-center gap-4 text-xs font-medium text-muted">
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5" /> {enrolledCount} students
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <BookOpen className="h-3.5 w-3.5" /> {coCount} COs
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })
+            )}
+          </div>
+        </section>
+      </div>
+    </AppShell>
+  );
+}

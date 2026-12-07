@@ -1,0 +1,18 @@
+{
+  "name": "The Teaching Studio — HITK",
+  "short_name": "Teaching Studio",
+  "description": "Let the teacher enlighten. Teach more. Document less. All-in-one teaching studio for HITK faculty and students.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#3E5570",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
