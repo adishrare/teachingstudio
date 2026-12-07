@@ -76,7 +76,7 @@ export default function LoginPage() {
         setMessage({ type: "err", text: "Unable to send OTP right now. Please check your email and try again." });
       } else {
         setOtpSent(true);
-        setMessage({ type: "ok", text: "A 6-digit OTP has been sent to your email (valid for 10 minutes)." });
+        setMessage({ type: "ok", text: "An OTP code has been sent to your email." });
       }
     } else {
       const { error } = await supabase.auth.verifyOtp({
@@ -190,11 +190,14 @@ export default function LoginPage() {
               </div>
               {otpSent && (
                 <div>
-                  <label className="block text-xs font-bold mb-1">6-digit OTP</label>
+                  <label className="block text-xs font-bold mb-1">One-Time Password (OTP)</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     required
-                    maxLength={6}
+                    maxLength={10}
+                    placeholder="Enter OTP from email"
                     value={otpToken}
                     onChange={(e) => setOtpToken(e.target.value)}
                     className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-sm tracking-widest dark:border-dark-bg dark:bg-dark-bg"
@@ -206,7 +209,7 @@ export default function LoginPage() {
                 disabled={loading}
                 className="w-full rounded-xl bg-sage px-4 py-2.5 text-sm font-bold text-ink transition hover:opacity-95 disabled:opacity-60"
               >
-                {otpSent ? "Verify OTP" : "Send 6-digit OTP"}
+                {otpSent ? "Verify OTP" : "Send OTP"}
               </button>
             </form>
           ) : (
