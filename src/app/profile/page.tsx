@@ -4,14 +4,12 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Printer, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
+import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace } from "@/lib/workspace";
 import {
   cleanText,
-  getDemoSession,
-  loadWorkspaceState,
-  saveWorkspaceState,
   type WorkspaceState,
 } from "@/lib/store";
-import { isSupabaseConfigured, getSupabaseClient } from "@/lib/supabase";
 import {
   buildCvMarkdown,
   computeTotalExperienceYears,
@@ -21,29 +19,35 @@ import {
 export default function ProfilePage() {
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState(false);
   const [pubMsg, setPubMsg] = useState<string | null>(null);
 
   useEffect(() => {
     async function init() {
-      const demo = getDemoSession();
-      if (!demo && isSupabaseConfigured) {
-        const supabase = getSupabaseClient();
-        const { data } = await supabase!.auth.getSession();
-        if (!data.session) {
-          router.push("/login/");
-          return;
-        }
-      } else if (!demo && !isSupabaseConfigured) {
+      const user = await getCurrentUser();
+      if (!user) {
         router.push("/login/");
         return;
       }
-      setState(loadWorkspaceState());
+      if (!canTeach(user)) {
+        router.push("/student/");
+        return;
+      }
+      let loaded: WorkspaceState;
+      try {
+        loaded = await loadWorkspace(user);
+      } catch (e) {
+        setLoadError(e instanceof Error ? e.message : String(e));
+        return;
+      }
+      setState(loaded);
     }
     init();
   }, [router]);
 
-  if (!state) return null;
+  if (loadError) return <LoadErrorScreen message={loadError} />;
+  if (!state) return <LoadingScreen />;
 
   const p = state.profile;
   const totalYearsExp = computeTotalExperienceYears(p.employmentHistory);
@@ -71,7 +75,7 @@ export default function ProfilePage() {
         address: cleanText(state.profile.address),
       },
     };
-    saveWorkspaceState(cleaned);
+    persistWorkspace(cleaned);
     setState(cleaned);
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 3000);

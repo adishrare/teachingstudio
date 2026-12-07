@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, Moon, Sun, User } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
 import { clearSessionAndCache } from "@/lib/store";
-import { getSupabaseClient } from "@/lib/supabase";
+import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib/workspace";
 
 export function AppShell({
   title,
@@ -19,11 +19,11 @@ export function AppShell({
   const { dark, toggleDark } = useTheme();
   const router = useRouter();
 
+  const saveStatus = useSaveStatus();
+  useUnsavedChangesGuard();
+
   async function handleSignOut() {
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
+    await signOut();
     clearSessionAndCache();
     router.push("/login/");
   }
@@ -46,6 +46,28 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <span role="status" aria-live="polite" className="text-[11px] font-bold">
+              {saveStatus.kind === "saving" && (
+                <span className="inline-flex items-center gap-1 text-muted dark:text-dark-text/80">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…
+                </span>
+              )}
+              {saveStatus.kind === "saved" && (
+                <span className="inline-flex items-center gap-1 text-deep-sage dark:text-sage">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Saved
+                </span>
+              )}
+              {saveStatus.kind === "error" && (
+                <button
+                  type="button"
+                  onClick={retrySave}
+                  title={saveStatus.message}
+                  className="inline-flex items-center gap-1 rounded-lg bg-peach-tint px-2 py-1 text-rose"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" /> Not saved — retry
+                </button>
+              )}
+            </span>
             <button
               type="button"
               onClick={toggleDark}

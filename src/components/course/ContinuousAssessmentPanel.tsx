@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -42,17 +42,26 @@ import {
   type StudentGroup,
   type WorkspaceState,
 } from "@/lib/store";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import { caParticipants as caParticipantSpec, caResponses as caResponseSpec } from "@/lib/sync/mappers";
 
-const DEMO_QR_SECRET = "hitk-pilot-demo-qr-hmac-key";
+// Local development only (no Supabase): tokens are signed in the browser with a placeholder key.
+// With Supabase, the projector asks the database for the token (ca_current_token) and the real
+// secret never leaves the server (SEC-20).
+const LOCAL_DEV_QR_SECRET = "local-development-only";
+const LIVE_STATES = new Set(["lecture_running", "waiting_room", "question_open", "question_closed", "paused"]);
 
 export function ContinuousAssessmentPanel({
   course,
   state,
   onUpdateState,
+  onRemoteUpdate,
 }: {
   course: Course;
   state: WorkspaceState;
   onUpdateState: (next: WorkspaceState) => void;
+  /** Applies live participants/answers fetched from the server without saving them back */
+  onRemoteUpdate?: (update: (prev: WorkspaceState) => WorkspaceState) => void;
 }) {
   const showTheory = course.courseType === "theory" || course.courseType === "integrated";
   const showLab = course.courseType === "sessional" || course.courseType === "integrated";
@@ -132,11 +141,74 @@ export function ContinuousAssessmentPanel({
   // Rotate signed QR token every qrRotationSec (CA-25, SEC-20)
   useEffect(() => {
     if (viewMode !== "projector" || !activeSession) return;
+    if (isSupabaseConfigured) return; // handled by the server-token effect below
     const slot = computeQrTimeSlot(nowMs, activeSession.qrRotationSec);
-    generateCaQrToken(DEMO_QR_SECRET, activeSession.id, activeSession.currentQuestionIndex, slot).then(
+    generateCaQrToken(LOCAL_DEV_QR_SECRET, activeSession.id, activeSession.currentQuestionIndex, slot).then(
       setRotatingToken
     );
   }, [viewMode, activeSession, nowMs]);
+
+  // Server-signed QR token (SEC-20): refreshed shortly before each rotation.
+  const activeId = activeSession?.id;
+  const activeQIndex = activeSession?.currentQuestionIndex;
+  const activeLive = activeSession ? LIVE_STATES.has(activeSession.state) : false;
+  useEffect(() => {
+    if (!isSupabaseConfigured || viewMode !== "projector" || !activeId || !activeLive) return;
+    const supabase = getSupabaseClient()!;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function fetchToken() {
+      const { data, error } = await supabase.rpc("ca_current_token", { p_session: activeId });
+      if (cancelled) return;
+      if (!error && data) {
+        const t = data as { token: string; expiresInMs: number };
+        setRotatingToken(t.token);
+        timer = setTimeout(fetchToken, Math.max(1000, Math.min(t.expiresInMs + 200, 15000)));
+      } else {
+        timer = setTimeout(fetchToken, 3000);
+      }
+    }
+    void fetchToken();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [viewMode, activeId, activeQIndex, activeLive]);
+
+  // Live participants and answers from students' phones (Realtime + polling fallback, FL-4).
+  const remoteRef = useRef(onRemoteUpdate);
+  remoteRef.current = onRemoteUpdate;
+  const hasRemote = Boolean(onRemoteUpdate);
+  useEffect(() => {
+    if (!isSupabaseConfigured || !hasRemote || !activeId || !activeLive) return;
+    const supabase = getSupabaseClient()!;
+    const sessionId = activeId;
+    async function pull() {
+      const [parts, resps] = await Promise.all([
+        supabase.from("ca_participants").select("*").eq("session_id", sessionId),
+        supabase.from("ca_responses").select("*").eq("session_id", sessionId),
+      ]);
+      if (parts.error || resps.error) return;
+      const participants = (parts.data ?? []).map((r) => caParticipantSpec.fromRow(r));
+      const responses = (resps.data ?? []).map((r) => caResponseSpec.fromRow(r));
+      remoteRef.current?.((prev) => ({
+        ...prev,
+        caParticipants: [...prev.caParticipants.filter((p) => p.sessionId !== sessionId), ...participants],
+        caResponses: [...prev.caResponses.filter((r) => r.sessionId !== sessionId), ...responses],
+      }));
+    }
+    const channel = supabase
+      .channel(`ca-teacher-${sessionId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "ca_responses", filter: `session_id=eq.${sessionId}` }, () => void pull())
+      .on("postgres_changes", { event: "*", schema: "public", table: "ca_participants", filter: `session_id=eq.${sessionId}` }, () => void pull())
+      .subscribe();
+    void pull();
+    const poll = setInterval(() => void pull(), 3000);
+    return () => {
+      clearInterval(poll);
+      void supabase.removeChannel(channel);
+    };
+  }, [activeId, activeLive, hasRemote]);
 
   function handleCreateGroup(e: React.FormEvent) {
     e.preventDefault();
@@ -1099,7 +1171,7 @@ export function ContinuousAssessmentPanel({
                   <QRCodeSVG
                     value={`${originUrl}/ca/join/?sessionId=${encodeURIComponent(
                       activeSession.id
-                    )}&q=${activeSession.currentQuestionIndex}&token=${rotatingToken}`}
+                    )}&token=${rotatingToken}`}
                     size={200}
                   />
                   <p className="text-[11px] font-bold text-muted text-center">
