@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Calendar, Lock, Plus, Users } from "lucide-react";
+import { BookOpen, Calendar, Lock, Plus, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import {
   cleanText,
@@ -50,10 +50,9 @@ export default function DashboardPage() {
   const [courseType, setCourseType] = useState<"theory" | "sessional" | "integrated">("theory");
   const [internalMarks, setInternalMarks] = useState("30");
   const [externalMarks, setExternalMarks] = useState("70");
-  const [slotDay, setSlotDay] = useState<ScheduleSlot["day"]>("Mon");
-  const [slotStart, setSlotStart] = useState("10:00");
-  const [slotEnd, setSlotEnd] = useState("11:00");
-  const [slotRoom, setSlotRoom] = useState("CB-304");
+  const [scheduleSlots, setScheduleSlots] = useState<ScheduleSlot[]>([
+    { day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" },
+  ]);
 
   useEffect(() => {
     async function init() {
@@ -174,7 +173,10 @@ export default function DashboardPage() {
       semesterNumber: Number(courseSemNo),
       section: courseSection ? cleanText(courseSection) : undefined,
       courseType,
-      weeklySchedule: [{ day: slotDay, startTime: slotStart, endTime: slotEnd, room: cleanText(slotRoom) }],
+      weeklySchedule: scheduleSlots.map((slot) => ({
+        ...slot,
+        room: cleanText(slot.room),
+      })),
       internalFullMarks: internalMarks ? Number(internalMarks) : undefined,
       externalFullMarks: externalMarks ? Number(externalMarks) : undefined,
     });
@@ -200,6 +202,7 @@ export default function DashboardPage() {
     updateState({ ...state!, courses: [...state!.courses, newCourse] });
     setCourseName("");
     setCourseCode("");
+    setScheduleSlots([{ day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" }]);
     setShowCourseForm(false);
   }
 
@@ -490,19 +493,82 @@ export default function DashboardPage() {
                   />
                 </div>
               </div>
-              <div className="sm:col-span-3 grid grid-cols-4 gap-2">
-                <select
-                  value={slotDay}
-                  onChange={(e) => setSlotDay(e.target.value as ScheduleSlot["day"])}
-                  className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
-                >
-                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-                <input type="time" value={slotStart} onChange={(e) => setSlotStart(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card" />
-                <input type="time" value={slotEnd} onChange={(e) => setSlotEnd(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card" />
-                <input type="text" placeholder="Room" value={slotRoom} onChange={(e) => setSlotRoom(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card" />
+              <div className="sm:col-span-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold">Weekly Timetable &amp; Rooms *</label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setScheduleSlots((prev) => [
+                        ...prev,
+                        { day: "Wed", startTime: "11:00", endTime: "12:00", room: prev[0]?.room ?? "CB-304" },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-sage-tint px-2.5 py-1 text-[11px] font-bold text-deep-sage"
+                  >
+                    <Plus className="h-3 w-3" /> Add class slot
+                  </button>
+                </div>
+
+                {scheduleSlots.map((slot, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                    <select
+                      value={slot.day}
+                      onChange={(e) =>
+                        setScheduleSlots((prev) =>
+                          prev.map((s, i) => (i === idx ? { ...s, day: e.target.value as ScheduleSlot["day"] } : s))
+                        )
+                      }
+                      className="col-span-3 rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                    >
+                      {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="time"
+                      value={slot.startTime}
+                      onChange={(e) =>
+                        setScheduleSlots((prev) =>
+                          prev.map((s, i) => (i === idx ? { ...s, startTime: e.target.value } : s))
+                        )
+                      }
+                      className="col-span-3 rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                    />
+                    <input
+                      type="time"
+                      value={slot.endTime}
+                      onChange={(e) =>
+                        setScheduleSlots((prev) =>
+                          prev.map((s, i) => (i === idx ? { ...s, endTime: e.target.value } : s))
+                        )
+                      }
+                      className="col-span-3 rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                    />
+                    <input
+                      type="text"
+                      required
+                      placeholder="Room"
+                      value={slot.room}
+                      onChange={(e) =>
+                        setScheduleSlots((prev) =>
+                          prev.map((s, i) => (i === idx ? { ...s, room: e.target.value } : s))
+                        )
+                      }
+                      className={`${scheduleSlots.length > 1 ? "col-span-2" : "col-span-3"} rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card`}
+                    />
+                    {scheduleSlots.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label="Remove class slot"
+                        onClick={() => setScheduleSlots((prev) => prev.filter((_, i) => i !== idx))}
+                        className="col-span-1 flex justify-center rounded-lg p-1.5 text-rose hover:bg-peach-tint"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
               <div className="sm:col-span-3 flex justify-end gap-2">
                 <button type="button" onClick={() => setShowCourseForm(false)} className="rounded-lg px-3 py-1.5 text-xs font-bold text-muted">
