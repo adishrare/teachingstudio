@@ -66,7 +66,10 @@ export default function LoginPage() {
     if (!otpSent) {
       const { error } = await supabase.auth.signInWithOtp({
         email: parsed.data.email,
-        options: { shouldCreateUser: true },
+        options: {
+          shouldCreateUser: true,
+          emailRedirectTo: `${window.location.origin}/dashboard/`,
+        },
       });
       if (error) {
         // SEC-12: Generic message so accounts cannot be enumerated

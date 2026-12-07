@@ -12,18 +12,30 @@ import {
   type WorkspaceState,
 } from "@/lib/store";
 
+import { isSupabaseConfigured, getSupabaseClient } from "@/lib/supabase";
+
 export default function ProfilePage() {
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [savedBanner, setSavedBanner] = useState(false);
 
   useEffect(() => {
-    const demo = getDemoSession();
-    if (!demo) {
-      router.push("/login/");
-      return;
+    async function init() {
+      const demo = getDemoSession();
+      if (!demo && isSupabaseConfigured) {
+        const supabase = getSupabaseClient();
+        const { data } = await supabase!.auth.getSession();
+        if (!data.session) {
+          router.push("/login/");
+          return;
+        }
+      } else if (!demo && !isSupabaseConfigured) {
+        router.push("/login/");
+        return;
+      }
+      setState(loadWorkspaceState());
     }
-    setState(loadWorkspaceState());
+    init();
   }, [router]);
 
   if (!state) return null;

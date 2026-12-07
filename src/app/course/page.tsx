@@ -33,6 +33,7 @@ import {
   type WorkspaceState,
 } from "@/lib/store";
 import { courseOutcomeSchema, studentSchema } from "@/lib/validation";
+import { isSupabaseConfigured } from "@/lib/supabase";
 
 const SIDE_PANEL_SECTIONS = [
   { id: "dashboard", label: "1. Course Dashboard", phase: 1 },
@@ -81,15 +82,26 @@ function CourseWorkspaceInner() {
   const [itemComp, setItemComp] = useState<AssessmentComponent>("test");
 
   useEffect(() => {
-    const demo = getDemoSession();
-    if (!demo) {
-      router.push("/login/");
-      return;
+    async function init() {
+      const demo = getDemoSession();
+      if (!demo && isSupabaseConfigured) {
+        const { getSupabaseClient } = await import("@/lib/supabase");
+        const supabase = getSupabaseClient();
+        const { data } = await supabase!.auth.getSession();
+        if (!data.session) {
+          router.push("/login/");
+          return;
+        }
+      } else if (!demo && !isSupabaseConfigured) {
+        router.push("/login/");
+        return;
+      }
+      const loaded = loadWorkspaceState();
+      setState(loaded);
+      const cos = loaded.courseOutcomes.filter((c) => c.courseId === courseId);
+      if (cos[0]) setItemCoId(cos[0].id);
     }
-    const loaded = loadWorkspaceState();
-    setState(loaded);
-    const cos = loaded.courseOutcomes.filter((c) => c.courseId === courseId);
-    if (cos[0]) setItemCoId(cos[0].id);
+    init();
   }, [courseId, router]);
 
   if (!state) return null;
