@@ -99,7 +99,7 @@ export default function ProfilePage() {
       <div className="mx-auto max-w-4xl rounded-2xl bg-white p-6 dark:bg-dark-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-black">User Profile (3.3)</h1>
+            <h1 className="text-2xl font-black">User Profile</h1>
             <p className="text-xs text-muted">Used to compile your academic CV / résumé.</p>
           </div>
           <button

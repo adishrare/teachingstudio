@@ -447,7 +447,7 @@ export default function DashboardPage() {
                       }}
                       className="mt-2 text-[11px] font-bold text-rose hover:underline"
                     >
-                      End semester (SE-1)
+                      End semester
                     </button>
                   )}
                   {sem.id === selectedSemId && (sem.status === "ended" || sem.status === "finalised") && (
@@ -461,7 +461,7 @@ export default function DashboardPage() {
                           }}
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-slate hover:underline"
                         >
-                          <Lock className="h-3 w-3" /> Finalise semester (SE-4)
+                          <Lock className="h-3 w-3" /> Finalise semester
                         </button>
                       )}
                       <button

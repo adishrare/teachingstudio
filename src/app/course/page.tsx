@@ -37,8 +37,8 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 
 const SIDE_PANEL_SECTIONS = [
   { id: "dashboard", label: "1. Course Dashboard", phase: 1 },
-  { id: "students", label: "2. Students (3.7)", phase: 1 },
-  { id: "framework", label: "3. COs & Assessment Framework (3.13)", phase: 1 },
+  { id: "students", label: "2. Students", phase: 1 },
+  { id: "framework", label: "3. COs & Assessment Framework", phase: 1 },
   { id: "syllabus", label: "4. Syllabus (Phase 2)", phase: 2 },
   { id: "lesson-plan", label: "5. Lesson Plan (Phase 2)", phase: 2 },
   { id: "attendance", label: "6. Attendance Records (Phase 2)", phase: 2 },
@@ -278,7 +278,7 @@ function CourseWorkspaceInner() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Course Side Panel (Section 3.8) */}
         <aside className="rounded-2xl bg-white p-4 dark:bg-dark-card lg:col-span-3">
-          <p className="px-2 text-xs font-black uppercase text-muted">Course Menu (3.8)</p>
+          <p className="px-2 text-xs font-black uppercase text-muted">Course Menu</p>
           <nav className="mt-3 space-y-1">
             {SIDE_PANEL_SECTIONS.map((sec) => {
               const disabled = sec.phase > 1;
@@ -307,7 +307,7 @@ function CourseWorkspaceInner() {
         <section className="rounded-2xl bg-white p-6 dark:bg-dark-card lg:col-span-9">
           {activeSection === "dashboard" && (
             <div className="space-y-6">
-              <h1 className="text-xl font-black">Course Dashboard (3.9)</h1>
+              <h1 className="text-xl font-black">Course Dashboard</h1>
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="rounded-xl bg-sky-tint p-4 dark:bg-dark-bg">
                   <p className="text-xs font-bold text-muted">Enrolled Students</p>
@@ -341,7 +341,7 @@ function CourseWorkspaceInner() {
           {activeSection === "students" && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-xl font-black">Students (3.7)</h1>
+                <h1 className="text-xl font-black">Students</h1>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -425,7 +425,7 @@ function CourseWorkspaceInner() {
           {activeSection === "framework" && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-xl font-black">Course Outcomes &amp; Assessment Framework (3.13)</h1>
+                <h1 className="text-xl font-black">Course Outcomes &amp; Assessment Framework</h1>
                 <p className="text-xs text-muted">
                   Shared validation module enforcing AF-1 through AF-8, derived bands (LOCQ/IOCQ/HOCQ) and AICTE’s 40% LOCQ cap.
                 </p>
@@ -484,7 +484,7 @@ function CourseWorkspaceInner() {
 
               {/* Interactive Assessment Blueprint Validator */}
               <div className="rounded-xl border border-mist p-4 dark:border-dark-bg space-y-4">
-                <h2 className="text-sm font-bold">Live Blueprint &amp; Framing Rule Validator (AF-1 to AF-8)</h2>
+                <h2 className="text-sm font-bold">Live Blueprint &amp; Framing Rule Validator</h2>
 
                 <div className="grid gap-3 sm:grid-cols-5">
                   <select
