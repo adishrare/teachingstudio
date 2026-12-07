@@ -8,8 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:security": "vitest run tests/security"
+    "test": "vitest run tests/unit tests/security",
+    "test:security": "vitest run tests/security",
+    "test:db": "vitest run tests/db"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
@@ -28,8 +29,10 @@
     "@tailwindcss/postcss": "^4.0.14",
     "@types/dompurify": "^3.2.0",
     "@types/node": "^22.13.10",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "pg": "^8.23.1",
     "tailwindcss": "^4.0.14",
     "typescript": "^5.8.2",
     "vitest": "^3.0.9"
