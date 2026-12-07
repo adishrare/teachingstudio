@@ -75,9 +75,9 @@ export async function extractSyllabusFile(file: File): Promise<FileExtractionRes
     return { text, fileType: "docx", isScannedWarning: text.length < 30, pageCount: 1 };
   }
 
-  // PDF extraction using pdfjs-dist
+  // PDF extraction using pdfjs-dist (worker served locally from public/ to comply with strict CSP SEC-25)
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
   const data = new Uint8Array(await file.arrayBuffer());
   const doc = await pdfjs.getDocument({ data }).promise;
