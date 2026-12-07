@@ -80,12 +80,57 @@ export interface TeacherProfile {
   publications: string[];
 }
 
+export interface SyllabusDoc {
+  id: string;
+  courseId: string;
+  fileName: string;
+  fileType: "pdf" | "docx" | "text";
+  isScannedWarning: boolean;
+  coNotApplicable: boolean;
+  uploadedAt: string;
+}
+
+export interface SyllabusTopic {
+  id: string;
+  courseId: string;
+  moduleName: string;
+  title: string;
+  lectureHours: number;
+  sortOrder: number;
+  coIds: string[];
+  plannedDate?: string;
+  actualDate?: string;
+  assessmentGiven?: boolean;
+}
+
+export interface AttendanceSession {
+  id: string;
+  courseId: string;
+  sessionDate: string;
+  sessionTime: string;
+  labGroupLabel?: string;
+}
+
+export interface AttendanceEntry {
+  id: string;
+  sessionId: string;
+  studentId: string;
+  present: boolean;
+  remark: string;
+  remarkVisibleToStudent: boolean;
+  remarkSource: "user" | "system";
+}
+
 export interface WorkspaceState {
   academicYears: AcademicYear[];
   semesters: Semester[];
   courses: Course[];
   students: StudentRecord[];
   courseOutcomes: CourseOutcome[];
+  syllabusDocs: SyllabusDoc[];
+  topics: SyllabusTopic[];
+  attendanceSessions: AttendanceSession[];
+  attendanceEntries: AttendanceEntry[];
   profile: TeacherProfile;
 }
 
@@ -165,6 +210,71 @@ const INITIAL_STATE: WorkspaceState = {
       targetLevel: 2,
     },
   ],
+  syllabusDocs: [],
+  topics: [
+    {
+      id: "top-1",
+      courseId: "course-ece-501",
+      moduleName: "Module 1: Discrete-Time Signals & Systems",
+      title: "Sampling theorem, aliasing, and LTI system properties",
+      lectureHours: 3,
+      sortOrder: 1,
+      coIds: ["co-1"],
+      plannedDate: "2026-07-15",
+      actualDate: "2026-07-15",
+      assessmentGiven: false,
+    },
+    {
+      id: "top-2",
+      courseId: "course-ece-501",
+      moduleName: "Module 1: Discrete-Time Signals & Systems",
+      title: "Z-transform, ROC, and inverse Z-transform",
+      lectureHours: 4,
+      sortOrder: 2,
+      coIds: ["co-1"],
+      plannedDate: "2026-07-22",
+      assessmentGiven: false,
+    },
+    {
+      id: "top-3",
+      courseId: "course-ece-501",
+      moduleName: "Module 2: Digital Filter Design",
+      title: "FIR filter design using windowing methods",
+      lectureHours: 4,
+      sortOrder: 3,
+      coIds: ["co-2"],
+      plannedDate: "2026-08-05",
+      assessmentGiven: false,
+    },
+  ],
+  attendanceSessions: [
+    {
+      id: "att-sess-1",
+      courseId: "course-ece-501",
+      sessionDate: "2026-07-15",
+      sessionTime: "10:00",
+    },
+  ],
+  attendanceEntries: [
+    {
+      id: "att-ent-1",
+      sessionId: "att-sess-1",
+      studentId: "stu-1",
+      present: true,
+      remark: "Active participation in derivation",
+      remarkVisibleToStudent: true,
+      remarkSource: "user",
+    },
+    {
+      id: "att-ent-2",
+      sessionId: "att-sess-1",
+      studentId: "stu-2",
+      present: true,
+      remark: "",
+      remarkVisibleToStudent: false,
+      remarkSource: "user",
+    },
+  ],
   profile: {
     fullName: "Dr. Pilot Faculty",
     email: "faculty.pilot@heritageit.edu.in",
@@ -215,7 +325,15 @@ export function loadWorkspaceState(): WorkspaceState {
     return INITIAL_STATE;
   }
   try {
-    return JSON.parse(raw) as WorkspaceState;
+    const parsed = JSON.parse(raw) as Partial<WorkspaceState>;
+    return {
+      ...INITIAL_STATE,
+      ...parsed,
+      syllabusDocs: parsed.syllabusDocs ?? INITIAL_STATE.syllabusDocs,
+      topics: parsed.topics ?? INITIAL_STATE.topics,
+      attendanceSessions: parsed.attendanceSessions ?? INITIAL_STATE.attendanceSessions,
+      attendanceEntries: parsed.attendanceEntries ?? INITIAL_STATE.attendanceEntries,
+    };
   } catch {
     return INITIAL_STATE;
   }

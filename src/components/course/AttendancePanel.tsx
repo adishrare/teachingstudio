@@ -1,0 +1,394 @@
+"use client";
+
+import { useState } from "react";
+import { BarChart3, CheckSquare, Plus, Printer } from "lucide-react";
+import {
+  cleanText,
+  createId,
+  type AttendanceEntry,
+  type AttendanceSession,
+  type Course,
+  type WorkspaceState,
+} from "@/lib/store";
+
+export function AttendancePanel({
+  course,
+  state,
+  onUpdateState,
+}: {
+  course: Course;
+  state: WorkspaceState;
+  onUpdateState: (next: WorkspaceState) => void;
+}) {
+  const [tab, setTab] = useState<"attendance" | "reports">("attendance");
+  const [rollMode, setRollMode] = useState<"institute" | "university">("institute");
+  const [reportView, setReportView] = useState<"visual" | "numeral">("visual");
+  const [labGroup, setLabGroup] = useState<string>("All");
+
+  // New attendance column inputs
+  const today = new Date().toISOString().slice(0, 10);
+  const nowTime = new Date().toTimeString().slice(0, 5);
+  const [newDate, setNewDate] = useState(today);
+  const [newTime, setNewTime] = useState(nowTime);
+
+  const courseStudents = state.students.filter((s) => s.courseId === course.id);
+  const sessions = state.attendanceSessions
+    .filter((s) => s.courseId === course.id && (labGroup === "All" || s.labGroupLabel === labGroup))
+    .sort((a, b) => `${a.sessionDate} ${a.sessionTime}`.localeCompare(`${b.sessionDate} ${b.sessionTime}`));
+
+  function getEntry(sessionId: string, studentId: string): AttendanceEntry | undefined {
+    return state.attendanceEntries.find(
+      (e) => e.sessionId === sessionId && e.studentId === studentId
+    );
+  }
+
+  function handleAddSession() {
+    const newSess: AttendanceSession = {
+      id: createId(),
+      courseId: course.id,
+      sessionDate: newDate || today,
+      sessionTime: newTime || nowTime,
+      labGroupLabel: labGroup === "All" ? undefined : labGroup,
+    };
+    const newEntries: AttendanceEntry[] = courseStudents.map((st) => ({
+      id: createId(),
+      sessionId: newSess.id,
+      studentId: st.id,
+      present: false,
+      remark: "",
+      remarkVisibleToStudent: false,
+      remarkSource: "user",
+    }));
+    onUpdateState({
+      ...state,
+      attendanceSessions: [...state.attendanceSessions, newSess],
+      attendanceEntries: [...state.attendanceEntries, ...newEntries],
+    });
+  }
+
+  function upsertEntry(
+    sessionId: string,
+    studentId: string,
+    patch: Partial<Pick<AttendanceEntry, "present" | "remark" | "remarkVisibleToStudent">>
+  ) {
+    const existing = getEntry(sessionId, studentId);
+    if (existing) {
+      onUpdateState({
+        ...state,
+        attendanceEntries: state.attendanceEntries.map((e) =>
+          e.id === existing.id ? { ...e, ...patch } : e
+        ),
+      });
+    } else {
+      onUpdateState({
+        ...state,
+        attendanceEntries: [
+          ...state.attendanceEntries,
+          {
+            id: createId(),
+            sessionId,
+            studentId,
+            present: patch.present ?? false,
+            remark: patch.remark ?? "",
+            remarkVisibleToStudent: patch.remarkVisibleToStudent ?? false,
+            remarkSource: "user",
+          },
+        ],
+      });
+    }
+  }
+
+  function handleMarkAllPresent(sessionId: string, markPresent: boolean) {
+    const updated = [...state.attendanceEntries];
+    for (const st of courseStudents) {
+      const idx = updated.findIndex((e) => e.sessionId === sessionId && e.studentId === st.id);
+      if (idx >= 0) {
+        updated[idx] = { ...updated[idx]!, present: markPresent };
+      } else {
+        updated.push({
+          id: createId(),
+          sessionId,
+          studentId: st.id,
+          present: markPresent,
+          remark: "",
+          remarkVisibleToStudent: false,
+          remarkSource: "user",
+        });
+      }
+    }
+    onUpdateState({ ...state, attendanceEntries: updated });
+  }
+
+  // Reports calculations
+  const totalSlots = sessions.length * courseStudents.length;
+  const totalPresent = sessions.reduce(
+    (sum, s) =>
+      sum +
+      courseStudents.filter((st) => getEntry(s.id, st.id)?.present).length,
+    0
+  );
+  const classAvgPct = totalSlots > 0 ? Math.round((totalPresent / totalSlots) * 100) : 0;
+  const totalRemarks = state.attendanceEntries.filter(
+    (e) => sessions.some((s) => s.id === e.sessionId) && e.remark.trim().length > 0
+  ).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-black">Attendance Records</h1>
+          <p className="text-xs text-muted">
+            Mark daily or multi-session attendance, record student remarks, and export attendance reports.
+          </p>
+        </div>
+
+        <div className="flex rounded-xl bg-mist p-1 text-xs font-bold dark:bg-dark-bg">
+          <button
+            type="button"
+            onClick={() => setTab("attendance")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              tab === "attendance" ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"
+            }`}
+          >
+            <CheckSquare className="h-3.5 w-3.5" /> Attendance
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("reports")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              tab === "reports" ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" /> Reports
+          </button>
+        </div>
+      </div>
+
+      {tab === "attendance" ? (
+        <div className="space-y-4">
+          {/* Controls bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/60 p-3 dark:bg-dark-bg">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRollMode((m) => (m === "institute" ? "university" : "institute"))}
+                className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text"
+              >
+                Showing: {rollMode === "institute" ? "Institute Roll No" : "University Roll No"}
+              </button>
+
+              {course.courseType !== "theory" && (
+                <select
+                  value={labGroup}
+                  onChange={(e) => setLabGroup(e.target.value)}
+                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold dark:bg-dark-card"
+                >
+                  <option value="All">All Lab Groups</option>
+                  <option value="Group A">Lab Group A</option>
+                  <option value="Group B">Lab Group B</option>
+                </select>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
+              />
+              <input
+                type="time"
+                value={newTime}
+                onChange={(e) => setNewTime(e.target.value)}
+                className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
+              />
+              <button
+                type="button"
+                onClick={handleAddSession}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Class Column
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-mist text-[11px] uppercase text-muted dark:bg-dark-bg">
+                <tr>
+                  <th className="px-3 py-2.5 sticky left-0 bg-mist dark:bg-dark-bg">
+                    {rollMode === "institute" ? "Institute Roll" : "University Roll"} &amp; Name
+                  </th>
+                  {sessions.map((s) => {
+                    const allPresent =
+                      courseStudents.length > 0 &&
+                      courseStudents.every((st) => getEntry(s.id, st.id)?.present);
+                    return (
+                      <th key={s.id} className="px-3 py-2.5 min-w-[200px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>
+                            {s.sessionDate} · {s.sessionTime}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkAllPresent(s.id, !allPresent)}
+                            className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate dark:bg-dark-card"
+                          >
+                            {allPresent ? "Unmark All" : "Mark All Present"}
+                          </button>
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-mist dark:divide-dark-bg">
+                {courseStudents.map((st) => (
+                  <tr key={st.id}>
+                    <td className="px-3 py-2.5 sticky left-0 bg-white dark:bg-dark-card">
+                      <p className="font-bold">{st.name}</p>
+                      <p className="text-[11px] text-muted">
+                        {rollMode === "institute" ? st.instituteRollNo : st.universityRollNo}
+                      </p>
+                    </td>
+                    {sessions.map((s) => {
+                      const entry = getEntry(s.id, st.id);
+                      const present = entry?.present ?? false;
+                      return (
+                        <td key={s.id} className="px-3 py-2.5 align-top space-y-1.5">
+                          <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={present}
+                              onChange={(e) => upsertEntry(s.id, st.id, { present: e.target.checked })}
+                              className="rounded"
+                            />
+                            <span className={present ? "text-deep-sage" : "text-muted"}>
+                              {present ? "Present" : "Absent"}
+                            </span>
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Remark (optional)"
+                            value={entry?.remark ?? ""}
+                            onChange={(e) =>
+                              upsertEntry(s.id, st.id, { remark: cleanText(e.target.value) })
+                            }
+                            className="w-full rounded-md border border-mist bg-mist/30 px-2 py-1 text-[11px] dark:border-dark-bg dark:bg-dark-bg"
+                          />
+                          {entry?.remark && (
+                            <label className="flex items-center gap-1.5 text-[10px] text-muted">
+                              <input
+                                type="checkbox"
+                                checked={entry.remarkVisibleToStudent}
+                                onChange={(e) =>
+                                  upsertEntry(s.id, st.id, { remarkVisibleToStudent: e.target.checked })
+                                }
+                              />
+                              Visible to student ({entry.remarkSource})
+                            </label>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Class Report */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-bold">Class &amp; Individual Attendance Reports</h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setReportView((v) => (v === "visual" ? "numeral" : "visual"))}
+                className="rounded-xl bg-mist px-3 py-1.5 text-xs font-bold text-ink dark:bg-dark-bg dark:text-dark-text"
+              >
+                View: {reportView === "visual" ? "Visual Bars" : "Numerals"}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-3.5 py-1.5 text-xs font-bold text-white"
+              >
+                <Printer className="h-3.5 w-3.5" /> Export / Print PDF
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-xl bg-sage-tint p-4 dark:bg-dark-bg">
+              <p className="text-xs font-bold text-muted">Class Average Attendance</p>
+              <p className="mt-1 text-2xl font-black text-deep-sage">{classAvgPct}%</p>
+            </div>
+            <div className="rounded-xl bg-sky-tint p-4 dark:bg-dark-bg">
+              <p className="text-xs font-bold text-muted">Classes Recorded</p>
+              <p className="mt-1 text-2xl font-black text-sky">{sessions.length}</p>
+            </div>
+            <div className="rounded-xl bg-peach-tint p-4 dark:bg-dark-bg">
+              <p className="text-xs font-bold text-muted">Recorded Remarks</p>
+              <p className="mt-1 text-2xl font-black text-peach">{totalRemarks}</p>
+            </div>
+          </div>
+
+          {/* Individual Report */}
+          <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-mist text-[11px] uppercase text-muted dark:bg-dark-bg">
+                <tr>
+                  <th className="px-3 py-2.5">Student</th>
+                  <th className="px-3 py-2.5">Present / Total</th>
+                  <th className="px-3 py-2.5">Attendance %</th>
+                  <th className="px-3 py-2.5">Remarks</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-mist dark:divide-dark-bg">
+                {courseStudents.map((st) => {
+                  const presentCount = sessions.filter((s) => getEntry(s.id, st.id)?.present).length;
+                  const pct = sessions.length > 0 ? Math.round((presentCount / sessions.length) * 100) : 0;
+                  const remarks = sessions
+                    .map((s) => getEntry(s.id, st.id)?.remark)
+                    .filter((r): r is string => Boolean(r && r.trim()));
+                  return (
+                    <tr key={st.id}>
+                      <td className="px-3 py-2.5 font-bold">
+                        {st.name}
+                        <span className="block text-[11px] font-normal text-muted">{st.instituteRollNo}</span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {presentCount} / {sessions.length}
+                      </td>
+                      <td className="px-3 py-2.5 min-w-[160px]">
+                        {reportView === "visual" ? (
+                          <div className="flex items-center gap-2">
+                            <div className="h-2.5 flex-1 rounded-full bg-mist dark:bg-dark-bg overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${pct >= 75 ? "bg-sage" : "bg-peach"}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="font-bold">{pct}%</span>
+                          </div>
+                        ) : (
+                          <span className="font-bold">{pct}% present ({100 - pct}% absent)</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-muted">
+                        {remarks.length > 0 ? remarks.join("; ") : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
