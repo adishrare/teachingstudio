@@ -18,6 +18,7 @@ import {
   ocrSyllabusPdf,
   parseSyllabusText,
 } from "@/lib/syllabus-parser";
+import { structureSyllabusWithAI, syllabusToDrafts, type CoDraft, type StructuredSyllabus, type TopicDraft } from "@/lib/ai-syllabus";
 
 export function SyllabusPanel({
   course,
@@ -42,6 +43,14 @@ export function SyllabusPanel({
   const [ocrTo, setOcrTo] = useState(1);
   const [ocrProgress, setOcrProgress] = useState<number | null>(null);
   const [ocrAbort, setOcrAbort] = useState<AbortController | null>(null);
+  // AI structuring (3.10): preview before anything is added to the course
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiPreview, setAiPreview] = useState<{
+    syllabus: StructuredSyllabus;
+    topics: TopicDraft[];
+    cos: CoDraft[];
+    provider: string;
+  } | null>(null);
 
   // Manual topic form
   const [newMod, setNewMod] = useState("Module 1");
@@ -78,7 +87,7 @@ export function SyllabusPanel({
       setSource({ fileName: file.name, fileType: res.fileType, scanned: res.isScannedWarning });
       setStatusMsg({
         type: "ok",
-        text: "Text read from the file. Check it in the box below (remove other courses' text if the file has several), then click Extract Topics & COs.",
+        text: "Text read from the file. Check it in the box below (remove other courses' text if the file has several), then click Structure with AI (or Extract without AI).",
       });
     } catch (err) {
       setStatusMsg({ type: "err", text: err instanceof Error ? err.message : String(err) });
@@ -120,7 +129,7 @@ export function SyllabusPanel({
       setOcrFile(null);
       setStatusMsg({
         type: "ok",
-        text: `OCR read pages ${from}–${to}. Check and correct the text below, then click Extract Topics & COs.`,
+        text: `OCR read pages ${from}–${to}. Check and correct the text below, then click Structure with AI (or Extract without AI).`,
       });
     } catch (err) {
       setStatusMsg({ type: "err", text: err instanceof Error ? err.message : String(err) });
@@ -141,6 +150,87 @@ export function SyllabusPanel({
       return;
     }
     applyParsedSyllabus(pasteText, source?.fileName, source?.fileType, source?.scanned ?? false);
+  }
+
+  async function handleStructureWithAI() {
+    setStatusMsg(null);
+    setAiPreview(null);
+    if (isGarbledText(pasteText)) {
+      setStatusMsg({
+        type: "err",
+        text: "This text is unreadable (garbled characters). Run OCR on the PDF or paste the syllabus text first.",
+      });
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const { syllabus, provider } = await structureSyllabusWithAI(pasteText, course.code, course.name);
+      const drafts = syllabusToDrafts(syllabus);
+      if (drafts.topics.length === 0 && drafts.cos.length === 0) {
+        setStatusMsg({
+          type: "err",
+          text: `The AI found no modules or Course Outcomes for ${course.code} in this text. Check that the text contains this course's syllabus.`,
+        });
+        return;
+      }
+      setAiPreview({ syllabus, provider, ...drafts });
+    } catch (err) {
+      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  function handleAddAiPreview() {
+    if (!aiPreview) return;
+    const existingCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
+    const addedCos: CourseOutcome[] = coNotApplicable
+      ? []
+      : aiPreview.cos
+          .filter((c) => !existingCos.some((e) => e.code.toUpperCase() === c.code.toUpperCase()))
+          .map((c) => ({
+            id: createId(),
+            courseId: course.id,
+            code: c.code,
+            statement: cleanText(c.statement),
+            bloomLevel: c.bloomLevel,
+            targetLevel: 2,
+          }));
+    const startOrder = courseTopics.length + 1;
+    const newTopics: SyllabusTopic[] = aiPreview.topics.map((t, idx) => ({
+      id: createId(),
+      courseId: course.id,
+      moduleName: cleanText(t.moduleName),
+      title: cleanText(t.title),
+      lectureHours: Math.max(1, t.lectureHours),
+      sortOrder: startOrder + idx,
+      coIds: [],
+    }));
+    onUpdateState({
+      ...state,
+      courseOutcomes: [...state.courseOutcomes, ...addedCos],
+      topics: [...state.topics, ...newTopics],
+      syllabusDocs: [
+        ...state.syllabusDocs,
+        {
+          id: createId(),
+          courseId: course.id,
+          fileName: source?.fileName ?? "Pasted Syllabus",
+          fileType: source?.fileType ?? "text",
+          isScannedWarning: source?.scanned ?? false,
+          coNotApplicable,
+          uploadedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    const estimated = aiPreview.topics.filter((t) => t.hoursEstimated).length;
+    setAiPreview(null);
+    setStatusMsg({
+      type: "ok",
+      text: `Added ${newTopics.length} topic(s) in syllabus order and ${addedCos.length} Course Outcome(s)${
+        estimated ? `; ${estimated} topic(s) had no hours in the syllabus and were set to 2 — adjust below` : ""
+      }. Map each topic to its COs in the table.`,
+    });
   }
 
   function handleClearAllTopics() {
@@ -386,17 +476,87 @@ export function SyllabusPanel({
           placeholder={`Example:\nModule 1: Signals & Systems (6 hours)\nSampling theorem; Z-transform and ROC\nCO1: Apply Z-transform methods to analyse discrete systems.`}
           className="w-full rounded-xl border border-mist bg-white p-3 text-xs dark:border-dark-card dark:bg-dark-card"
         />
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             type="button"
-            disabled={!pasteText.trim()}
+            disabled={!pasteText.trim() || aiBusy}
             onClick={handleExtractFromText}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-mist bg-white px-4 py-2 text-xs font-bold text-muted disabled:opacity-40 dark:bg-dark-card"
+          >
+            Extract without AI
+          </button>
+          <button
+            type="button"
+            disabled={!pasteText.trim() || aiBusy}
+            onClick={handleStructureWithAI}
             className="inline-flex items-center gap-1.5 rounded-xl bg-sage px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
           >
-            <Sparkles className="h-3.5 w-3.5" /> Extract Topics &amp; COs
+            <Sparkles className="h-3.5 w-3.5" /> {aiBusy ? "Reading the syllabus…" : "Structure with AI"}
           </button>
         </div>
+        <p className="text-[11px] text-muted">
+          AI picks out {course.code}&apos;s syllabus from the text, keeps its module order and hours, lists the topics
+          under each module and the Course Outcomes. You review the result before anything is added.
+        </p>
       </div>
+
+      {aiPreview && (
+        <div className="space-y-4 rounded-xl border-2 border-sage/40 bg-white p-4 text-xs dark:bg-dark-card">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase text-muted">AI result — check before adding</p>
+              <p className="text-sm font-black">
+                {aiPreview.syllabus.courseCode || course.code} · {aiPreview.syllabus.courseTitle || course.name}
+              </p>
+              {aiPreview.syllabus.notes && <p className="mt-1 text-muted">{aiPreview.syllabus.notes}</p>}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAiPreview(null)}
+                className="rounded-xl border border-mist px-4 py-2 font-bold text-muted"
+              >
+                Discard
+              </button>
+              <button type="button" onClick={handleAddAiPreview} className="rounded-xl bg-slate px-4 py-2 font-bold text-white">
+                Add {aiPreview.topics.length} topics &amp; {aiPreview.cos.length} COs
+              </button>
+            </div>
+          </div>
+          <ol className="space-y-3">
+            {aiPreview.syllabus.modules.map((m, i) => (
+              <li key={i}>
+                <p className="font-black">
+                  {m.label}
+                  {m.title ? `: ${m.title}` : ""}
+                  <span className="ml-2 font-normal text-muted">{m.hours !== null ? `${m.hours} hours` : "hours not stated"}</span>
+                </p>
+                <ul className="ml-4 mt-1 list-disc space-y-0.5">
+                  {m.topics.map((t, j) => (
+                    <li key={j}>
+                      {t.title}
+                      {t.hours !== null && <span className="text-muted"> ({t.hours} h)</span>}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+          {aiPreview.cos.length > 0 && (
+            <div>
+              <p className="font-black">Course Outcomes</p>
+              <ul className="mt-1 space-y-0.5">
+                {aiPreview.cos.map((c) => (
+                  <li key={c.code}>
+                    <b>{c.code}</b> {c.statement} <span className="text-muted">(proposed BL{c.bloomLevel})</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-[11px] text-muted">Read by {aiPreview.provider === "groq" ? "Groq" : "Gemini"} (free tier). Syllabus text only; no student data is sent.</p>
+        </div>
+      )}
 
       {/* Add Topic manually */}
       <form onSubmit={handleAddManualTopic} className="grid gap-2 rounded-xl bg-mist/50 p-3 dark:bg-dark-bg sm:grid-cols-6">

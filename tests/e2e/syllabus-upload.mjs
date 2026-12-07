@@ -67,7 +67,7 @@ await step("text PDF: readable text appears for review; nothing saved yet", asyn
 });
 
 await step("extract creates topics and COs from the reviewed text", async () => {
-  await page.getByRole("button", { name: /Extract Topics/ }).click();
+  await page.getByRole("button", { name: /Extract without AI/ }).click();
   await page.getByText(/Extracted \d+ topic/).waitFor({ timeout: 10000 });
   await page.getByText("Sampling theorem").first().waitFor();
 });
@@ -83,7 +83,7 @@ await step("PDF whose fonts need CMaps is read correctly (no ▯ boxes)", async 
 await step("garbled text is refused and creates no topics", async () => {
   const before = await page.locator("tbody tr").count();
   await textarea().fill("▯▯▯▯ ▯▯▯ ▯▯▯▯▯▯ ▯▯ ▯▯▯▯ &amp; ▯▯▯▯▯▯▯");
-  await page.getByRole("button", { name: /Extract Topics/ }).click();
+  await page.getByRole("button", { name: /Extract without AI/ }).click();
   await page.getByText(/This text is unreadable/).waitFor();
   assert.equal(await page.locator("tbody tr").count(), before);
 });

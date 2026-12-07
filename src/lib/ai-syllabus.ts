@@ -1,0 +1,92 @@
+/**
+ * Calls the syllabus-structure Edge Function (supabase/functions/syllabus-structure) and turns
+ * its answer into topic and CO drafts for the Syllabus screen (3.10). Keys stay on the server.
+ */
+import type { StructuredSyllabus } from "../../supabase/functions/syllabus-structure/index";
+import { getSupabaseClient } from "./supabase";
+import { proposeBloomLevelFromText } from "./syllabus-parser";
+import type { BloomLevel } from "./assessment-framework";
+
+export type { StructuredSyllabus };
+
+export interface TopicDraft {
+  moduleName: string;
+  title: string;
+  lectureHours: number;
+  hoursEstimated: boolean;
+}
+export interface CoDraft {
+  code: string;
+  statement: string;
+  bloomLevel: BloomLevel;
+}
+
+const MESSAGES: Record<string, string> = {
+  ai_not_configured: "AI is not set up yet (no Gemini or Groq key on the server). Use “Extract without AI” for now.",
+  teachers_only: "Only teachers can use AI structuring.",
+  unauthorised: "Please sign in again.",
+  text_too_short: "There is too little text to structure.",
+  ai_failed: "The free AI service did not answer (it may be busy or its daily limit reached). Try again later or use “Extract without AI”.",
+};
+
+export async function structureSyllabusWithAI(
+  text: string,
+  courseCode?: string,
+  courseTitle?: string
+): Promise<{ syllabus: StructuredSyllabus; provider: string }> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error("AI structuring needs the online system (Supabase is not configured).");
+  const { data, error } = await supabase.functions.invoke("syllabus-structure", {
+    body: { text, courseCode, courseTitle },
+  });
+  if (error) {
+    // Non-2xx: read the function's JSON error if there is one
+    let code = "";
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === "function") code = ((await ctx.json()) as { error?: string }).error ?? "";
+    } catch {
+      /* ignore */
+    }
+    if (!code && /not found|404/i.test(error.message)) code = "ai_not_configured";
+    throw new Error(MESSAGES[code] ?? `AI structuring failed: ${error.message}`);
+  }
+  const r = data as { ok?: boolean; error?: string; syllabus?: StructuredSyllabus; provider?: string };
+  if (!r?.ok || !r.syllabus) throw new Error(MESSAGES[r?.error ?? ""] ?? "AI structuring failed.");
+  return { syllabus: r.syllabus, provider: r.provider ?? "ai" };
+}
+
+/**
+ * Topics in syllabus order. A module's stated hours are shared among its topics that have no
+ * hours of their own (at least 1 each); if nothing is stated, 2 hours, marked as estimated.
+ */
+export function syllabusToDrafts(s: StructuredSyllabus): { topics: TopicDraft[]; cos: CoDraft[] } {
+  const topics: TopicDraft[] = [];
+  for (const m of s.modules) {
+    const moduleName = m.title ? `${m.label}: ${m.title}` : m.label;
+    const stated = m.topics.reduce((sum, t) => sum + (t.hours ?? 0), 0);
+    const without = m.topics.filter((t) => t.hours === null).length;
+    const pool = m.hours !== null ? Math.max(0, m.hours - stated) : null;
+    let share: number[] = [];
+    if (pool !== null && without > 0) {
+      const base = Math.max(1, Math.floor(pool / without));
+      let extra = Math.max(0, pool - base * without);
+      share = Array.from({ length: without }, () => base + (extra-- > 0 ? 1 : 0));
+    }
+    let k = 0;
+    for (const t of m.topics) {
+      if (t.hours !== null) {
+        topics.push({ moduleName, title: t.title, lectureHours: t.hours, hoursEstimated: false });
+      } else {
+        const h = share[k++];
+        topics.push({ moduleName, title: t.title, lectureHours: h ?? 2, hoursEstimated: h === undefined });
+      }
+    }
+  }
+  const cos = s.courseOutcomes.map((c) => ({
+    code: c.code,
+    statement: c.statement,
+    bloomLevel: proposeBloomLevelFromText(c.statement),
+  }));
+  return { topics, cos };
+}
