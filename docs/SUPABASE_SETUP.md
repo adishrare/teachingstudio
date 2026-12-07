@@ -10,34 +10,29 @@ Migration `005_security_roles_and_live_ca.sql` connects the app to the database 
 
 It is safe to run once on a project that already has migrations 001–004.
 
-## 1. Give yourself and your colleagues a role — BEFORE running the migration
+## 1. Run the migration
 
-New accounts are **students** unless their email is in `role_grants`. In the Supabase dashboard,
-open **SQL Editor**, paste the following (with real emails) and click **Run**:
+1. Open `supabase/migrations/005_security_roles_and_live_ca.sql` in GitHub, click **Raw**, and copy all of it.
+2. In Supabase: **SQL Editor → New query**, paste, and click **Run**. It should end with "Success. No rows returned".
+
+## 2. Give yourself and your colleagues a role
+
+From now on, new accounts are **students** unless their email is listed in `role_grants`.
+In **SQL Editor**, run (with real, lower-case emails):
 
 ```sql
--- One line per teacher. Use lower-case emails.
 insert into public.role_grants (email, role) values
   ('your.name@heritageit.edu.in', 'institute_admin'),
   ('colleague@heritageit.edu.in', 'teacher')
 on conflict (email) do update set role = excluded.role;
 ```
 
-`role_grants` does not exist before migration 005, so run this block **after** step 2 if the editor
-reports that the table is missing, and then also run step 3.
-
 Roles: `teacher`, `dept_admin`, `nba_coordinator`, `institute_admin`, `student`.
-Anyone with a role other than `student` can create and teach courses. Only an `institute_admin`
-can change roles later.
+Every role except `student` can create and teach courses. Only an `institute_admin` can change roles later.
 
-## 2. Run the migration
+## 3. Set the role of accounts that already exist
 
-1. Open the file `supabase/migrations/005_security_roles_and_live_ca.sql` in GitHub, click **Raw**, and copy all of it.
-2. In Supabase: **SQL Editor → New query**, paste, and click **Run**. It should finish with "Success. No rows returned".
-
-## 3. Fix the roles of accounts that already exist
-
-Accounts created before this migration keep their current role. Set yours (and your colleagues') explicitly:
+Accounts created before the migration keep their old role, so set them explicitly:
 
 ```sql
 update public.profiles set role = 'institute_admin' where email = 'your.name@heritageit.edu.in';
