@@ -66,18 +66,51 @@ export interface CourseOutcome {
   targetLevel: number;
 }
 
+export interface PublicationEntry {
+  title: string;
+  authors?: string;
+  venue?: string;
+  year: number;
+  doi?: string;
+}
+
 export interface TeacherProfile {
   fullName: string;
   email: string;
+  avatarUrl?: string;
   dateOfBirth: string;
   highestDegree: string;
   department: string;
-  researchAreas: string;
-  softwareKnowledge: string;
-  linkedinUrl: string;
-  orcid: string;
   employmentHistory: { institute: string; startDate: string; endDate: string }[];
-  publications: string[];
+  researchAreas: string;
+  publications: PublicationEntry[];
+  subjectsTaughtCount: number;
+  subjectsTaught: string;
+  softwareKnowledge: string;
+  guidingPhd: boolean;
+  phdGuidanceDetails: string;
+  conductingSponsoredProjects: boolean;
+  sponsoredProjectsDetails: string;
+  designedOnlineCourses: boolean;
+  onlineCoursesDetails: string;
+  orcid: string;
+  googleScholarUrl: string;
+  scopusId: string;
+  webOfScienceId: string;
+  vidwanId: string;
+  patents: string;
+  booksAndChapters: string;
+  awardsAndHonours: string;
+  professionalMemberships: string;
+  conferencesFdps: string;
+  invitedTalks: string;
+  adminResponsibilities: string;
+  consultancyWork: string;
+  reviewerEditorialRoles: string;
+  projectsSupervised: string;
+  address: string;
+  linkedinUrl: string;
+  personalWebsite: string;
 }
 
 export interface SyllabusDoc {
@@ -563,17 +596,42 @@ const INITIAL_STATE: WorkspaceState = {
   profile: {
     fullName: "Dr. Pilot Faculty",
     email: "faculty.pilot@heritageit.edu.in",
+    avatarUrl: "",
     dateOfBirth: "",
     highestDegree: "Ph.D. (Engineering)",
     department: "Electronics & Communication Engineering",
-    researchAreas: "Signal Processing, Embedded Systems, Engineering Education",
-    softwareKnowledge: "MATLAB, Python, TypeScript",
-    linkedinUrl: "",
-    orcid: "",
     employmentHistory: [
       { institute: "Heritage Institute of Technology, Kolkata", startDate: "2018-08-01", endDate: "" },
     ],
+    researchAreas: "Signal Processing, Embedded Systems, Engineering Education",
     publications: [],
+    subjectsTaughtCount: 4,
+    subjectsTaught: "Digital Signal Processing, Signals & Systems, Microprocessors, Embedded Systems",
+    softwareKnowledge: "MATLAB, Python, TypeScript",
+    guidingPhd: false,
+    phdGuidanceDetails: "",
+    conductingSponsoredProjects: false,
+    sponsoredProjectsDetails: "",
+    designedOnlineCourses: false,
+    onlineCoursesDetails: "",
+    orcid: "",
+    googleScholarUrl: "",
+    scopusId: "",
+    webOfScienceId: "",
+    vidwanId: "",
+    patents: "",
+    booksAndChapters: "",
+    awardsAndHonours: "",
+    professionalMemberships: "IEEE, IETE",
+    conferencesFdps: "",
+    invitedTalks: "",
+    adminResponsibilities: "",
+    consultancyWork: "",
+    reviewerEditorialRoles: "",
+    projectsSupervised: "",
+    address: "Heritage Institute of Technology, Anandapur, Kolkata 700107",
+    linkedinUrl: "",
+    personalWebsite: "",
   },
 };
 
@@ -614,6 +672,10 @@ export function loadWorkspaceState(): WorkspaceState {
     return {
       ...INITIAL_STATE,
       ...parsed,
+      profile: {
+        ...INITIAL_STATE.profile,
+        ...(parsed.profile ?? {}),
+      },
       syllabusDocs: parsed.syllabusDocs ?? INITIAL_STATE.syllabusDocs,
       topics: parsed.topics ?? INITIAL_STATE.topics,
       attendanceSessions: parsed.attendanceSessions ?? INITIAL_STATE.attendanceSessions,
