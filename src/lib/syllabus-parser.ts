@@ -128,7 +128,11 @@ export async function extractSyllabusFile(
   // 3.10.1 & 5.1: Scanned or garbled-font PDF -> run browser-side Tesseract.js OCR
   onProgress?.("Scanned or custom-encoded PDF detected — starting browser OCR...");
   const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("eng");
+  const worker = await createWorker("eng", 1, {
+    workerPath: "/tesseract/worker.min.js",
+    corePath: "/tesseract/",
+    workerBlobURL: false,
+  });
   const ocrPages: string[] = [];
   const maxOcrPages = Math.min(doc.numPages, 15);
 

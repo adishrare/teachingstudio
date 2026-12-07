@@ -59,7 +59,13 @@ export function SyllabusPanel({
         applyParsedSyllabus(res.text, file.name, res.fileType, res.isScannedWarning);
       }
     } catch (err) {
-      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : "Could not read file." });
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === "string"
+          ? err
+          : "Could not read file (browser OCR worker failed).";
+      setStatusMsg({ type: "err", text: msg });
     } finally {
       setExtracting(false);
       e.target.value = "";
