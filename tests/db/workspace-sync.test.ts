@@ -1,0 +1,223 @@
+/**
+ * Round-trip test of the app's data layer (src/lib/sync) against real PostgreSQL with all
+ * migrations and RLS: build a workspace that touches every collection, save it, reload it,
+ * edit and delete, and check that nothing is lost, altered or leaked to another teacher.
+ * Runs only with TEST_DATABASE_URL (see roles-and-ca.test.ts).
+ */
+process.env.TZ = "Asia/Kolkata";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { types, type Client } from "pg";
+import { freshDatabase } from "./fresh-db";
+import { fakeSupabase } from "./fake-supabase";
+import { EMPTY_WORKSPACE, loadWorkspaceFromSupabase, saveWorkspaceDiff } from "../../src/lib/sync/workspace-sync";
+import type { WorkspaceState } from "../../src/lib/store";
+
+// Return dates, timestamps and numerics as text, as PostgREST does in JSON.
+types.setTypeParser(1082, (v) => v);
+types.setTypeParser(1114, (v) => v);
+types.setTypeParser(1184, (v) => v);
+
+const URL = process.env.TEST_DATABASE_URL;
+const d = URL ? describe : describe.skip;
+const id = () => crypto.randomUUID();
+
+let db: Client;
+let dropDb: (() => Promise<void>) | undefined;
+let teacherId: string;
+let otherTeacherId: string;
+
+function buildWorkspace(): WorkspaceState {
+  const ay = id(), sem = id(), course = id(), s1 = id(), s2 = id(), co1 = id(), co2 = id();
+  const topic = id(), attSess = id(), grp = id(), q1 = id(), ca = id(), test = id(), asg = id(), doc = id();
+  return {
+    ...structuredClone(EMPTY_WORKSPACE),
+    academicYears: [{ id: ay, label: "2026-2027" }],
+    semesters: [{ id: sem, academicYearId: ay, name: "Odd", commencementDate: "2026-07-15", durationWeeks: 18, status: "active" }],
+    courses: [
+      {
+        id: course, semesterId: sem, name: "Digital Signal Processing", code: "EC501", semesterNumber: 5, yearOfStudy: 3,
+        section: "A", courseType: "theory",
+        weeklySchedule: [{ day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" }],
+        internalFullMarks: 30, externalFullMarks: 70,
+      },
+    ],
+    students: [
+      { id: s1, courseId: course, name: "Anika Sen", instituteRollNo: "2251001", universityRollNo: "12500122001", email: "anika@heritageit.edu.in" },
+      { id: s2, courseId: course, name: "Bodhi Roy", instituteRollNo: "2251002", universityRollNo: "12500122002", email: "bodhi@heritageit.edu.in", parentEmail: "parent@example.com" },
+    ],
+    courseOutcomes: [
+      { id: co1, courseId: course, code: "CO1", statement: "Apply the z-transform", bloomLevel: 3, targetLevel: 2 },
+      { id: co2, courseId: course, code: "CO2", statement: "Design FIR filters", bloomLevel: 6, targetLevel: 2 },
+    ],
+    syllabusDocs: [{ id: doc, courseId: course, fileName: "syllabus.pdf", fileType: "pdf", isScannedWarning: false, coNotApplicable: false, uploadedAt: "2026-07-01T04:30:00.000Z" }],
+    topics: [{ id: topic, courseId: course, moduleName: "Module 1", title: "Z-transform and ROC", lectureHours: 4, sortOrder: 0, coIds: [co1], plannedDate: "2026-07-20", assessmentGiven: false }],
+    attendanceSessions: [{ id: attSess, courseId: course, sessionDate: "2026-07-20", sessionTime: "10:00" }],
+    attendanceEntries: [
+      { id: id(), sessionId: attSess, studentId: s1, present: true, remark: "", remarkVisibleToStudent: false, remarkSource: "user" },
+      { id: id(), sessionId: attSess, studentId: s2, present: false, remark: "Medical", remarkVisibleToStudent: true, remarkSource: "user" },
+    ],
+    studentGroups: [{ id: grp, courseId: course, name: "Lab A", kind: "lab", studentIds: [s1, s2], labDay: "Tue", labTime: "14:00", room: "Lab 2", archived: false }],
+    questions: [
+      {
+        id: q1, courseId: course, topicId: topic, coId: co1, text: "ROC of a right-sided sequence lies…",
+        options: ["inside a circle", "outside a circle", "in a ring", "nowhere"], correctIndex: 1, explanation: "Right-sided ⇒ |z| > r",
+        bloomLevel: 3, verb: "determine", marks: 1, timeSec: 30, status: "approved", createdBy: "teacher",
+      },
+    ],
+    caSessions: [
+      {
+        id: ca, courseId: course, title: "Quiz 1", date: "2026-07-21", mode: "theory", topicIds: [topic], questionIds: [q1],
+        state: "approved", defaultTimeSec: 30, qrRotationSec: 10, negativeMarking: false, autoAttendance: true, currentQuestionIndex: 0,
+      },
+    ],
+    tests: [
+      {
+        id: test, courseId: course, name: "Class Test 1", date: "2026-08-10", fullMarks: 20, tagged: true,
+        items: [{ id: "i1", label: "Q1", coId: co1, bloomLevel: 3, verb: "calculate", marks: 20 }],
+      },
+    ],
+    testMarks: [
+      { testId: test, studentId: s1, itemId: "i1", marksObtained: 17.5 },
+      { testId: test, studentId: s2, itemId: "i1", marksObtained: 9 },
+    ],
+    assignments: [
+      {
+        id: asg, courseId: course, title: "Assignment 1", mode: "written", instructions: "Answer all", releaseAt: "2026-08-01T09:00",
+        dueAt: "2026-08-15T23:59", allowLate: true, lateUntil: "2026-08-17T23:59", latePenaltyPct: 10, deliveryType: "all", state: "open",
+        questions: [{ id: "aq1", prompt: "Derive the DTFT", coId: co2, bloomLevel: 4, verb: "derive", marks: 5, modelAnswer: "…" }],
+      },
+    ],
+    assignmentSubmissions: [],
+    assignmentEvaluations: [],
+    profile: { ...structuredClone(EMPTY_WORKSPACE.profile), fullName: "Dr Teacher", email: "t1@heritageit.edu.in", department: "ECE", patents: "Patent A\nPatent B", guidingPhd: true, phdGuidanceDetails: "2 scholars", orcid: "0000-0001" },
+  };
+}
+
+/** Compare collections ignoring order and fields that the server owns or formats. */
+function normalise(ws: WorkspaceState) {
+  const sortBy = (arr: any[], key: (x: any) => string) => [...arr].sort((a, b) => key(a).localeCompare(key(b)));
+  return {
+    academicYears: ws.academicYears,
+    semesters: ws.semesters,
+    courses: ws.courses,
+    students: sortBy(ws.students, (x) => x.id),
+    courseOutcomes: sortBy(ws.courseOutcomes, (x) => x.id),
+    topics: ws.topics,
+    attendanceSessions: ws.attendanceSessions,
+    attendanceEntries: sortBy(ws.attendanceEntries.map(({ id: _i, ...r }) => r), (x) => x.studentId),
+    studentGroups: ws.studentGroups.map((g) => ({ ...g, studentIds: [...g.studentIds].sort() })),
+    questions: ws.questions,
+    caSessions: ws.caSessions.map(({ questionEndsAtMs: _e, ...r }) => r),
+    tests: ws.tests,
+    testMarks: sortBy(ws.testMarks, (x) => x.studentId),
+    assignments: ws.assignments,
+    assignmentSubmissions: ws.assignmentSubmissions.map(({ savedAt: _s, ...r }) => r),
+    assignmentEvaluations: ws.assignmentEvaluations,
+    syllabusDocs: ws.syllabusDocs.map(({ uploadedAt: _u, ...r }) => r),
+    profile: ws.profile,
+  };
+}
+
+d("workspace sync (src/lib/sync) against real PostgreSQL", () => {
+  beforeAll(async () => {
+    const fresh = await freshDatabase();
+    db = fresh.db;
+    dropDb = fresh.drop;
+    await db.query("insert into public.role_grants (email, role) values ('t1@heritageit.edu.in','teacher'), ('t2@heritageit.edu.in','teacher') on conflict do nothing");
+    teacherId = (await db.query("insert into auth.users (email) values ('t1@heritageit.edu.in') returning id")).rows[0].id;
+    otherTeacherId = (await db.query("insert into auth.users (email) values ('t2@heritageit.edu.in') returning id")).rows[0].id;
+  });
+
+  afterAll(async () => {
+    await dropDb?.();
+  });
+
+  let saved: WorkspaceState;
+
+  it("saves a full workspace and loads it back unchanged", async () => {
+    const client = fakeSupabase(db, teacherId);
+    const ws = buildWorkspace();
+    await saveWorkspaceDiff(client, structuredClone(EMPTY_WORKSPACE), ws, { userId: teacherId });
+    const loaded = await loadWorkspaceFromSupabase(client, teacherId);
+    expect(normalise(loaded)).toEqual(normalise(ws));
+    saved = loaded;
+  });
+
+  it("loads students' submissions read-only and saves the teacher's evaluation of them", async () => {
+    const client = fakeSupabase(db, teacherId);
+    const asg = saved.assignments[0]!;
+    const sub = (
+      await db.query(
+        "insert into public.assignment_submissions (assignment_id, question_id, student_id, answer_text, status) values ($1, 'aq1', $2, 'student answer', 'submitted') returning id",
+        [asg.id, saved.students[0]!.id]
+      )
+    ).rows[0].id as string;
+    const withSub = await loadWorkspaceFromSupabase(client, teacherId);
+    expect(withSub.assignmentSubmissions.map((x) => x.answerText)).toEqual(["student answer"]);
+
+    // Teacher edits to a submission are not written; evaluations are.
+    const next = structuredClone(withSub);
+    next.assignmentSubmissions[0]!.answerText = "tampered by teacher";
+    next.assignmentEvaluations = [{ submissionId: sub, marks: 4, comment: "Good", proposedBy: "teacher", acceptedAt: new Date().toISOString() }];
+    await saveWorkspaceDiff(client, withSub, next, { userId: teacherId });
+    const after = await loadWorkspaceFromSupabase(client, teacherId);
+    expect(after.assignmentSubmissions[0]!.answerText).toBe("student answer");
+    expect(after.assignmentEvaluations).toMatchObject([{ submissionId: sub, marks: 4, comment: "Good" }]);
+    saved = after;
+  });
+
+  it("stores assignment deadlines as the exact local time the teacher entered", async () => {
+    const r = await db.query("select due_at at time zone 'Asia/Kolkata' as local_due from public.assignments");
+    expect(String(r.rows[0].local_due)).toContain("2026-08-15 23:59");
+  });
+
+  it("writes only changes, and applies edits and deletions", async () => {
+    const client = fakeSupabase(db, teacherId);
+    const next: WorkspaceState = structuredClone(saved);
+    next.courses[0]!.name = "DSP (revised)";
+    next.students = next.students.filter((s) => s.name !== "Bodhi Roy");
+    next.testMarks = next.testMarks.filter((m) => saved.students.find((s) => s.id === m.studentId)?.name !== "Bodhi Roy");
+    next.attendanceEntries = next.attendanceEntries.filter((e) => saved.students.find((s) => s.id === e.studentId)?.name !== "Bodhi Roy");
+    next.topics.push({ ...next.topics[0]!, id: id(), title: "DFT", sortOrder: 1 });
+    next.profile.department = "Electronics and Communication";
+    await saveWorkspaceDiff(client, saved, next, { userId: teacherId });
+
+    const reloaded = await loadWorkspaceFromSupabase(client, teacherId);
+    expect(reloaded.courses[0]!.name).toBe("DSP (revised)");
+    expect(reloaded.students.map((s) => s.name)).toEqual(["Anika Sen"]);
+    expect(reloaded.topics.map((t) => t.title)).toEqual(["Z-transform and ROC", "DFT"]);
+    expect(reloaded.profile.department).toBe("Electronics and Communication");
+    const orphan = await db.query("select count(*)::int as n from public.students where name = 'Bodhi Roy'");
+    expect(orphan.rows[0].n).toBe(0);
+    saved = reloaded;
+  });
+
+  it("gives another teacher an empty workspace and refuses writes into this teacher's course", async () => {
+    const other = fakeSupabase(db, otherTeacherId);
+    const theirs = await loadWorkspaceFromSupabase(other, otherTeacherId);
+    expect(theirs.courses).toHaveLength(0);
+    expect(theirs.students).toHaveLength(0);
+
+    const forged = structuredClone(EMPTY_WORKSPACE);
+    forged.topics = [{ ...saved.topics[0]!, id: id(), title: "Injected" }];
+    await expect(saveWorkspaceDiff(other, structuredClone(EMPTY_WORKSPACE), forged, { userId: otherTeacherId })).rejects.toThrow(
+      /row-level security/
+    );
+  });
+
+  it("never deletes students' live answers when a stale workspace is saved", async () => {
+    const client = fakeSupabase(db, teacherId);
+    const ca = saved.caSessions[0]!;
+    await db.query(
+      "insert into public.ca_responses (session_id, question_id, student_id, selected_option, is_correct, marks, nonce) values ($1, $2, $3, 1, true, 1, 'live-answer-nonce')",
+      [ca.id, ca.questionIds[0], saved.students[0]!.id]
+    );
+    const withAnswer = await loadWorkspaceFromSupabase(client, teacherId);
+    expect(withAnswer.caResponses).toHaveLength(1);
+    // A save based on an older workspace (without the answer) must not remove it.
+    await saveWorkspaceDiff(client, withAnswer, { ...withAnswer, caResponses: [] }, { userId: teacherId });
+    const n = await db.query("select count(*)::int as n from public.ca_responses");
+    expect(n.rows[0].n).toBe(1);
+  });
+});

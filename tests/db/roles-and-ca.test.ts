@@ -7,15 +7,14 @@
  * Covers SEC-16 to SEC-21, CA-25/30/32/33/53 and the role rules of migration 005.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
-import { Client } from "pg";
+import type { Client } from "pg";
+import { freshDatabase } from "./fresh-db";
 
 const URL = process.env.TEST_DATABASE_URL;
-const ROOT = path.resolve(__dirname, "../..");
 const d = URL ? describe : describe.skip;
 
 let db: Client;
+let dropDb: (() => Promise<void>) | undefined;
 
 async function sql(text: string, params: unknown[] = []) {
   return db.query(text, params);
@@ -58,14 +57,9 @@ d("migrations, roles and live Continuous Assessment", () => {
   let questionId: string;
 
   beforeAll(async () => {
-    db = new Client({ connectionString: URL });
-    await db.connect();
-    await sql("create extension if not exists pgcrypto");
-    await sql(fs.readFileSync(path.join(ROOT, "tests/db/supabase-stub.sql"), "utf8"));
-    const dir = path.join(ROOT, "supabase/migrations");
-    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) {
-      await sql(fs.readFileSync(path.join(dir, f), "utf8"));
-    }
+    const fresh = await freshDatabase();
+    db = fresh.db;
+    dropDb = fresh.drop;
     await sql("insert into public.role_grants (email, role) values ('teacher@heritageit.edu.in', 'teacher')");
     teacher = await signUp("teacher@heritageit.edu.in", "Dr Teacher");
     student = await signUp("student@heritageit.edu.in", "A Student");
@@ -73,7 +67,7 @@ d("migrations, roles and live Continuous Assessment", () => {
   });
 
   afterAll(async () => {
-    await db?.end();
+    await dropDb?.();
   });
 
   it("creates profiles at sign-up with granted or default roles", async () => {

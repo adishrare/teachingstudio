@@ -223,6 +223,7 @@ export interface TableChanges {
 }
 
 export function diffCollection<T>(spec: TableSpec<T>, prev: T[], next: T[], ctx: SyncContext): TableChanges {
+  if (spec.readOnly) return { upserts: [], deletes: [] };
   const before = new Map(prev.map((x) => [spec.key(x), x]));
   const after = new Map(next.map((x) => [spec.key(x), x]));
   const upserts: Row[] = [];

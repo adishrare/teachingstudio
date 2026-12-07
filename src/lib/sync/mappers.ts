@@ -47,6 +47,8 @@ export interface TableSpec<T> {
   deleteMatch: (item: T) => Row;
   /** Rows written by the server (students' live answers): never deleted by a teacher's save */
   noDelete?: boolean;
+  /** Rows owned by students (e.g. assignment answers): loaded for the teacher, never written by the teacher */
+  readOnly?: boolean;
 }
 
 const nul = (v: unknown) => (v === "" || v === undefined ? null : v);
@@ -56,6 +58,25 @@ const num = (v: unknown, d = 0) => (v === null || v === undefined || v === "" ? 
 const optNum = (v: unknown) => (v === null || v === undefined || v === "" ? undefined : Number(v));
 const dateOnly = (v: unknown) => (v ? String(v).slice(0, 10) : "");
 const clampTime = (v: number) => Math.min(120, Math.max(15, Math.round(v || 30)));
+
+/**
+ * Date-time inputs give local time without a zone ("2026-12-10T23:59"). Store an exact
+ * instant (UTC) so the database enforces deadlines at the time the teacher meant, and show
+ * it back in the viewer's local time.
+ */
+export function localToIso(v: string | undefined | null): string | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function isoToLocal(v: unknown): string {
+  if (!v) return "";
+  const d = new Date(String(v));
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 export const academicYears: TableSpec<AcademicYear> = {
   table: "academic_years",
@@ -488,10 +509,10 @@ export const assignments: TableSpec<AssignmentRecord> = {
     title: x.title,
     mode: x.mode,
     instructions: x.instructions ?? "",
-    release_at: nul(x.releaseAt),
-    due_at: nul(x.dueAt),
+    release_at: localToIso(x.releaseAt),
+    due_at: localToIso(x.dueAt),
     allow_late: x.allowLate,
-    late_until: nul(x.lateUntil),
+    late_until: localToIso(x.lateUntil),
     late_penalty_pct: x.latePenaltyPct ?? 0,
     delivery_type: x.deliveryType,
     delivery_rule: { type: x.deliveryType },
@@ -505,10 +526,10 @@ export const assignments: TableSpec<AssignmentRecord> = {
     title: str(r.title),
     mode: r.mode as AssignmentRecord["mode"],
     instructions: str(r.instructions),
-    releaseAt: str(r.release_at),
-    dueAt: str(r.due_at),
+    releaseAt: isoToLocal(r.release_at),
+    dueAt: isoToLocal(r.due_at),
     allowLate: Boolean(r.allow_late),
-    lateUntil: optStr(r.late_until),
+    lateUntil: isoToLocal(r.late_until) || undefined,
     latePenaltyPct: num(r.late_penalty_pct),
     deliveryType: (r.delivery_type as AssignmentRecord["deliveryType"]) ?? "all",
     shuffleK: optNum(r.shuffle_k),
@@ -522,6 +543,7 @@ export const assignmentSubmissions: TableSpec<AssignmentSubmission> = {
   table: "assignment_submissions",
   collection: "assignmentSubmissions",
   key: (x) => x.id,
+  readOnly: true,
   toRow: (x) => ({
     id: x.id,
     assignment_id: x.assignmentId,
