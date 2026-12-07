@@ -1,6 +1,6 @@
 // FL-2: Service worker caching static shell assets so repeat visits make minimal requests to Vercel.
 // SEC-38: On sign-out, personal cached data is cleared via message from the app.
-const CACHE_NAME = "teaching-studio-hitk-v1";
+const CACHE_NAME = "teaching-studio-hitk-v2";
 const STATIC_ASSETS = ["/", "/login/", "/help/", "/privacy/", "/terms/", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -25,11 +25,28 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Network-first for HTML/navigation so new deployments take effect immediately
+  if (request.mode === "navigate" || request.headers.get("accept")?.includes("text/html")) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Cache-first for versioned static assets
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
-        if (response.ok && (url.pathname.startsWith("/_next/static/") || STATIC_ASSETS.includes(url.pathname))) {
+        if (response.ok && url.pathname.startsWith("/_next/static/")) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
         }

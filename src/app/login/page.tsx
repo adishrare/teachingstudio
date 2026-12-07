@@ -79,11 +79,20 @@ export default function LoginPage() {
         setMessage({ type: "ok", text: "An OTP code has been sent to your email." });
       }
     } else {
-      const { error } = await supabase.auth.verifyOtp({
+      const token = otpToken.trim();
+      let { error } = await supabase.auth.verifyOtp({
         email: parsed.data.email,
-        token: otpToken.trim(),
+        token,
         type: "email",
       });
+      if (error) {
+        const retry = await supabase.auth.verifyOtp({
+          email: parsed.data.email,
+          token,
+          type: "signup",
+        });
+        error = retry.error;
+      }
       if (error) {
         setMessage({ type: "err", text: "Invalid or expired OTP. Please try again." });
       } else {
