@@ -24,6 +24,7 @@ export function SyllabusPanel({
 }) {
   const [pasteText, setPasteText] = useState("");
   const [extracting, setExtracting] = useState(false);
+  const [progressLabel, setProgressLabel] = useState("Extracting...");
   const [scannedWarning, setScannedWarning] = useState(false);
   const [coNotApplicable, setCoNotApplicable] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -43,15 +44,16 @@ export function SyllabusPanel({
     if (!file) return;
     setStatusMsg(null);
     setScannedWarning(false);
+    setProgressLabel("Extracting...");
     setExtracting(true);
     try {
-      const res = await extractSyllabusFile(file);
+      const res = await extractSyllabusFile(file, (msg) => setProgressLabel(msg));
       setScannedWarning(res.isScannedWarning);
       setPasteText(res.text);
-      if (res.isScannedWarning) {
+      if (res.text.trim().length < 20) {
         setStatusMsg({
           type: "err",
-          text: "This PDF appears to be a scanned image; text extraction may not succeed. Please paste text or edit topics below.",
+          text: "Could not read readable text from this file even with OCR. Please paste syllabus text or add topics below.",
         });
       } else {
         applyParsedSyllabus(res.text, file.name, res.fileType, res.isScannedWarning);
@@ -187,7 +189,7 @@ export function SyllabusPanel({
 
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white shadow-xs hover:opacity-95">
           <FileUp className="h-4 w-4" />
-          {extracting ? "Extracting..." : "Upload PDF / Word"}
+          {extracting ? progressLabel : "Upload PDF / Word"}
           <input
             type="file"
             accept=".pdf,.docx,.txt"

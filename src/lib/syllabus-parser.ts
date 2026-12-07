@@ -24,6 +24,7 @@ export interface FileExtractionResult {
   text: string;
   fileType: "pdf" | "docx" | "text";
   isScannedWarning: boolean;
+  usedOcr: boolean;
   pageCount: number;
 }
 
@@ -49,10 +50,24 @@ async function detectMagicType(file: File): Promise<"pdf" | "docx" | "text" | "u
 }
 
 /**
- * Browser-side extraction for PDF (pdfjs-dist), Word (.docx via mammoth), or plain text.
- * Runs 100% in the user's browser at zero server cost (Section 2.2, 5.1).
+ * Detects garbled PDF text caused by missing ToUnicode CMaps / custom font encodings.
  */
-export async function extractSyllabusFile(file: File): Promise<FileExtractionResult> {
+export function isGarbledText(text: string): boolean {
+  const nonWs = text.replace(/\s+/g, "");
+  if (nonWs.length === 0) return true;
+  if (/[\uFFFD\x00-\x08\x0B\x0C\x0E-\x1F]/.test(nonWs)) return true;
+  const readableCount = (nonWs.match(/[A-Za-z0-9.,:;()\-/&%+'"]/g) ?? []).length;
+  return readableCount / nonWs.length < 0.65;
+}
+
+/**
+ * Browser-side extraction for PDF (pdfjs-dist + Tesseract.js OCR fallback),
+ * Word (.docx via mammoth), or plain text. Runs 100% in the browser at zero server cost (5.1).
+ */
+export async function extractSyllabusFile(
+  file: File,
+  onProgress?: (status: string) => void
+): Promise<FileExtractionResult> {
   if (file.size > MAX_FILE_BYTES) {
     throw new Error("File exceeds the 15 MB limit.");
   }
@@ -64,18 +79,20 @@ export async function extractSyllabusFile(file: File): Promise<FileExtractionRes
 
   if (kind === "text") {
     const text = sanitizePlainText(await file.text());
-    return { text, fileType: "text", isScannedWarning: false, pageCount: 1 };
+    return { text, fileType: "text", isScannedWarning: false, usedOcr: false, pageCount: 1 };
   }
 
   if (kind === "docx") {
+    onProgress?.("Extracting Word document...");
     const mammoth = await import("mammoth");
     const arrayBuffer = await file.arrayBuffer();
     const res = await mammoth.extractRawText({ arrayBuffer });
     const text = sanitizePlainText(res.value ?? "");
-    return { text, fileType: "docx", isScannedWarning: text.length < 30, pageCount: 1 };
+    return { text, fileType: "docx", isScannedWarning: text.length < 30, usedOcr: false, pageCount: 1 };
   }
 
   // PDF extraction using pdfjs-dist (worker served locally from public/ to comply with strict CSP SEC-25)
+  onProgress?.("Reading PDF pages...");
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
@@ -96,14 +113,50 @@ export async function extractSyllabusFile(file: File): Promise<FileExtractionRes
 
   const combined = sanitizePlainText(pages.join("\n"));
   const avgCharsPerPage = doc.numPages > 0 ? combined.length / doc.numPages : 0;
+  const needsOcr = avgCharsPerPage < 40 || isGarbledText(combined);
 
-  // 3.10.1: Detect scanned image PDFs and warn the user
-  const isScannedWarning = avgCharsPerPage < 40;
+  if (!needsOcr) {
+    return {
+      text: combined,
+      fileType: "pdf",
+      isScannedWarning: false,
+      usedOcr: false,
+      pageCount: doc.numPages,
+    };
+  }
 
+  // 3.10.1 & 5.1: Scanned or garbled-font PDF -> run browser-side Tesseract.js OCR
+  onProgress?.("Scanned or custom-encoded PDF detected — starting browser OCR...");
+  const { createWorker } = await import("tesseract.js");
+  const worker = await createWorker("eng");
+  const ocrPages: string[] = [];
+  const maxOcrPages = Math.min(doc.numPages, 15);
+
+  try {
+    for (let p = 1; p <= maxOcrPages; p++) {
+      onProgress?.(`Running browser OCR on page ${p} of ${maxOcrPages}...`);
+      const page = await doc.getPage(p);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+
+      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      const result = await worker.recognize(canvas);
+      ocrPages.push(result.data.text);
+    }
+  } finally {
+    await worker.terminate();
+  }
+
+  const ocrCombined = sanitizePlainText(ocrPages.join("\n"));
   return {
-    text: combined,
+    text: ocrCombined,
     fileType: "pdf",
-    isScannedWarning,
+    isScannedWarning: true,
+    usedOcr: true,
     pageCount: doc.numPages,
   };
 }
