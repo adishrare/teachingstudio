@@ -175,9 +175,36 @@ export default function ProfilePage() {
             </div>
           )}
 
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
             <button type="submit" className="rounded-xl bg-slate px-5 py-2.5 text-sm font-bold text-white">
               Save Profile
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                handleSave(e as unknown as React.FormEvent);
+                if (window.history.length > 1) {
+                  router.back();
+                } else {
+                  router.push("/dashboard/");
+                }
+              }}
+              className="rounded-xl bg-sage px-5 py-2.5 text-sm font-bold text-white"
+            >
+              OK
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.history.length > 1) {
+                  router.back();
+                } else {
+                  router.push("/dashboard/");
+                }
+              }}
+              className="rounded-xl border border-mist bg-mist/60 px-5 py-2.5 text-sm font-bold text-muted hover:bg-mist dark:border-dark-bg dark:bg-dark-bg dark:text-dark-text"
+            >
+              Cancel
             </button>
           </div>
         </form>
