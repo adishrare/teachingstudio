@@ -34,6 +34,14 @@ export default function DashboardPage() {
   const [semDate, setSemDate] = useState("2027-01-15");
   const [semDuration, setSemDuration] = useState("18");
 
+  const [endSemModal, setEndSemModal] = useState<{
+    semId: string;
+    semLabel: string;
+    step: 1 | 2;
+    confirmToken: string;
+    typedToken: string;
+  } | null>(null);
+
   const [showCourseForm, setShowCourseForm] = useState(false);
   const [courseName, setCourseName] = useState("");
   const [courseCode, setCourseCode] = useState("");
@@ -218,14 +226,21 @@ export default function DashboardPage() {
           </div>
 
           {showYearForm && (
-            <form onSubmit={handleAddYear} className="flex gap-2">
+            <form onSubmit={handleAddYear} className="flex flex-wrap gap-2">
               <input
                 type="text"
                 value={newYearLabel}
                 onChange={(e) => setNewYearLabel(e.target.value)}
                 placeholder="2027-2028"
-                className="flex-1 rounded-lg border border-mist bg-mist/40 px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
+                className="min-w-0 flex-1 rounded-lg border border-mist bg-mist/40 px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
               />
+              <button
+                type="button"
+                onClick={() => setShowYearForm(false)}
+                className="rounded-lg border border-mist px-3 py-1.5 text-xs font-bold text-muted hover:bg-mist dark:border-dark-bg"
+              >
+                Cancel
+              </button>
               <button type="submit" className="rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white">
                 Save
               </button>
@@ -291,9 +306,18 @@ export default function DashboardPage() {
                 onChange={(e) => setSemDate(e.target.value)}
                 className="w-full rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
               />
-              <button type="submit" className="w-full rounded-lg bg-slate py-1.5 text-xs font-bold text-white">
-                Create Semester
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSemForm(false)}
+                  className="flex-1 rounded-lg border border-mist bg-white py-1.5 text-xs font-bold text-muted hover:bg-mist dark:border-dark-card dark:bg-dark-card"
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="flex-1 rounded-lg bg-slate py-1.5 text-xs font-bold text-white">
+                  Create Semester
+                </button>
+              </div>
             </form>
           )}
 
@@ -333,7 +357,17 @@ export default function DashboardPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleEndSemester(sem.id);
+                        const token = `END-${sem.name.toUpperCase()}-${Math.random()
+                          .toString(36)
+                          .slice(2, 6)
+                          .toUpperCase()}`;
+                        setEndSemModal({
+                          semId: sem.id,
+                          semLabel: `${sem.name} Semester`,
+                          step: 1,
+                          confirmToken: token,
+                          typedToken: "",
+                        });
                       }}
                       className="mt-2 text-[11px] font-bold text-rose hover:underline"
                     >
@@ -526,6 +560,85 @@ export default function DashboardPage() {
           </div>
         </section>
       </div>
+
+      {endSemModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="end-sem-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-dark-card">
+            <h2 id="end-sem-title" className="text-lg font-black text-rose">
+              End {endSemModal.semLabel}?
+            </h2>
+
+            {endSemModal.step === 1 ? (
+              <div className="mt-3 space-y-4">
+                <p className="text-sm text-muted dark:text-dark-text/80">
+                  Do you really want to end <strong>{endSemModal.semLabel}</strong>? Ending a semester closes all
+                  teaching features (Continuous Assessment, attendance, assignments, recordings) and makes forums
+                  read-only (SE-3). Marks entry remains open until you finalise the semester.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEndSemModal(null)}
+                    className="rounded-xl border border-mist px-4 py-2 text-xs font-bold text-muted hover:bg-mist dark:border-dark-bg"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEndSemModal({ ...endSemModal, step: 2 })}
+                    className="rounded-xl bg-rose px-4 py-2 text-xs font-bold text-white"
+                  >
+                    OK, Continue
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-4">
+                <p className="text-sm text-muted dark:text-dark-text/80">
+                  To confirm ending <strong>{endSemModal.semLabel}</strong>, type or paste the auto-generated
+                  confirmation code below:
+                </p>
+                <div className="select-all rounded-xl bg-mist px-3 py-2 text-center font-mono text-sm font-black tracking-wider text-ink dark:bg-dark-bg dark:text-dark-text">
+                  {endSemModal.confirmToken}
+                </div>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Paste confirmation code here"
+                  value={endSemModal.typedToken}
+                  onChange={(e) => setEndSemModal({ ...endSemModal, typedToken: e.target.value })}
+                  className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 font-mono text-sm dark:border-dark-bg dark:bg-dark-bg"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEndSemModal(null)}
+                    className="rounded-xl border border-mist px-4 py-2 text-xs font-bold text-muted hover:bg-mist dark:border-dark-bg"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={endSemModal.typedToken.trim() !== endSemModal.confirmToken}
+                    onClick={() => {
+                      handleEndSemester(endSemModal.semId);
+                      setEndSemModal(null);
+                    }}
+                    className="rounded-xl bg-rose px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+                  >
+                    OK, End Semester
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }
