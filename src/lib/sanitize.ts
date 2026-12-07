@@ -5,7 +5,9 @@ import DOMPurify from "dompurify";
 export function sanitizePlainText(input: string): string {
   const trimmed = input.trim();
   if (typeof window !== "undefined") {
-    return DOMPurify.sanitize(trimmed, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
+    // Strip all markup but return plain text: "&" stays "&" (not "&amp;"). React escapes on render.
+    const frag = DOMPurify.sanitize(trimmed, { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true });
+    return (frag?.textContent ?? "").trim();
   }
   return trimmed.replace(/[<>]/g, "");
 }

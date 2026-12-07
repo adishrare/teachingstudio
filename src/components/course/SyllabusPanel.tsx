@@ -11,7 +11,13 @@ import {
   type SyllabusTopic,
   type WorkspaceState,
 } from "@/lib/store";
-import { extractSyllabusFile, parseSyllabusText } from "@/lib/syllabus-parser";
+import {
+  MAX_OCR_PAGES,
+  extractSyllabusFile,
+  isGarbledText,
+  ocrSyllabusPdf,
+  parseSyllabusText,
+} from "@/lib/syllabus-parser";
 
 export function SyllabusPanel({
   course,
@@ -28,6 +34,14 @@ export function SyllabusPanel({
   const [scannedWarning, setScannedWarning] = useState(false);
   const [coNotApplicable, setCoNotApplicable] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  // Source of the text in the review box, recorded with the syllabus when topics are extracted
+  const [source, setSource] = useState<{ fileName: string; fileType: "pdf" | "docx" | "text"; scanned: boolean } | null>(null);
+  // A PDF without readable text: the teacher chooses which pages to OCR (3.10.1)
+  const [ocrFile, setOcrFile] = useState<{ file: File; pageCount: number } | null>(null);
+  const [ocrFrom, setOcrFrom] = useState(1);
+  const [ocrTo, setOcrTo] = useState(1);
+  const [ocrProgress, setOcrProgress] = useState<number | null>(null);
+  const [ocrAbort, setOcrAbort] = useState<AbortController | null>(null);
 
   // Manual topic form
   const [newMod, setNewMod] = useState("Module 1");
@@ -44,32 +58,96 @@ export function SyllabusPanel({
     if (!file) return;
     setStatusMsg(null);
     setScannedWarning(false);
-    setProgressLabel("Extracting...");
+    setOcrFile(null);
+    setProgressLabel("Reading file…");
     setExtracting(true);
     try {
       const res = await extractSyllabusFile(file, (msg) => setProgressLabel(msg));
-      setScannedWarning(res.isScannedWarning);
-      setPasteText(res.text);
-      if (res.text.trim().length < 20) {
+      if (res.needsOcr) {
+        setScannedWarning(true);
+        setOcrFile({ file, pageCount: res.pageCount });
+        setOcrFrom(1);
+        setOcrTo(Math.min(res.pageCount, 5));
         setStatusMsg({
           type: "err",
-          text: "Could not read readable text from this file even with OCR. Please paste syllabus text or add topics below.",
+          text: `This PDF has no readable text (it is scanned, or its fonts have no text mapping). Choose the pages of your course's syllabus below and run OCR.`,
         });
-      } else {
-        applyParsedSyllabus(res.text, file.name, res.fileType, res.isScannedWarning);
+        return;
       }
+      setPasteText(res.text);
+      setSource({ fileName: file.name, fileType: res.fileType, scanned: res.isScannedWarning });
+      setStatusMsg({
+        type: "ok",
+        text: "Text read from the file. Check it in the box below (remove other courses' text if the file has several), then click Extract Topics & COs.",
+      });
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : typeof err === "string"
-          ? err
-          : "Could not read file (browser OCR worker failed).";
-      setStatusMsg({ type: "err", text: msg });
+      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : String(err) });
     } finally {
       setExtracting(false);
       e.target.value = "";
     }
+  }
+
+  async function handleRunOcr() {
+    if (!ocrFile) return;
+    const from = Math.max(1, Math.min(ocrFrom, ocrFile.pageCount));
+    const to = Math.max(from, Math.min(ocrTo, ocrFile.pageCount, from + MAX_OCR_PAGES - 1));
+    const ctrl = new AbortController();
+    setOcrAbort(ctrl);
+    setStatusMsg(null);
+    setExtracting(true);
+    setOcrProgress(0);
+    try {
+      const text = await ocrSyllabusPdf(
+        ocrFile.file,
+        from,
+        to,
+        (msg, fraction) => {
+          setProgressLabel(msg);
+          setOcrProgress(fraction);
+        },
+        ctrl.signal
+      );
+      if (text.trim().length < 20 || isGarbledText(text)) {
+        setStatusMsg({
+          type: "err",
+          text: "OCR could not read clear text from these pages. Try other pages, or open the PDF in Google Drive with Google Docs and paste the text here.",
+        });
+        return;
+      }
+      setPasteText(text);
+      setSource({ fileName: ocrFile.file.name, fileType: "pdf", scanned: true });
+      setOcrFile(null);
+      setStatusMsg({
+        type: "ok",
+        text: `OCR read pages ${from}–${to}. Check and correct the text below, then click Extract Topics & COs.`,
+      });
+    } catch (err) {
+      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setExtracting(false);
+      setOcrProgress(null);
+      setOcrAbort(null);
+    }
+  }
+
+  function handleExtractFromText() {
+    setStatusMsg(null);
+    if (isGarbledText(pasteText)) {
+      setStatusMsg({
+        type: "err",
+        text: "This text is unreadable (garbled characters), so no topics were created. Run OCR on the PDF or paste the syllabus text.",
+      });
+      return;
+    }
+    applyParsedSyllabus(pasteText, source?.fileName, source?.fileType, source?.scanned ?? false);
+  }
+
+  function handleClearAllTopics() {
+    if (courseTopics.length === 0) return;
+    if (!window.confirm(`Delete all ${courseTopics.length} topics of ${course.code}? Course Outcomes are kept.`)) return;
+    onUpdateState({ ...state, topics: state.topics.filter((t) => t.courseId !== course.id) });
+    setStatusMsg({ type: "ok", text: "All topics of this course were deleted." });
   }
 
   function applyParsedSyllabus(
@@ -79,6 +157,9 @@ export function SyllabusPanel({
     isScanned = false
   ) {
     const parsed = parseSyllabusText(raw);
+    // Never store unreadable lines as topics
+    parsed.topics = parsed.topics.filter((t) => !isGarbledText(`${t.moduleName} ${t.title}`));
+    parsed.courseOutcomes = parsed.courseOutcomes.filter((c) => !isGarbledText(c.statement));
     if (parsed.topics.length === 0 && parsed.courseOutcomes.length === 0) {
       setStatusMsg({ type: "err", text: "No modules, topics, or COs were detected in the text." });
       return;
@@ -206,13 +287,70 @@ export function SyllabusPanel({
         </label>
       </div>
 
-      {scannedWarning && (
+      {scannedWarning && !ocrFile && (
         <div className="flex items-start gap-2 rounded-xl bg-butter-tint px-4 py-3 text-xs font-bold text-ink">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-peach" />
-          <span>
-            Warning: This PDF appears to be a scanned image. Text extraction may not succeed—please paste syllabus text
-            or add topics manually below.
-          </span>
+          <span>This text was read by OCR. Check it carefully before extracting topics.</span>
+        </div>
+      )}
+
+      {ocrFile && (
+        <div className="space-y-3 rounded-xl border border-butter bg-butter-tint p-4 text-xs dark:bg-dark-bg">
+          <p className="font-bold">
+            Read the PDF with OCR ({ocrFile.pageCount} page{ocrFile.pageCount === 1 ? "" : "s"}). Choose only the pages of
+            this course&apos;s syllabus — at most {MAX_OCR_PAGES} at a time.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 font-bold">
+              From page
+              <input
+                type="number"
+                min={1}
+                max={ocrFile.pageCount}
+                value={ocrFrom}
+                disabled={extracting}
+                onChange={(e) => setOcrFrom(Number(e.target.value) || 1)}
+                className="w-24 rounded-lg border border-mist px-2 py-1.5"
+              />
+            </label>
+            <label className="flex flex-col gap-1 font-bold">
+              To page
+              <input
+                type="number"
+                min={1}
+                max={ocrFile.pageCount}
+                value={ocrTo}
+                disabled={extracting}
+                onChange={(e) => setOcrTo(Number(e.target.value) || 1)}
+                className="w-24 rounded-lg border border-mist px-2 py-1.5"
+              />
+            </label>
+            {!extracting ? (
+              <button type="button" onClick={handleRunOcr} className="rounded-xl bg-slate px-4 py-2 font-bold text-white">
+                Run OCR
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => ocrAbort?.abort()}
+                className="rounded-xl border border-rose px-4 py-2 font-bold text-rose"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+          {ocrProgress !== null && (
+            <div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white">
+                <div className="h-2 bg-slate transition-all" style={{ width: `${Math.round(ocrProgress * 100)}%` }} />
+              </div>
+              <p className="mt-1 text-muted" aria-live="polite">{progressLabel}</p>
+            </div>
+          )}
+          <p className="text-muted">
+            Tip: if OCR is slow or unclear, open the PDF in Google Drive with <b>Open with → Google Docs</b>, copy your
+            course&apos;s syllabus and paste it in the box below.
+          </p>
         </div>
       )}
 
@@ -252,7 +390,7 @@ export function SyllabusPanel({
           <button
             type="button"
             disabled={!pasteText.trim()}
-            onClick={() => applyParsedSyllabus(pasteText)}
+            onClick={handleExtractFromText}
             className="inline-flex items-center gap-1.5 rounded-xl bg-sage px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
           >
             <Sparkles className="h-3.5 w-3.5" /> Extract Topics &amp; COs
@@ -292,6 +430,17 @@ export function SyllabusPanel({
       </form>
 
       {/* Topic List & Module-CO Mapping */}
+      {courseTopics.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleClearAllTopics}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-mist px-3 py-1.5 text-xs font-bold text-rose hover:bg-peach-tint"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Clear all topics
+          </button>
+        </div>
+      )}
       <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
         <table className="w-full text-left text-xs">
           <thead className="bg-mist text-[11px] uppercase text-muted dark:bg-dark-bg">

@@ -34,3 +34,7 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       - name: Production build
         run: npm run build
+      - name: Browser test — syllabus upload (text, CMap fonts, scanned/OCR) with production headers
+        run: npm run test:e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome

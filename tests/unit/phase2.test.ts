@@ -23,7 +23,7 @@ describe("Phase 2: Syllabus Parser (3.10) & Lesson Plan Scheduler (3.11)", () =>
     expect(parsed.topics[0]?.lectureHours).toBe(6);
     expect(parsed.hasMissingHours).toBe(true);
     expect(parsed.courseOutcomes.length).toBe(2);
-    expect(parsed.courseOutcomes[0]?.proposedBloomLevel).toBe(4); // "analyse" > "apply"
+    expect(parsed.courseOutcomes[0]?.proposedBloomLevel).toBe(3); // leading action verb "Apply" (3.10.3); "to analyse" is the purpose
     expect(parsed.courseOutcomes[1]?.proposedBloomLevel).toBe(6); // "design"
   });
 
