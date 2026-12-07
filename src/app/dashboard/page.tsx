@@ -35,7 +35,7 @@ export default function DashboardPage() {
   const [semDuration, setSemDuration] = useState("18");
 
   const [semActionModal, setSemActionModal] = useState<{
-    action: "end" | "delete";
+    action: "end" | "delete" | "delete_year";
     semId: string;
     semLabel: string;
     step: 1 | 2;
@@ -183,6 +183,34 @@ export default function DashboardPage() {
     }
   }
 
+  function handleDeleteAcademicYear(yearId: string) {
+    const deletedSemIds = new Set(
+      state!.semesters.filter((s) => s.academicYearId === yearId).map((s) => s.id)
+    );
+    const deletedCourseIds = new Set(
+      state!.courses.filter((c) => deletedSemIds.has(c.semesterId)).map((c) => c.id)
+    );
+    const remainingYears = state!.academicYears.filter((ay) => ay.id !== yearId);
+    const remainingSemesters = state!.semesters.filter((s) => s.academicYearId !== yearId);
+
+    const next: WorkspaceState = {
+      ...state!,
+      academicYears: remainingYears,
+      semesters: remainingSemesters,
+      courses: state!.courses.filter((c) => !deletedSemIds.has(c.semesterId)),
+      students: state!.students.filter((st) => !deletedCourseIds.has(st.courseId)),
+      courseOutcomes: state!.courseOutcomes.filter((co) => !deletedCourseIds.has(co.courseId)),
+    };
+    updateState(next);
+
+    if (selectedYearId === yearId) {
+      const nextYearId = remainingYears[0]?.id ?? "";
+      setSelectedYearId(nextYearId);
+      const nextSem = remainingSemesters.find((s) => s.academicYearId === nextYearId);
+      setSelectedSemId(nextSem?.id ?? "");
+    }
+  }
+
   function handleAddCourse(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -290,6 +318,30 @@ export default function DashboardPage() {
               </button>
             ))}
           </div>
+
+          {selectedYearId && (
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  const ay = state.academicYears.find((y) => y.id === selectedYearId);
+                  if (!ay) return;
+                  const token = `DEL-AY-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+                  setSemActionModal({
+                    action: "delete_year",
+                    semId: ay.id,
+                    semLabel: `Academic Year ${ay.label}`,
+                    step: 1,
+                    confirmToken: token,
+                    typedToken: "",
+                  });
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-rose hover:underline"
+              >
+                <Trash2 className="h-3 w-3" /> Delete selected academic year
+              </button>
+            </div>
+          )}
 
           <hr className="border-mist dark:border-dark-bg" />
 
@@ -682,13 +734,18 @@ export default function DashboardPage() {
         >
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-dark-card">
             <h2 id="sem-action-title" className="text-lg font-black text-rose">
-              {semActionModal.action === "delete" ? "Delete" : "End"} {semActionModal.semLabel}?
+              {semActionModal.action === "end" ? "End" : "Delete"} {semActionModal.semLabel}?
             </h2>
 
             {semActionModal.step === 1 ? (
               <div className="mt-3 space-y-4">
                 <p className="text-sm text-muted dark:text-dark-text/80">
-                  {semActionModal.action === "delete" ? (
+                  {semActionModal.action === "delete_year" ? (
+                    <>
+                      Do you really want to permanently delete <strong>{semActionModal.semLabel}</strong> and all of its
+                      semesters, courses, students, and Course Outcomes? This cannot be undone.
+                    </>
+                  ) : semActionModal.action === "delete" ? (
                     <>
                       Do you really want to permanently delete <strong>{semActionModal.semLabel}</strong> and all of its
                       courses, students, and Course Outcomes? This cannot be undone.
@@ -721,7 +778,7 @@ export default function DashboardPage() {
             ) : (
               <div className="mt-3 space-y-4">
                 <p className="text-sm text-muted dark:text-dark-text/80">
-                  To confirm {semActionModal.action === "delete" ? "deleting" : "ending"}{" "}
+                  To confirm {semActionModal.action === "end" ? "ending" : "deleting"}{" "}
                   <strong>{semActionModal.semLabel}</strong>, type or paste the auto-generated confirmation code below:
                 </p>
                 <div className="select-all rounded-xl bg-mist px-3 py-2 text-center font-mono text-sm font-black tracking-wider text-ink dark:bg-dark-bg dark:text-dark-text">
@@ -747,7 +804,9 @@ export default function DashboardPage() {
                     type="button"
                     disabled={semActionModal.typedToken.trim() !== semActionModal.confirmToken}
                     onClick={() => {
-                      if (semActionModal.action === "delete") {
+                      if (semActionModal.action === "delete_year") {
+                        handleDeleteAcademicYear(semActionModal.semId);
+                      } else if (semActionModal.action === "delete") {
                         handleDeleteSemester(semActionModal.semId);
                       } else {
                         handleEndSemester(semActionModal.semId);
@@ -756,7 +815,11 @@ export default function DashboardPage() {
                     }}
                     className="rounded-xl bg-rose px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
                   >
-                    {semActionModal.action === "delete" ? "OK, Delete Semester" : "OK, End Semester"}
+                    {semActionModal.action === "delete_year"
+                      ? "OK, Delete Academic Year"
+                      : semActionModal.action === "delete"
+                      ? "OK, Delete Semester"
+                      : "OK, End Semester"}
                   </button>
                 </div>
               </div>
