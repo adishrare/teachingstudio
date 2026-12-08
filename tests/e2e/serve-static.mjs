@@ -6,7 +6,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 
-const root = path.resolve("out");
+const root = path.resolve(process.argv[3] ?? "out");
 const port = Number(process.argv[2] ?? 4173);
 const vercel = JSON.parse(fs.readFileSync("vercel.json", "utf8"));
 const types = {

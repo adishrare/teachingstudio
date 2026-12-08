@@ -262,6 +262,12 @@ export default function LoginPage() {
               </button>
             </form>
           )}
+          {mode === "password" && (
+            <p className="mt-3 text-xs text-muted">
+              Forgot your password, or never set one? Sign in with a one-time code instead, then choose{" "}
+              <strong>Password</strong> at the top of the page to set a new one.
+            </p>
+          )}
 
           {/* DPDP Consent Notice (Section 5.7) */}
           <label className="mt-4 flex items-start gap-2 text-xs text-muted dark:text-dark-text/80">
