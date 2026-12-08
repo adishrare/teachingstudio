@@ -33,3 +33,45 @@ describe("removeCourses", () => {
     expect(out.semesters).toEqual(s.semesters);
   });
 });
+
+import { courseSchema } from "../../src/lib/validation";
+import { creditFields, creditTags } from "../../src/lib/store";
+
+describe("course credits", () => {
+  const base = {
+    semesterId: "s",
+    name: "Digital Signal Processing",
+    code: "EC501",
+    semesterNumber: 5,
+    weeklySchedule: [{ day: "Mon" as const, startTime: "10:00", endTime: "11:00", room: "CB-304" }],
+  };
+  const err = (x: object) => {
+    const r = courseSchema.safeParse({ ...base, ...x });
+    return r.success ? null : r.error.issues[0]?.message;
+  };
+
+  it("theory needs a theory credit; sessional a sessional credit; integrated both", () => {
+    expect(err({ courseType: "theory" })).toBe("Enter the theory credit.");
+    expect(err({ courseType: "theory", theoryCredits: 3 })).toBeNull();
+    expect(err({ courseType: "sessional" })).toBe("Enter the sessional credit.");
+    expect(err({ courseType: "sessional", labCredits: 1.5 })).toBeNull();
+    expect(err({ courseType: "integrated", theoryCredits: 3 })).toBe("Enter the lab credit.");
+    expect(err({ courseType: "integrated", labCredits: 1 })).toBe("Enter the theory credit.");
+    expect(err({ courseType: "integrated", theoryCredits: 3, labCredits: 1 })).toBeNull();
+  });
+
+  it("credits go in steps of 0.5 between 0.5 and 20", () => {
+    expect(err({ courseType: "theory", theoryCredits: 0 })).toMatch(/at least 0.5/);
+    expect(err({ courseType: "theory", theoryCredits: 2.3 })).toMatch(/steps of 0.5/);
+    expect(err({ courseType: "theory", theoryCredits: 21 })).toMatch(/at most 20/);
+  });
+
+  it("summary tags: T-<credit> and L-<credit>, only for the course type", () => {
+    expect(creditTags({ courseType: "theory", theoryCredits: 3 })).toEqual(["T-3"]);
+    expect(creditTags({ courseType: "sessional", labCredits: 1.5 })).toEqual(["L-1.5"]);
+    expect(creditTags({ courseType: "integrated", theoryCredits: 3, labCredits: 1 })).toEqual(["T-3", "L-1"]);
+    expect(creditTags({ courseType: "theory", theoryCredits: 3, labCredits: 2 })).toEqual(["T-3"]);
+    expect(creditTags({ courseType: "theory" })).toEqual([]);
+    expect(creditFields("integrated")).toEqual({ theory: true, lab: true });
+  });
+});

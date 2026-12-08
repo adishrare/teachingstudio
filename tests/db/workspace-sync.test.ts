@@ -41,7 +41,7 @@ function buildWorkspace(): WorkspaceState {
         id: course, semesterId: sem, name: "Digital Signal Processing", code: "EC501", semesterNumber: 5, yearOfStudy: 3,
         section: "A", courseType: "theory",
         weeklySchedule: [{ day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" }],
-        internalFullMarks: 30, externalFullMarks: 70,
+        internalFullMarks: 30, externalFullMarks: 70, theoryCredits: 3.5,
       },
     ],
     students: [

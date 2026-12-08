@@ -44,6 +44,24 @@ export interface Course {
   weeklySchedule: ScheduleSlot[];
   internalFullMarks?: number;
   externalFullMarks?: number;
+  /** Credit points: theory for theory and integrated courses; lab (sessional) for sessional and integrated. */
+  theoryCredits?: number;
+  labCredits?: number;
+}
+
+/** Which credits a course type has. */
+export function creditFields(type: Course["courseType"]): { theory: boolean; lab: boolean } {
+  return { theory: type !== "sessional", lab: type !== "theory" };
+}
+
+/** Credits as shown in course summaries: "T-3", "L-1.5". Empty when not entered. */
+export function creditTags(c: Pick<Course, "courseType" | "theoryCredits" | "labCredits">): string[] {
+  const f = creditFields(c.courseType);
+  const n = (x: number) => (Number.isInteger(x) ? String(x) : String(Math.round(x * 10) / 10));
+  const out: string[] = [];
+  if (f.theory && c.theoryCredits !== undefined) out.push(`T-${n(c.theoryCredits)}`);
+  if (f.lab && c.labCredits !== undefined) out.push(`L-${n(c.labCredits)}`);
+  return out;
 }
 
 export interface StudentRecord {
@@ -603,6 +621,7 @@ export const INITIAL_STATE: WorkspaceState = {
         { day: "Wed", startTime: "11:00", endTime: "12:00", room: "CB-304" },
       ],
       internalFullMarks: 30,
+      theoryCredits: 3,
       externalFullMarks: 70,
     },
   ],

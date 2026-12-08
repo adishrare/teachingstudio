@@ -142,6 +142,8 @@ export const courses: TableSpec<Course> = {
     weekly_schedule: x.weeklySchedule ?? [],
     internal_full_marks: x.internalFullMarks ?? null,
     external_full_marks: x.externalFullMarks ?? null,
+    theory_credits: x.courseType !== "sessional" ? (x.theoryCredits ?? null) : null,
+    lab_credits: x.courseType !== "theory" ? (x.labCredits ?? null) : null,
   }),
   fromRow: (r) => ({
     id: str(r.id),
@@ -155,6 +157,8 @@ export const courses: TableSpec<Course> = {
     weeklySchedule: (r.weekly_schedule as Course["weeklySchedule"]) ?? [],
     internalFullMarks: optNum(r.internal_full_marks),
     externalFullMarks: optNum(r.external_full_marks),
+    theoryCredits: optNum(r.theory_credits),
+    labCredits: optNum(r.lab_credits),
   }),
   deleteMatch: (x) => ({ id: x.id }),
 };
