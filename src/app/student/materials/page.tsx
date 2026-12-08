@@ -12,6 +12,7 @@ import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
 import { getFile } from "@/lib/material-storage";
+import { youtubeId, youtubeThumbnail } from "@/lib/materials";
 import { getSupabaseClient } from "@/lib/supabase";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
@@ -101,7 +102,16 @@ function MaterialsInner() {
         className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-mist disabled:opacity-60"
       >
         <span className="text-muted">
-          {it.kind === "link" ? <Link2 className="h-4 w-4" /> : it.kind === "note" ? <NotebookPen className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+          {it.kind === "link" && youtubeId(it.url ?? undefined) ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={youtubeThumbnail(youtubeId(it.url ?? undefined)!)} alt="" width={80} height={45} referrerPolicy="no-referrer" className="aspect-video w-20 rounded bg-mist object-cover" />
+          ) : it.kind === "link" ? (
+            <Link2 className="h-4 w-4" />
+          ) : it.kind === "note" ? (
+            <NotebookPen className="h-4 w-4" />
+          ) : (
+            <FileText className="h-4 w-4" />
+          )}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{it.title}</span>
         {!it.opened && <span className="rounded-full bg-slate px-2 py-0.5 text-[11px] font-semibold text-white">New</span>}

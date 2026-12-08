@@ -360,3 +360,53 @@ export function safeUrl(raw: string): string | null {
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// YouTube links: thumbnail and title
+// ---------------------------------------------------------------------------
+
+/** The 11-character video id of a YouTube link (watch, youtu.be, shorts, embed, live), or null. */
+export function youtubeId(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www\.|m\.|music\.)/, "");
+  const ok = (id: string | null | undefined) => (id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null);
+  if (host === "youtu.be") return ok(u.pathname.split("/")[1]);
+  if (host !== "youtube.com" && host !== "youtube-nocookie.com") return null;
+  if (u.pathname === "/watch") return ok(u.searchParams.get("v"));
+  const m = /^\/(shorts|embed|live|v)\/([^/?#]+)/.exec(u.pathname);
+  return ok(m?.[2]);
+}
+
+/** YouTube's public thumbnail image for a video (always available, no key needed). */
+export const youtubeThumbnail = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+/**
+ * The video's exact title from YouTube's public oEmbed service (no key, no cost).
+ * Returns null when YouTube does not answer in time or the video is private or removed.
+ */
+export async function fetchYoutubeTitle(id: string, timeoutMs = 6000): Promise<string | null> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const watch = `https://www.youtube.com/watch?v=${id}`;
+    const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, {
+      signal: ctrl.signal,
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { title?: unknown };
+    const title = typeof data.title === "string" ? plainText(data.title).slice(0, 300) : "";
+    return title || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}

@@ -90,6 +90,41 @@ await step("a javascript: link is refused", async () => {
   await page.getByRole("button", { name: "Cancel" }).click();
 });
 
+await step("a YouTube link shows its thumbnail and takes the video's own title", async () => {
+  let asked = "";
+  await page.route("https://www.youtube.com/oembed**", (route) => {
+    asked = route.request().url();
+    route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
+      body: JSON.stringify({ title: "Lecture 12: Z-Transform & ROC <explained>", author_name: "NPTEL" }),
+    });
+  });
+  await page.route("https://i.ytimg.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") }),
+  );
+  await page.getByRole("button", { name: "Add a link to Sampling theorem, aliasing, and LTI system properties" }).click();
+  await page.getByLabel("Web address").fill("https://youtu.be/dQw4w9WgXcQ?si=xyz");
+  const preview = page.getByRole("figure", { name: "YouTube video preview" });
+  assert.equal(await preview.locator("img").getAttribute("src"), "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+  await preview.getByText("Lecture 12: Z-Transform & ROC <explained>").waitFor();
+  assert.equal(await page.getByLabel("Title").inputValue(), "Lecture 12: Z-Transform & ROC <explained>");
+  assert.match(asked, /url=https%3A%2F%2Fwww\.youtube\.com%2Fwatch%3Fv%3DdQw4w9WgXcQ/);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByText("Lecture 12: Z-Transform & ROC <explained>").waitFor();
+  await page.getByText("5 items, 0 visible to students").waitFor();
+  assert.equal(await page.locator('img[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]').count(), 1);
+});
+
+await step("a title the teacher typed is never overwritten", async () => {
+  await page.getByRole("button", { name: "Add a link to Sampling theorem, aliasing, and LTI system properties" }).click();
+  await page.getByLabel("Title").fill("My own title");
+  await page.getByLabel("Web address").fill("https://www.youtube.com/watch?v=aaaaaaaaaaa");
+  await page.getByRole("figure", { name: "YouTube video preview" }).getByText("Lecture 12").waitFor();
+  assert.equal(await page.getByLabel("Title").inputValue(), "My own title");
+  await page.getByRole("button", { name: "Cancel" }).click();
+});
+
 await step("SM-16: search finds text inside the PDF and the slides, and keeps maths symbols", async () => {
   await page.getByLabel("Search materials").fill("Digital Filter Design");
   await page.getByText(/1 match|2 matches/).waitFor();
@@ -107,7 +142,7 @@ await step("SM-10/11: make the PDF visible from a date and block downloads", asy
   await page.getByLabel("Visible from").fill("2026-01-05T09:00");
   await page.getByLabel("Students can download it").uncheck();
   await page.getByText(/Visible since/).first().waitFor();
-  await page.getByText("4 items, 1 visible to students").waitFor();
+  await page.getByText("5 items, 1 visible to students").waitFor();
 });
 
 await step("SM-12 viewer: the PDF opens inside the app", async () => {
@@ -134,7 +169,7 @@ if (SHOTS) await page.screenshot({ path: `${SHOTS}/materials.png`, fullPage: tru
 
 await step("SM-13: the lesson plan shows the topic's materials", async () => {
   await page.getByRole("button", { name: "Lesson plan" }).click();
-  await page.getByText(/2 study materials/).waitFor();
+  await page.getByText(/2 study materials/).first().waitFor();
 });
 
 await step("materials survive a reload, with their files", async () => {
@@ -148,7 +183,7 @@ await step("materials survive a reload, with their files", async () => {
 
 await step("deleting an item removes it", async () => {
   await page.getByRole("button", { name: "Delete", exact: false }).last().click();
-  await page.getByText("3 items, 1 visible to students").waitFor();
+  await page.getByText("4 items, 1 visible to students").waitFor();
 });
 
 await step("no security-policy violations or page errors", async () => {

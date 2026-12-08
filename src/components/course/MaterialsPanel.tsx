@@ -25,6 +25,8 @@ import {
   currentVersion,
   detectFamily,
   extractMaterialText,
+  fetchYoutubeTitle,
+  plainText,
   isVisibleNow,
   itemsForTopic,
   previousOfferings,
@@ -34,6 +36,8 @@ import {
   topicTree,
   viewsOf,
   visibilityLabel,
+  youtubeId,
+  youtubeThumbnail,
   type TopicNode,
 } from "@/lib/materials";
 import { copyFile, getFile, putFile, removeFiles, saveBlob } from "@/lib/material-storage";
@@ -513,10 +517,22 @@ function ItemRow({ item: m, state, openId, setOpenId, onOpen, onPatch, onRemove,
   const total = views.opened.length + views.notOpened.length;
   const visible = isVisibleNow(m);
   const replaceInput = useRef<HTMLInputElement>(null);
-  const icon = m.kind === "link" ? <Link2 className="h-4 w-4" /> : m.kind === "note" ? <NotebookPen className="h-4 w-4" /> : <FileText className="h-4 w-4" />;
+  const yt = m.kind === "link" ? youtubeId(m.url) : null;
+  const icon = yt ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={youtubeThumbnail(yt)} alt="" width={64} height={36} referrerPolicy="no-referrer" className="aspect-video w-16 rounded bg-mist object-cover" />
+  ) : m.kind === "link" ? (
+    <Link2 className="h-4 w-4" />
+  ) : m.kind === "note" ? (
+    <NotebookPen className="h-4 w-4" />
+  ) : (
+    <FileText className="h-4 w-4" />
+  );
   const meta =
     m.kind === "link"
-      ? safeHost(m.url)
+      ? yt
+        ? "YouTube video"
+        : safeHost(m.url)
       : m.kind === "note"
         ? "Note"
         : v
@@ -755,6 +771,26 @@ function AddItem({
   const [title, setTitle] = useState("");
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
+  // YouTube: show the thumbnail and fill the title with the video's own title, unless the
+  // teacher has typed a title themselves.
+  const ytId = kind === "link" ? youtubeId(value) : null;
+  const [ytTitle, setYtTitle] = useState<{ id: string; title: string | null } | null>(null);
+  const typedTitle = useRef(false);
+  useEffect(() => {
+    if (!ytId) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const found = await fetchYoutubeTitle(ytId);
+      if (!live) return;
+      setYtTitle({ id: ytId, title: found });
+      if (found && !typedTitle.current) setTitle(found);
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [ytId]);
+  const ytState = !ytId ? null : ytTitle?.id !== ytId ? "loading" : ytTitle.title ? "ok" : "failed";
   return (
     <form
       className="mt-2 space-y-3 rounded-xl border border-line p-4 text-sm"
@@ -764,7 +800,9 @@ function AddItem({
         if (kind === "link") {
           const u = safeUrl(value);
           if (!u) return setError("Enter a web address starting with https://");
-          onSave({ title: t || safeHost(u), url: u });
+          // Keep a video's exact title (e.g. "x < y"): titles are only ever shown as escaped text.
+          const exact = plainText(title).trim().slice(0, 300);
+          onSave({ title: exact || safeHost(u), url: u });
         } else {
           if (!t) return setError("Give the note a title.");
           onSave({ title: t, noteText: value.slice(0, 100000) });
@@ -782,10 +820,32 @@ function AddItem({
           className={`${inputCls} w-full`}
         />
       )}
+      {ytId && (
+        <figure className="flex items-start gap-3 rounded-lg border border-line p-2" aria-label="YouTube video preview">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={youtubeThumbnail(ytId)}
+            alt=""
+            width={160}
+            height={90}
+            referrerPolicy="no-referrer"
+            className="aspect-video w-40 shrink-0 rounded-md bg-mist object-cover"
+          />
+          <figcaption className="min-w-0 pt-0.5 text-xs" aria-live="polite">
+            <span className="block font-semibold text-muted">YouTube video</span>
+            {ytState === "loading" && <span className="block text-muted">Reading the video title…</span>}
+            {ytState === "ok" && <span className="mt-0.5 block text-sm font-medium text-ink">{ytTitle?.title}</span>}
+            {ytState === "failed" && <span className="block text-muted">YouTube did not give the title (the video may be private). Type a title below.</span>}
+          </figcaption>
+        </figure>
+      )}
       <input
         autoFocus={kind === "note"}
         value={title}
-        onChange={(e) => setTitle(e.target.value)}
+        onChange={(e) => {
+          typedTitle.current = e.target.value.trim() !== "";
+          setTitle(e.target.value);
+        }}
         placeholder={kind === "link" ? "Title (optional)" : "Title"}
         aria-label="Title"
         className={`${inputCls} w-full`}
