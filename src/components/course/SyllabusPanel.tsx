@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, FileUp, Plus, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, FileUp, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BLOOM_LEVELS, deriveBand, type BloomLevel } from "@/lib/assessment-framework";
 import {
   cleanText,
@@ -30,6 +30,8 @@ export function SyllabusPanel({
   onUpdateState: (next: WorkspaceState) => void;
 }) {
   const [pasteText, setPasteText] = useState("");
+  // The import area is open while the course has no topics; afterwards it opens on request.
+  const [importOpen, setImportOpen] = useState(() => !state.topics.some((t) => t.courseId === course.id));
   const [extracting, setExtracting] = useState(false);
   const [progressLabel, setProgressLabel] = useState("Extracting...");
   const [scannedWarning, setScannedWarning] = useState(false);
@@ -354,184 +356,220 @@ export function SyllabusPanel({
     });
   }
 
+  // Group topics by module, keeping the syllabus order.
+  const modules: { name: string; topics: typeof courseTopics; hours: number }[] = [];
+  for (const t of courseTopics) {
+    let m = modules.find((x) => x.name === t.moduleName);
+    if (!m) {
+      m = { name: t.moduleName, topics: [], hours: 0 };
+      modules.push(m);
+    }
+    m.topics.push(t);
+    m.hours += t.lectureHours;
+  }
+  const totalHours = modules.reduce((n, m) => n + m.hours, 0);
+
+  const inputCls =
+    "rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-clay focus:outline-none dark:bg-dark-bg";
+  const secondaryBtn =
+    "inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:border-clay disabled:opacity-40 dark:bg-dark-bg";
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-black">Syllabus</h1>
-          <p className="text-xs text-muted">
-            Upload Word (.docx), PDF, or paste syllabus text. Extraction runs in your browser at zero cost.
+          <h1 className="text-2xl font-extrabold">Syllabus</h1>
+          <p className="mt-1 text-sm text-muted">
+            {courseTopics.length > 0
+              ? `${courseTopics.length} topics in ${modules.length} module${modules.length === 1 ? "" : "s"}, ${totalHours} lecture hours`
+              : "Add the syllabus once. Its topics feed the lesson plan and CO mapping."}
           </p>
         </div>
-
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white shadow-xs hover:opacity-95">
-          <FileUp className="h-4 w-4" />
-          {extracting ? progressLabel : "Upload PDF / Word"}
-          <input
-            type="file"
-            accept=".pdf,.docx,.txt"
-            onChange={handleFileUpload}
-            disabled={extracting}
-            className="hidden"
-          />
-        </label>
-      </div>
-
-      {scannedWarning && !ocrFile && (
-        <div className="flex items-start gap-2 rounded-xl bg-butter-tint px-4 py-3 text-xs font-bold text-ink">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-clay" />
-          <span>This text was read by OCR. Check it carefully before extracting topics.</span>
-        </div>
-      )}
-
-      {ocrFile && (
-        <div className="space-y-3 rounded-xl border border-butter bg-butter-tint p-4 text-xs dark:bg-dark-bg">
-          <p className="font-bold">
-            Read the PDF with OCR ({ocrFile.pageCount} page{ocrFile.pageCount === 1 ? "" : "s"}). Choose only the pages of
-            this course&apos;s syllabus — at most {MAX_OCR_PAGES} at a time.
-          </p>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 font-bold">
-              From page
-              <input
-                type="number"
-                min={1}
-                max={ocrFile.pageCount}
-                value={ocrFrom}
-                disabled={extracting}
-                onChange={(e) => setOcrFrom(Number(e.target.value) || 1)}
-                className="w-24 rounded-lg border border-mist px-2 py-1.5"
-              />
-            </label>
-            <label className="flex flex-col gap-1 font-bold">
-              To page
-              <input
-                type="number"
-                min={1}
-                max={ocrFile.pageCount}
-                value={ocrTo}
-                disabled={extracting}
-                onChange={(e) => setOcrTo(Number(e.target.value) || 1)}
-                className="w-24 rounded-lg border border-mist px-2 py-1.5"
-              />
-            </label>
-            {!extracting ? (
-              <button type="button" onClick={handleRunOcr} className="rounded-xl bg-slate px-4 py-2 font-bold text-white">
-                Run OCR
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => ocrAbort?.abort()}
-                className="rounded-xl border border-rose px-4 py-2 font-bold text-rose"
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-          {ocrProgress !== null && (
-            <div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-white">
-                <div className="h-2 bg-slate transition-all" style={{ width: `${Math.round(ocrProgress * 100)}%` }} />
-              </div>
-              <p className="mt-1 text-muted" aria-live="polite">{progressLabel}</p>
-            </div>
-          )}
-          <p className="text-muted">
-            Tip: if OCR is slow or unclear, open the PDF in Google Drive with <b>Open with → Google Docs</b>, copy your
-            course&apos;s syllabus and paste it in the box below.
-          </p>
-        </div>
-      )}
+        {!importOpen && (
+          <button type="button" onClick={() => setImportOpen(true)} className={secondaryBtn}>
+            <FileUp className="h-4 w-4" /> Add from a syllabus file
+          </button>
+        )}
+      </header>
 
       {statusMsg && (
         <div
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${
+          role="status"
+          className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium ${
             statusMsg.type === "ok" ? "bg-sage-tint text-deep-sage" : "bg-peach-tint text-rose"
           }`}
         >
-          {statusMsg.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+          {statusMsg.type === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
           <span>{statusMsg.text}</span>
         </div>
       )}
 
-      {/* Paste & Parse area */}
-      <div className="rounded-xl border border-mist bg-mist/40 p-4 dark:border-dark-bg dark:bg-dark-bg space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="text-xs font-bold">Paste or Review Extracted Syllabus Text</label>
-          <label className="inline-flex items-center gap-2 text-xs text-muted">
-            <input
-              type="checkbox"
-              checked={coNotApplicable}
-              onChange={(e) => setCoNotApplicable(e.target.checked)}
-              className="rounded"
+      {importOpen && (
+        <section aria-labelledby="syl-import" className="space-y-4 rounded-xl border border-line p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="syl-import" className="text-base font-bold">Add the syllabus</h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Upload the PDF or Word file, or paste the text. Check it, then let AI arrange the modules, topics and COs.
+              </p>
+            </div>
+            {courseTopics.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                aria-label="Close"
+                className="rounded-lg p-1.5 text-muted hover:bg-mist hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className={`${secondaryBtn} cursor-pointer`}>
+              <FileUp className="h-4 w-4" />
+              {extracting ? progressLabel : "Upload PDF or Word file"}
+              <input type="file" accept=".pdf,.docx,.txt" onChange={handleFileUpload} disabled={extracting} className="hidden" />
+            </label>
+            <span className="text-xs text-muted">The file is read in your browser.</span>
+          </div>
+
+          {scannedWarning && !ocrFile && (
+            <div className="flex items-start gap-2 rounded-lg bg-butter-tint px-4 py-3 text-sm text-ink">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-clay" />
+              <span>This text was read by OCR. Check it carefully before extracting topics.</span>
+            </div>
+          )}
+
+          {ocrFile && (
+            <div className="space-y-3 rounded-lg bg-mist/60 p-4 text-sm">
+              <p className="font-semibold">
+                Read the PDF with OCR ({ocrFile.pageCount} page{ocrFile.pageCount === 1 ? "" : "s"}). Choose only the pages of
+                this course&apos;s syllabus, at most {MAX_OCR_PAGES} at a time.
+              </p>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="flex flex-col gap-1 text-xs font-semibold">
+                  From page
+                  <input
+                    type="number"
+                    min={1}
+                    max={ocrFile.pageCount}
+                    value={ocrFrom}
+                    disabled={extracting}
+                    onChange={(e) => setOcrFrom(Number(e.target.value) || 1)}
+                    className={`${inputCls} w-24`}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-semibold">
+                  To page
+                  <input
+                    type="number"
+                    min={1}
+                    max={ocrFile.pageCount}
+                    value={ocrTo}
+                    disabled={extracting}
+                    onChange={(e) => setOcrTo(Number(e.target.value) || 1)}
+                    className={`${inputCls} w-24`}
+                  />
+                </label>
+                {!extracting ? (
+                  <button type="button" onClick={handleRunOcr} className="rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white">
+                    Run OCR
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => ocrAbort?.abort()} className={secondaryBtn}>
+                    Cancel
+                  </button>
+                )}
+              </div>
+              {ocrProgress !== null && (
+                <div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white">
+                    <div className="h-1.5 bg-clay transition-all" style={{ width: `${Math.round(ocrProgress * 100)}%` }} />
+                  </div>
+                  <p className="mt-1 text-xs text-muted" aria-live="polite">{progressLabel}</p>
+                </div>
+              )}
+              <p className="text-xs text-muted">
+                If OCR is slow or unclear, open the PDF in Google Drive with <b>Open with → Google Docs</b>, copy your
+                course&apos;s syllabus and paste it below.
+              </p>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="syl-text" className="text-sm font-semibold">
+              Syllabus text
+            </label>
+            <textarea
+              id="syl-text"
+              rows={5}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder={`Module 1: Signals & Systems (6 hours)\nSampling theorem; Z-transform and ROC\nCO1: Apply Z-transform methods to analyse discrete systems.`}
+              className={`${inputCls} mt-1.5 w-full font-mono text-[13px] leading-6`}
             />
-            Course Outcomes: Not Applicable
-          </label>
-        </div>
-        <textarea
-          rows={4}
-          value={pasteText}
-          onChange={(e) => setPasteText(e.target.value)}
-          placeholder={`Example:\nModule 1: Signals & Systems (6 hours)\nSampling theorem; Z-transform and ROC\nCO1: Apply Z-transform methods to analyse discrete systems.`}
-          className="w-full rounded-xl border border-mist bg-white p-3 text-xs dark:border-dark-card dark:bg-dark-card"
-        />
-        <div className="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            disabled={!pasteText.trim() || aiBusy}
-            onClick={handleExtractFromText}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-mist bg-white px-4 py-2 text-xs font-bold text-muted disabled:opacity-40 dark:bg-dark-card"
-          >
-            Extract without AI
-          </button>
-          <button
-            type="button"
-            disabled={!pasteText.trim() || aiBusy}
-            onClick={handleStructureWithAI}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sage px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
-          >
-            <Sparkles className="h-3.5 w-3.5" /> {aiBusy ? "Reading the syllabus…" : "Structure with AI"}
-          </button>
-        </div>
-        <p className="text-[11px] text-muted">
-          AI picks out {course.code}&apos;s syllabus from the text, keeps its module order and hours, lists the topics
-          under each module and the Course Outcomes. You review the result before anything is added.
-        </p>
-      </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={coNotApplicable}
+                onChange={(e) => setCoNotApplicable(e.target.checked)}
+                className="h-4 w-4 rounded accent-[var(--color-clay)]"
+              />
+              This course has no course outcomes
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={!pasteText.trim() || aiBusy} onClick={handleExtractFromText} className={secondaryBtn}>
+                Extract without AI
+              </button>
+              <button
+                type="button"
+                disabled={!pasteText.trim() || aiBusy}
+                onClick={handleStructureWithAI}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40"
+              >
+                <Sparkles className="h-4 w-4" /> {aiBusy ? "Reading the syllabus…" : "Structure with AI"}
+              </button>
+            </div>
+          </div>
+          <p className="text-xs text-muted">
+            AI keeps the module order and hours, lists the topics under each module and picks out the COs. Nothing is
+            added until you confirm.
+          </p>
+        </section>
+      )}
 
       {aiPreview && (
-        <div className="space-y-4 rounded-xl border-2 border-sage/40 bg-white p-4 text-xs dark:bg-dark-card">
+        <section aria-labelledby="syl-ai" className="space-y-4 rounded-xl border border-sand bg-white p-5 text-sm dark:bg-dark-card">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-bold uppercase text-muted">AI result — check before adding</p>
-              <p className="text-sm font-black">
-                {aiPreview.syllabus.courseCode || course.code} · {aiPreview.syllabus.courseTitle || course.name}
+              <h2 id="syl-ai" className="text-base font-bold">Check the AI result</h2>
+              <p className="mt-0.5 text-muted">
+                {aiPreview.syllabus.courseCode || course.code}, {aiPreview.syllabus.courseTitle || course.name}
               </p>
               {aiPreview.syllabus.notes && <p className="mt-1 text-muted">{aiPreview.syllabus.notes}</p>}
             </div>
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setAiPreview(null)}
-                className="rounded-xl border border-mist px-4 py-2 font-bold text-muted"
-              >
+              <button type="button" onClick={() => setAiPreview(null)} className={secondaryBtn}>
                 Discard
               </button>
-              <button type="button" onClick={handleAddAiPreview} className="rounded-xl bg-slate px-4 py-2 font-bold text-white">
-                Add {aiPreview.topics.length} topics &amp; {aiPreview.cos.length} COs
+              <button type="button" onClick={handleAddAiPreview} className="rounded-lg bg-slate px-4 py-2 font-semibold text-white hover:opacity-90">
+                Add {aiPreview.topics.length} topics and {aiPreview.cos.length} COs
               </button>
             </div>
           </div>
           <ol className="space-y-3">
             {aiPreview.syllabus.modules.map((m, i) => (
               <li key={i}>
-                <p className="font-black">
+                <p className="font-semibold">
                   {m.label}
                   {m.title ? `: ${m.title}` : ""}
                   <span className="ml-2 font-normal text-muted">{m.hours !== null ? `${m.hours} hours` : "hours not stated"}</span>
                 </p>
-                <ul className="ml-4 mt-1 list-disc space-y-0.5">
+                <ul className="ml-4 mt-1 list-disc space-y-0.5 marker:text-clay">
                   {m.topics.map((t, j) => (
                     <li key={j}>
                       {t.title}
@@ -544,7 +582,7 @@ export function SyllabusPanel({
           </ol>
           {aiPreview.cos.length > 0 && (
             <div>
-              <p className="font-black">Course Outcomes</p>
+              <p className="font-semibold">Course outcomes</p>
               <ul className="mt-1 space-y-0.5">
                 {aiPreview.cos.map((c) => (
                   <li key={c.code}>
@@ -554,137 +592,167 @@ export function SyllabusPanel({
               </ul>
             </div>
           )}
-          <p className="text-[11px] text-muted">Read by {aiPreview.provider === "groq" ? "Groq" : "Gemini"} (free tier). Syllabus text only; no student data is sent.</p>
-        </div>
+          <p className="text-xs text-muted">
+            Read by {aiPreview.provider === "groq" ? "Groq" : "Gemini"} (free tier). Syllabus text only; no student data is sent.
+          </p>
+        </section>
       )}
 
-      {/* Add Topic manually */}
-      <form onSubmit={handleAddManualTopic} className="grid gap-2 rounded-xl bg-mist/50 p-3 dark:bg-dark-bg sm:grid-cols-6">
-        <input
-          type="text"
-          value={newMod}
-          onChange={(e) => setNewMod(e.target.value)}
-          placeholder="Module name"
-          className="sm:col-span-2 rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
-        />
-        <input
-          type="text"
-          required
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          placeholder="Topic title..."
-          className="sm:col-span-2 rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
-        />
-        <input
-          type="number"
-          min={1}
-          max={40}
-          value={newHours}
-          onChange={(e) => setNewHours(Number(e.target.value))}
-          title="Lecture hours"
-          className="rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
-        />
-        <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white">
-          <Plus className="h-3.5 w-3.5" /> Add Topic
-        </button>
-      </form>
+      {/* Topics, grouped by module, with CO mapping */}
+      <section aria-labelledby="syl-topics">
+        <h2 id="syl-topics" className="text-base font-bold">Topics</h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-line text-xs text-muted">
+              <tr>
+                <th className="py-2 pr-3 font-semibold">Topic</th>
+                <th className="w-20 px-3 py-2 font-semibold">Hours</th>
+                <th className="px-3 py-2 font-semibold">Course outcomes</th>
+                <th className="w-10 py-2 pl-3">
+                  <span className="sr-only">Delete</span>
+                </th>
+              </tr>
+            </thead>
+            {modules.length === 0 ? (
+              <tbody>
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-muted">
+                    No topics yet. Add the syllabus above, or add topics one at a time below.
+                  </td>
+                </tr>
+              </tbody>
+            ) : (
+              modules.map((m) => (
+                <tbody key={m.name} className="border-b border-line last:border-b-0">
+                  <tr>
+                    <th colSpan={4} scope="rowgroup" className="pb-1.5 pt-5 text-left font-semibold">
+                      {m.name}
+                      <span className="ml-2 text-xs font-normal text-muted">{m.hours} hours</span>
+                    </th>
+                  </tr>
+                  {m.topics.map((t) => (
+                    <tr key={t.id} className="group">
+                      <td className="py-2 pr-3 align-middle">{t.title}</td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={40}
+                          value={t.lectureHours}
+                          aria-label={`Lecture hours for ${t.title}`}
+                          onChange={(e) => handleUpdateTopicHours(t.id, Number(e.target.value))}
+                          className="w-14 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm hover:border-line focus:border-clay focus:outline-none"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          {courseCos.map((co) => {
+                            const active = t.coIds.includes(co.id);
+                            return (
+                              <button
+                                key={co.id}
+                                type="button"
+                                aria-pressed={active}
+                                title={active ? `Remove ${co.code}` : `Map to ${co.code}`}
+                                onClick={() => handleToggleTopicCo(t.id, co.id)}
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors ${
+                                  active
+                                    ? "border-slate bg-slate text-white"
+                                    : "border-line text-muted hover:border-clay hover:text-ink"
+                                }`}
+                              >
+                                {active && <Check className="h-3 w-3" strokeWidth={3} />}
+                                {co.code}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </td>
+                      <td className="py-2 pl-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTopic(t.id)}
+                          aria-label={`Delete ${t.title}`}
+                          className="rounded-md p-1.5 text-muted opacity-60 hover:bg-peach-tint hover:text-rose hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))
+            )}
+          </table>
+        </div>
 
-      {/* Topic List & Module-CO Mapping */}
+        {/* Add a topic by hand */}
+        <form onSubmit={handleAddManualTopic} className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          <input
+            type="text"
+            list="syl-modules"
+            value={newMod}
+            onChange={(e) => setNewMod(e.target.value)}
+            placeholder="Module"
+            aria-label="Module"
+            className={`${inputCls} w-full sm:w-48`}
+          />
+          <datalist id="syl-modules">
+            {modules.map((m) => (
+              <option key={m.name} value={m.name} />
+            ))}
+          </datalist>
+          <input
+            type="text"
+            required
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            placeholder="New topic"
+            aria-label="Topic"
+            className={`${inputCls} min-w-0 basis-full sm:basis-auto sm:flex-1`}
+          />
+          <input
+            type="number"
+            min={1}
+            max={40}
+            value={newHours}
+            onChange={(e) => setNewHours(Number(e.target.value))}
+            aria-label="Lecture hours"
+            className={`${inputCls} w-20 flex-1 sm:flex-none`}
+          />
+          <button type="submit" className={secondaryBtn}>
+            <Plus className="h-4 w-4" /> Add topic
+          </button>
+        </form>
+      </section>
+
+      {/* Course outcomes with Bloom's levels */}
+      {!coNotApplicable && courseCos.length > 0 && (
+        <section aria-labelledby="syl-cos">
+          <h2 id="syl-cos" className="text-base font-bold">Course outcomes</h2>
+          <dl className="mt-2 divide-y divide-line">
+            {courseCos.map((co) => (
+              <div key={co.id} className="grid gap-1 py-3 sm:grid-cols-[4rem_1fr_auto] sm:gap-4">
+                <dt className="font-bold text-ink">{co.code}</dt>
+                <dd className="text-sm text-muted">{co.statement}</dd>
+                <dd className="text-xs font-medium text-muted sm:text-right">
+                  BL{co.bloomLevel} {BLOOM_LEVELS[co.bloomLevel as BloomLevel].name}, {deriveBand(co.bloomLevel)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
       {courseTopics.length > 0 && (
-        <div className="flex justify-end">
+        <div className="flex justify-end border-t border-line pt-4">
           <button
             type="button"
             onClick={handleClearAllTopics}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-mist px-3 py-1.5 text-xs font-bold text-rose hover:bg-peach-tint"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-peach-tint hover:text-rose"
           >
             <Trash2 className="h-3.5 w-3.5" /> Clear all topics
           </button>
-        </div>
-      )}
-      <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-mist text-[11px] uppercase text-muted dark:bg-dark-bg">
-            <tr>
-              <th className="px-3 py-2.5">Module</th>
-              <th className="px-3 py-2.5">Topic</th>
-              <th className="px-3 py-2.5">Hours</th>
-              <th className="px-3 py-2.5">CO Mapping</th>
-              <th className="px-3 py-2.5">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-mist dark:divide-dark-bg">
-            {courseTopics.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-muted">
-                  No syllabus topics yet. Upload a PDF/Word file or add topics above.
-                </td>
-              </tr>
-            ) : (
-              courseTopics.map((t) => (
-                <tr key={t.id}>
-                  <td className="px-3 py-2.5 font-semibold text-slate dark:text-sky">{t.moduleName}</td>
-                  <td className="px-3 py-2.5">{t.title}</td>
-                  <td className="px-3 py-2.5">
-                    <input
-                      type="number"
-                      min={1}
-                      max={40}
-                      value={t.lectureHours}
-                      onChange={(e) => handleUpdateTopicHours(t.id, Number(e.target.value))}
-                      className="w-14 rounded-lg border border-mist bg-mist/30 px-2 py-1 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                    />
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <div className="flex flex-wrap gap-1">
-                      {courseCos.map((co) => {
-                        const active = t.coIds.includes(co.id);
-                        return (
-                          <button
-                            key={co.id}
-                            type="button"
-                            onClick={() => handleToggleTopicCo(t.id, co.id)}
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                              active ? "bg-sage text-white" : "bg-mist text-muted dark:bg-dark-bg"
-                            }`}
-                          >
-                            {co.code}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTopic(t.id)}
-                      aria-label="Delete topic"
-                      className="rounded-lg p-1 text-rose hover:bg-peach-tint"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Extracted COs summary with Bloom's level */}
-      {!coNotApplicable && courseCos.length > 0 && (
-        <div className="rounded-xl bg-sky-tint/50 p-4 dark:bg-dark-bg">
-          <h2 className="text-xs font-black uppercase text-muted">Course Outcomes &amp; Bloom’s Levels</h2>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {courseCos.map((co) => (
-              <div key={co.id} className="rounded-lg bg-white p-2.5 text-xs dark:bg-dark-card">
-                <span className="font-black text-slate dark:text-sky">{co.code}</span>{" "}
-                <span className="rounded-full bg-sage-tint px-2 py-0.5 text-[10px] font-bold text-deep-sage">
-                  BL{co.bloomLevel} {BLOOM_LEVELS[co.bloomLevel as BloomLevel].name} · {deriveBand(co.bloomLevel)}
-                </span>
-                <p className="mt-1 text-muted">{co.statement}</p>
-              </div>
-            ))}
-          </div>
         </div>
       )}
     </div>

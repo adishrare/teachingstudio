@@ -39,9 +39,12 @@
   --color-lavender-tint: #EDE6E2;
   --color-butter-tint: #EADED2;
 
-  /* Dark mode surfaces: deep cocoa tones */
-  --color-dark-bg: #3F221B;
-  --color-dark-card: #562E25;
+  /* Hairline borders and dividers: stone softened toward linen */
+  --color-line: #E3DDD8;
+
+  /* Dark mode surfaces: warm charcoal (cocoa taken almost to black), so long sessions stay easy on the eyes */
+  --color-dark-bg: #1E1B1A;
+  --color-dark-card: #272322;
   --color-dark-text: #F2F1EF;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -72,14 +75,15 @@
     color: var(--color-dark-text);
   }
 
-  /* Dark mode: the same five shades, swapped — light shades become text and accents,
-     deep cocoa tones become surfaces (all text pairings ≥ 5.8 : 1). */
+  /* Dark mode: neutral warm-charcoal surfaces; the light shades become text, sand stays the accent
+     (text pairings: linen 14 : 1, secondary 7.4 : 1, sand buttons 8 : 1). */
   html.dark {
     --color-ink: #F2F1EF;
     --color-slate: #D9B18E;
-    --color-muted: #D9D2CC;
-    --color-white: #3F221B;
-    --color-mist: #562E25;
+    --color-muted: #BDB3AC;
+    --color-white: #272322;
+    --color-mist: #322D2B;
+    --color-line: #3D3633;
     --color-sage: #D9B18E;
     --color-deep-sage: #E4CEBA;
     --color-sky: #D9B18E;
@@ -87,11 +91,11 @@
     --color-lavender: #A67564;
     --color-butter: #E4CEBA;
     --color-rose: #E4CEBA;
-    --color-sage-tint: #4A2820;
-    --color-sky-tint: #4A2820;
-    --color-peach-tint: #5E3329;
-    --color-lavender-tint: #4A2820;
-    --color-butter-tint: #4A2820;
+    --color-sage-tint: #322D2B;
+    --color-sky-tint: #322D2B;
+    --color-peach-tint: #3A2E2A;
+    --color-lavender-tint: #322D2B;
+    --color-butter-tint: #3A2E2A;
   }
 
   ::selection {
