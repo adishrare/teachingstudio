@@ -68,7 +68,7 @@ function LiveAssessmentScreen() {
 
 export default function HomePage() {
   const [showMeaning, setShowMeaning] = useState(false);
-  const { hero, strengths, flow, alignment, closing } = HOME_CONTENT;
+  const { hero, nep, strengths, flow, alignment, closing } = HOME_CONTENT;
 
   return (
     <div className="flex min-h-screen flex-col bg-linen text-cocoa dark:bg-dark-bg dark:text-dark-text">
@@ -92,13 +92,19 @@ export default function HomePage() {
             </button>
             {showMeaning && <p className="mt-2 max-w-md text-sm leading-6 text-muted dark:text-stone">{hero.shlokaMeaning}</p>}
 
-            <h1 className="mt-10 font-heading text-[44px] font-extrabold leading-[1.02] tracking-[-0.03em] sm:text-6xl lg:text-[68px]">
-              {hero.headline}
+            {/* The brand logo carries the name and both lines of the promise */}
+            <h1 className="mt-8 max-w-[560px] dark:rounded-3xl dark:bg-linen dark:p-5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/logo-full.webp"
+                alt={`${HOME_CONTENT.brandName}: ${hero.headline} ${hero.subline}`}
+                width={1400}
+                height={608}
+                fetchPriority="high"
+                className="h-auto w-full"
+              />
             </h1>
-            <p className="mt-5 font-heading text-2xl font-semibold tracking-[-0.01em] text-clay dark:text-sand sm:text-[28px]">
-              {hero.subline}
-            </p>
-            <p className="mt-5 max-w-[46ch] text-[17px] leading-7 text-muted dark:text-stone">{hero.description}</p>
+            <p className="mt-6 max-w-[46ch] text-[17px] leading-7 text-muted dark:text-stone">{hero.description}</p>
 
             <div className="mt-9 flex flex-wrap items-center gap-5">
               <Link
@@ -114,6 +120,37 @@ export default function HomePage() {
           </div>
 
           <LiveAssessmentScreen />
+        </section>
+
+        {/* NEP 2020, Part II, 10.4: the policy this product answers */}
+        <section aria-labelledby="nep-heading" className="bg-sand/35 dark:bg-dark-card">
+          <figure className="mx-auto grid max-w-6xl gap-10 px-5 py-16 sm:px-8 lg:grid-cols-[1.45fr_1fr] lg:items-end lg:py-20">
+            <div>
+              <h2 id="nep-heading" className="text-sm font-semibold text-clay dark:text-sand">
+                {nep.source} · {nep.reference}
+              </h2>
+              <blockquote cite={nep.sourceUrl} className="relative mt-5">
+                <span aria-hidden="true" className="absolute -left-1 -top-9 font-heading text-[96px] leading-none text-clay/40 dark:text-sand/40 sm:-left-8 sm:-top-8">
+                  “
+                </span>
+                <p className="relative font-heading text-[26px] font-bold leading-[1.25] tracking-[-0.015em] sm:text-[34px] lg:text-[40px]">
+                  {nep.quote}
+                </p>
+              </blockquote>
+              <figcaption className="mt-5 text-sm text-muted dark:text-stone">
+                Ministry of Education, Government of India.{" "}
+                <a href={nep.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-clay/50 underline-offset-4 hover:decoration-clay">
+                  Read the policy (PDF)
+                </a>
+              </figcaption>
+            </div>
+            <div className="border-l-2 border-cocoa pl-6 dark:border-sand">
+              <p className="text-[17px] leading-7">{nep.point}</p>
+              <a href="#accreditation" className="mt-4 inline-block text-sm font-semibold underline decoration-sand decoration-2 underline-offset-[6px]">
+                How it fits NEP, NBA and NAAC
+              </a>
+            </div>
+          </figure>
         </section>
 
         {/* Strengths */}

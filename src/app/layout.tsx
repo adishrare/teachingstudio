@@ -42,6 +42,13 @@ export const metadata: Metadata = {
   description:
     "Teach more. Document less. The all-in-one teaching studio for HITK faculty and students — live class assessment, AI class notes and automatic CO–PO attainment, aligned with NEP 2020, NBA and NAAC.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/brand/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/brand/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/brand/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

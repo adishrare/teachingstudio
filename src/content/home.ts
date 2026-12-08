@@ -15,6 +15,16 @@ export const HOME_CONTENT = {
     description:
       "Live class assessment, CO–PO attainment and NBA–NAAC evidence, produced from the teaching you already do.",
   },
+  // NEP 2020, Part II (Higher Education), paragraph 10.4: quoted word for word.
+  nep: {
+    quote:
+      "Colleges will be encouraged, mentored, supported, and incentivized to gradually attain the minimum benchmarks required for each level of accreditation.",
+    source: "National Education Policy 2020",
+    reference: "Part II · Clause 10.4",
+    sourceUrl: "https://static.pib.gov.in/WriteReadData/userfiles/NEP_Final_English_0.pdf",
+    point:
+      "Each level of accreditation asks for evidence: outcome-tagged assessment, CO–PO attainment, course files. The Teaching Studio builds that evidence from everyday teaching, so a college climbs the benchmarks class by class instead of file by file.",
+  },
   strengths: [
     {
       title: "Assessment that cannot be faked",

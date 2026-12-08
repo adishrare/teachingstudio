@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandMark } from "./BrandMark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User } from "lucide-react";
@@ -34,11 +35,8 @@ export function AppShell({
       <header className="sticky top-0 z-30 print:hidden border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard/"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate text-xs font-black text-white"
-            >
-              TS
+            <Link href="/dashboard/" aria-label="The Teaching Studio: back to the dashboard" className="rounded-xl">
+              <BrandMark size={36} />
             </Link>
             <div>
               <p className="text-sm font-black leading-tight">{title}</p>
