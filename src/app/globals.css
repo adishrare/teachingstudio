@@ -1,32 +1,45 @@
 @import "tailwindcss";
 
-/* HITK Corporate Theme (matching EC Project Management System) */
+/*
+ * Neutral palette (5 shades): linen #F2F1EF · stone #D9D2CC · sand #D9B18E · clay #A67564 · cocoa #723E31
+ * Every colour in the app is one of these shades or a blend of two of them. Text pairings meet
+ * WCAG AA (≥ 4.5 : 1): cocoa text on linen 7.6, on surfaces 8.4; secondary text 4.9; buttons 6–8.
+ * The older token names are kept so every page follows the palette without code changes.
+ */
 @theme {
-  --color-ink: #0F172A;
-  --color-slate: #0E7490;
-  --color-muted: #64748B;
-  --color-white: #FFFFFF;
-  --color-mist: #F8FAFC;
+  /* The five shades */
+  --color-linen: #F2F1EF;
+  --color-stone: #D9D2CC;
+  --color-sand: #D9B18E;
+  --color-clay: #A67564;
+  --color-cocoa: #723E31;
 
-  --color-sage: #059669;
-  --color-sky: #0284C7;
-  --color-peach: #D97706;
-  --color-lavender: #7C3AED;
-  --color-butter: #F59E0B;
-  --color-deep-sage: #047857;
-  --color-rose: #DC2626;
+  /* Roles */
+  --color-ink: #723E31;          /* main text: cocoa */
+  --color-slate: #723E31;        /* primary buttons, links, active items: cocoa */
+  --color-muted: #895E53;        /* secondary text: cocoa softened toward linen (4.9 : 1) */
+  --color-white: #FAF9F9;        /* cards and text on dark buttons: lightest linen */
+  --color-mist: #F2F1EF;         /* page background and soft borders: linen */
 
-  /* Crisp corporate tints */
-  --color-sage-tint: #ECFDF5;
-  --color-sky-tint: #F0F9FF;
-  --color-peach-tint: #FFFBEB;
-  --color-lavender-tint: #F5F3FF;
-  --color-butter-tint: #FEF3C7;
+  --color-sage: #895748;         /* positive / second action: clay–cocoa (white text 6.0 : 1) */
+  --color-deep-sage: #723E31;    /* success text: cocoa */
+  --color-sky: #895748;          /* information accents: clay–cocoa */
+  --color-peach: #D9B18E;        /* attention: sand */
+  --color-lavender: #A67564;     /* decorative accent: clay */
+  --color-butter: #E4CEBA;       /* highlight fills: soft sand (cocoa text 5.7 : 1) */
+  --color-rose: #723E31;         /* errors: cocoa, always with an icon on a clay tint */
 
-  /* Dark mode tokens */
-  --color-dark-bg: #0B1120;
-  --color-dark-card: #162032;
-  --color-dark-text: #F8FAFC;
+  /* Tints (backgrounds for badges and messages; cocoa text ≥ 6.3 : 1) */
+  --color-sage-tint: #E7E3DF;    /* stone tint */
+  --color-sky-tint: #EADED2;     /* sand tint */
+  --color-peach-tint: #E4DBD6;   /* clay tint */
+  --color-lavender-tint: #EDE6E2;
+  --color-butter-tint: #EADED2;
+
+  /* Dark mode surfaces: deep cocoa tones */
+  --color-dark-bg: #3F221B;
+  --color-dark-card: #562E25;
+  --color-dark-text: #F2F1EF;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
@@ -54,6 +67,38 @@
   html.dark body {
     background-color: var(--color-dark-bg);
     color: var(--color-dark-text);
+  }
+
+  /* Dark mode: the same five shades, swapped — light shades become text and accents,
+     deep cocoa tones become surfaces (all text pairings ≥ 5.8 : 1). */
+  html.dark {
+    --color-ink: #F2F1EF;
+    --color-slate: #D9B18E;
+    --color-muted: #D9D2CC;
+    --color-white: #3F221B;
+    --color-mist: #562E25;
+    --color-sage: #D9B18E;
+    --color-deep-sage: #E4CEBA;
+    --color-sky: #D9B18E;
+    --color-peach: #D9B18E;
+    --color-lavender: #A67564;
+    --color-butter: #E4CEBA;
+    --color-rose: #E4CEBA;
+    --color-sage-tint: #4A2820;
+    --color-sky-tint: #4A2820;
+    --color-peach-tint: #5E3329;
+    --color-lavender-tint: #4A2820;
+    --color-butter-tint: #4A2820;
+  }
+
+  ::selection {
+    background-color: var(--color-sand);
+    color: var(--color-cocoa);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-clay);
+    outline-offset: 2px;
   }
 }
 

@@ -145,45 +145,45 @@ export default function HomePage() {
                   aria-label="Illustration of an engineering classroom with a projected question, QR code, and students answering on phones"
                   className="w-full h-auto"
                 >
-                  <rect width="400" height="280" rx="16" fill="#FFFFFF" />
+                  <rect width="400" height="280" rx="16" fill="#FAF9F9" />
                   {/* Projector screen */}
-                  <rect x="28" y="24" width="240" height="130" rx="10" fill="#F8FAFC" stroke="#0F172A" strokeWidth="2" />
-                  <rect x="44" y="42" width="130" height="14" rx="4" fill="#0F172A" />
-                  <rect x="44" y="66" width="110" height="10" rx="4" fill="#0E7490" />
-                  <rect x="44" y="84" width="95" height="10" rx="4" fill="#059669" />
-                  <rect x="44" y="102" width="118" height="10" rx="4" fill="#7C3AED" />
+                  <rect x="28" y="24" width="240" height="130" rx="10" fill="#F2F1EF" stroke="#723E31" strokeWidth="2" />
+                  <rect x="44" y="42" width="130" height="14" rx="4" fill="#723E31" />
+                  <rect x="44" y="66" width="110" height="10" rx="4" fill="#A67564" />
+                  <rect x="44" y="84" width="95" height="10" rx="4" fill="#D9B18E" />
+                  <rect x="44" y="102" width="118" height="10" rx="4" fill="#D9D2CC" />
                   {/* QR block on screen */}
-                  <rect x="192" y="42" width="60" height="60" rx="8" fill="#FFFFFF" stroke="#0E7490" strokeWidth="2" />
-                  <rect x="202" y="52" width="16" height="16" rx="2" fill="#0F172A" />
-                  <rect x="226" y="52" width="16" height="16" rx="2" fill="#0F172A" />
-                  <rect x="202" y="76" width="16" height="16" rx="2" fill="#0F172A" />
-                  <rect x="226" y="76" width="16" height="16" rx="2" fill="#059669" />
-                  <rect x="192" y="112" width="60" height="24" rx="12" fill="#F0F9FF" />
-                  <text x="222" y="128" textAnchor="middle" fontSize="11" fontWeight="bold" fill="#0E7490">00:25</text>
+                  <rect x="192" y="42" width="60" height="60" rx="8" fill="#FAF9F9" stroke="#A67564" strokeWidth="2" />
+                  <rect x="202" y="52" width="16" height="16" rx="2" fill="#723E31" />
+                  <rect x="226" y="52" width="16" height="16" rx="2" fill="#723E31" />
+                  <rect x="202" y="76" width="16" height="16" rx="2" fill="#723E31" />
+                  <rect x="226" y="76" width="16" height="16" rx="2" fill="#D9B18E" />
+                  <rect x="192" y="112" width="60" height="24" rx="12" fill="#EADED2" />
+                  <text x="222" y="128" textAnchor="middle" fontSize="11" fontWeight="bold" fill="#723E31">00:25</text>
 
                   {/* Teacher figure */}
-                  <circle cx="322" cy="72" r="20" fill="#D97706" opacity="0.85" />
-                  <path d="M292 145c0-20 13-34 30-34s30 14 30 34" fill="#0F172A" />
-                  <rect x="280" y="96" width="24" height="6" rx="3" fill="#0E7490" />
+                  <circle cx="322" cy="72" r="20" fill="#D9B18E" opacity="0.85" />
+                  <path d="M292 145c0-20 13-34 30-34s30 14 30 34" fill="#723E31" />
+                  <rect x="280" y="96" width="24" height="6" rx="3" fill="#A67564" />
 
                   {/* Students with phones */}
                   <g>
-                    <circle cx="80" cy="204" r="16" fill="#0284C7" opacity="0.85" />
-                    <path d="M56 256c0-15 11-26 24-26s24 11 24 26" fill="#059669" />
-                    <rect x="74" y="218" width="16" height="26" rx="3" fill="#0F172A" />
-                    <rect x="77" y="222" width="10" height="16" rx="1" fill="#ECFDF5" />
+                    <circle cx="80" cy="204" r="16" fill="#A67564" opacity="0.85" />
+                    <path d="M56 256c0-15 11-26 24-26s24 11 24 26" fill="#D9B18E" />
+                    <rect x="74" y="218" width="16" height="26" rx="3" fill="#723E31" />
+                    <rect x="77" y="222" width="10" height="16" rx="1" fill="#F2F1EF" />
                   </g>
                   <g>
-                    <circle cx="170" cy="204" r="16" fill="#7C3AED" opacity="0.85" />
-                    <path d="M146 256c0-15 11-26 24-26s24 11 24 26" fill="#0E7490" />
-                    <rect x="164" y="218" width="16" height="26" rx="3" fill="#0F172A" />
-                    <rect x="167" y="222" width="10" height="16" rx="1" fill="#F0F9FF" />
+                    <circle cx="170" cy="204" r="16" fill="#D9D2CC" opacity="0.85" />
+                    <path d="M146 256c0-15 11-26 24-26s24 11 24 26" fill="#A67564" />
+                    <rect x="164" y="218" width="16" height="26" rx="3" fill="#723E31" />
+                    <rect x="167" y="222" width="10" height="16" rx="1" fill="#EADED2" />
                   </g>
                   <g>
-                    <circle cx="260" cy="204" r="16" fill="#D97706" opacity="0.85" />
-                    <path d="M236 256c0-15 11-26 24-26s24 11 24 26" fill="#0284C7" />
-                    <rect x="254" y="218" width="16" height="26" rx="3" fill="#0F172A" />
-                    <rect x="257" y="222" width="10" height="16" rx="1" fill="#FFFBEB" />
+                    <circle cx="260" cy="204" r="16" fill="#D9B18E" opacity="0.85" />
+                    <path d="M236 256c0-15 11-26 24-26s24 11 24 26" fill="#A67564" />
+                    <rect x="254" y="218" width="16" height="26" rx="3" fill="#723E31" />
+                    <rect x="257" y="222" width="10" height="16" rx="1" fill="#F2F1EF" />
                   </g>
                 </svg>
               </div>

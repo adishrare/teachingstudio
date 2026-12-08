@@ -1000,7 +1000,7 @@ export function ContinuousAssessmentPanel({
       {viewMode === "projector" && activeSession && (
         <div className="space-y-4">
           {/* Teacher controls bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-ink p-3 text-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-cocoa p-3 text-linen">
             <div className="text-xs font-bold">
               Projector Mode · {activeSession.state.replace("_", " ").toUpperCase()}
             </div>
@@ -1027,7 +1027,7 @@ export function ContinuousAssessmentPanel({
                   <button
                     type="button"
                     onClick={() => updateSessionState(activeSession.id, { state: "paused" })}
-                    className="inline-flex items-center gap-1 rounded-lg bg-peach px-3 py-1.5 text-xs font-bold text-white"
+                    className="inline-flex items-center gap-1 rounded-lg bg-peach px-3 py-1.5 text-xs font-bold text-ink"
                   >
                     <Pause className="h-3.5 w-3.5" /> Pause
                   </button>
@@ -1307,7 +1307,7 @@ export function ContinuousAssessmentPanel({
             {/* Remedial suggestions (CA-48) */}
             {analytics.remedialNeeded.length > 0 && (
               <div className="rounded-xl bg-lavender-tint p-4 space-y-2 text-xs">
-                <p className="font-black text-lavender uppercase">AI Remedial Draft Suggestions (CA-48)</p>
+                <p className="font-black text-sky uppercase">AI Remedial Draft Suggestions (CA-48)</p>
                 {analytics.remedialNeeded.map((rem, i) => (
                   <p key={i} className="text-ink">
                     • <strong>{rem.scope}:</strong> {rem.suggestion}

@@ -4,8 +4,8 @@
   "description": "Let the teacher enlighten. Teach more. Document less. All-in-one teaching studio for HITK faculty and students.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F8FAFC",
-  "theme_color": "#0E7490",
+  "background_color": "#F2F1EF",
+  "theme_color": "#723E31",
   "orientation": "portrait-primary",
   "icons": [
     {
