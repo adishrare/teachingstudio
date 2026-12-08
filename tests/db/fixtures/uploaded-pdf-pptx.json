@@ -1,0 +1,81 @@
+{
+  "materials": [
+    {
+      "id": "f8eaa37e-dcfd-4606-806b-9013395d5760",
+      "course_id": "22222222-2222-4222-8222-222222222222",
+      "kind": "file",
+      "title": "fir filters",
+      "topic_ids": [
+        "33333333-3333-4333-8333-333333333332"
+      ],
+      "url": null,
+      "note_text": null,
+      "versions": [
+        {
+          "version": 1,
+          "storagePath": "22222222-2222-4222-8222-222222222222/f8eaa37e-dcfd-4606-806b-9013395d5760/v1-fir-filters.pptx",
+          "fileName": "fir-filters.pptx",
+          "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "size": 30630,
+          "uploadedAt": "2026-12-08T16:42:30.023Z",
+          "scanned": false,
+          "pageCount": 3
+        }
+      ],
+      "current_version": 1,
+      "visibility": "hidden",
+      "visible_from": null,
+      "allow_download": true,
+      "sort_order": 1,
+      "created_at": "2026-12-08T16:42:30.025Z"
+    },
+    {
+      "id": "c291134e-7a95-4db9-9640-054a5ba13838",
+      "course_id": "22222222-2222-4222-8222-222222222222",
+      "kind": "file",
+      "title": "z transform notes",
+      "topic_ids": [
+        "33333333-3333-4333-8333-333333333331"
+      ],
+      "url": null,
+      "note_text": null,
+      "versions": [
+        {
+          "version": 1,
+          "storagePath": "22222222-2222-4222-8222-222222222222/c291134e-7a95-4db9-9640-054a5ba13838/v1-z-transform-notes.pdf",
+          "fileName": "z-transform-notes.pdf",
+          "mimeType": "application/pdf",
+          "size": 2151,
+          "uploadedAt": "2026-12-08T16:42:30.085Z",
+          "scanned": false,
+          "pageCount": 2
+        }
+      ],
+      "current_version": 1,
+      "visibility": "hidden",
+      "visible_from": null,
+      "allow_download": true,
+      "sort_order": 1,
+      "created_at": "2026-12-08T16:42:30.085Z"
+    }
+  ],
+  "material_texts": [
+    {
+      "material_id": "f8eaa37e-dcfd-4606-806b-9013395d5760",
+      "version": 1,
+      "pages": [
+        "FIR filters\nFinite impulse response: h[n] has finitely many non-zero terms.\nFIR filters are always stable.\nHITK ECE - DSP",
+        "Linear phase\nLinear phase when h[n] is symmetric: h[n] = h[N-1-n].\nGroup delay = (N-1)/2 samples.\nHITK ECE - DSP",
+        "Window method\nHamming window: main-lobe width 8*pi/N, side lobe -43 dB.\nRectangular window: side lobe -13 dB.\nHITK ECE - DSP"
+      ]
+    },
+    {
+      "material_id": "c291134e-7a95-4db9-9640-054a5ba13838",
+      "version": 1,
+      "pages": [
+        "Z-Transform: Definition\nX(z) = sum over n of x[n] z^(-n).\nThe ROC is the set of z for which the sum converges.\nFor a causal sequence the ROC is outside a circle: |z| > r.",
+        "Worked example\nx[n] = (0.5)^n u[n] gives X(z) = 1 / (1 - 0.5 z^-1).\nIts pole is at z = 0.5, so the ROC is |z| > 0.5.\nAn anti-causal sequence has its ROC inside a circle: |z| < r."
+      ]
+    }
+  ]
+}
