@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
+import { PasswordButton, PasswordPrompt } from "./PasswordPrompt";
 import { clearSessionAndCache } from "@/lib/store";
 import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib/workspace";
 
@@ -86,6 +87,8 @@ export function AppShell({
               <span className="sm:hidden">Profile</span>
             </Link>
 
+            <PasswordButton />
+
             <button
               type="button"
               onClick={handleSignOut}
@@ -99,6 +102,7 @@ export function AppShell({
       </header>
 
       <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</div>
+      <PasswordPrompt />
     </div>
   );
 }
