@@ -1,5 +1,6 @@
 "use client";
 
+import { authErrorQuery } from "@/lib/auth-errors";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -67,7 +68,7 @@ export default function DashboardPage() {
     async function init() {
       const user = await getCurrentUser();
       if (!user) {
-        router.push("/login/");
+        router.push(`/login/${authErrorQuery(window.location.href)}`);
         return;
       }
       const next = takeNextPath();

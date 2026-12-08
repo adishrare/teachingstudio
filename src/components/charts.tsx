@@ -8,6 +8,7 @@
  * its value beside it and every chart sits next to its numbers.
  */
 import type { ReactNode } from "react";
+import { kde, normalPdf } from "@/lib/performance";
 
 const MARK = "var(--color-slate)";
 const SURFACE = "var(--color-white)";
@@ -78,6 +79,86 @@ export function Histogram({ bins, label }: { bins: number[]; label: string }) {
         </text>
       ))}
     </svg>
+  );
+}
+
+/**
+ * Marks distribution (PT-10): the actual marks as 10-point columns, their actual shape as a
+ * smoothed solid line, and the bell curve (Gaussian) with the same class mean and SD as a dashed
+ * line, so the teacher sees at a glance whether the class follows a bell curve and, if not, how
+ * it differs. A dotted vertical rule marks the class mean. Legend below; numbers beside it.
+ */
+export function DistributionChart({
+  bins,
+  values,
+  mean,
+  sd,
+  label,
+}: {
+  bins: number[];
+  values: number[];
+  mean: number;
+  sd: number;
+  label: string;
+}) {
+  const W = 360;
+  const H = 150;
+  const n = values.length;
+  const xs = Array.from({ length: 101 }, (_, i) => i);
+  // Expected students per 10-mark column, so curves and columns share one axis.
+  const toCount = (density: number) => density * n * 10;
+  const actual = sd > 0 && n >= 2 ? kde(values, xs).map(toCount) : null;
+  const bell = sd > 0 ? xs.map((x) => toCount(normalPdf(x, mean, sd))) : null;
+  const top = Math.max(1, ...bins, ...(actual ?? []), ...(bell ?? [])) * 1.08;
+  const X = (pct: number) => (pct / 100) * W;
+  const Y = (count: number) => H - (count / top) * (H - 4);
+  const line = (ys: number[]) => ys.map((y, i) => `${i === 0 ? "M" : "L"}${X(xs[i]!).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
+  const bw = W / bins.length;
+  const barW = Math.min(bw - 4, 26);
+  const BELL = "var(--color-clay)";
+
+  return (
+    <figure className="max-w-md">
+      <svg viewBox={`0 0 ${W} ${H + 18}`} className="h-auto w-full" role="img" aria-label={label}>
+        <line x1="0" y1={H} x2={W} y2={H} stroke={GRID} strokeWidth="1" />
+        {bins.map((c, i) => {
+          const h = (c / top) * (H - 4);
+          return (
+            <g key={i}>
+              <title>{`${i * 10}–${i === 9 ? 100 : i * 10 + 9}%: ${c} student${c === 1 ? "" : "s"}`}</title>
+              <rect x={i * bw} y={0} width={bw} height={H} fill="transparent" />
+              {c > 0 && <path d={roundedTop(i * bw + (bw - barW) / 2, H - h, barW, h, 4)} fill={MARK} opacity="0.28" />}
+            </g>
+          );
+        })}
+        {bell && <path d={line(bell)} fill="none" stroke={BELL} strokeWidth="2" strokeDasharray="6 5" strokeLinecap="round" />}
+        {actual && <path d={line(actual)} fill="none" stroke={MARK} strokeWidth="2" strokeLinejoin="round" />}
+        <line x1={X(mean)} y1={4} x2={X(mean)} y2={H} stroke={TEXT} strokeWidth="1" strokeDasharray="1 4" strokeLinecap="round" />
+        <text x={Math.min(W - 4, Math.max(4, X(mean) + 4))} y={12} fontSize="10" fill={TEXT} textAnchor={X(mean) > W - 70 ? "end" : "start"}>
+          class mean {mean}%
+        </text>
+        {[0, 50, 100].map((t) => (
+          <text key={t} x={X(t)} y={H + 14} fontSize="10" fill={TEXT} textAnchor={t === 0 ? "start" : t === 100 ? "end" : "middle"}>
+            {t}%
+          </text>
+        ))}
+      </svg>
+      <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] bg-slate/30" /> Students per 10 marks
+        </span>
+        {actual && (
+          <span className="inline-flex items-center gap-1.5">
+            <svg width="18" height="6" aria-hidden="true"><line x1="0" y1="3" x2="18" y2="3" stroke={MARK} strokeWidth="2" /></svg> Actual shape
+          </span>
+        )}
+        {bell && (
+          <span className="inline-flex items-center gap-1.5">
+            <svg width="18" height="6" aria-hidden="true"><line x1="0" y1="3" x2="18" y2="3" stroke={BELL} strokeWidth="2" strokeDasharray="5 3" /></svg> Bell curve (same mean and SD)
+          </span>
+        )}
+      </figcaption>
+    </figure>
   );
 }
 

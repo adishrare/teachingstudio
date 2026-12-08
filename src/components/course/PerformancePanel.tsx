@@ -19,7 +19,7 @@ import {
   type StudentSummary,
 } from "@/lib/performance";
 import type { Course, WorkspaceState } from "@/lib/store";
-import { BarList, Histogram, ProfileScatter, TrendChart, heatStyle } from "@/components/charts";
+import { BarList, DistributionChart, ProfileScatter, TrendChart, heatStyle } from "@/components/charts";
 import { downloadText, inputCls, secondaryBtn, sectionTitle, thCls } from "./ui";
 
 type Props = { course: Course; state: WorkspaceState };
@@ -143,8 +143,11 @@ function ClassTab({
 
       <section aria-labelledby="pt-dist" className="space-y-3">
         <h2 id="pt-dist" className={sectionTitle}>
-          Score distribution
+          Marks distribution
         </h2>
+        <p className="text-xs text-muted">
+          Columns are the actual marks. The dashed line is the bell curve (Gaussian) a class with the same mean and SD would follow; the solid line is the shape your class actually has. Where they differ, the sentence says how.
+        </p>
         <div className="grid gap-6 md:grid-cols-2">
           {view.components.map((c) => (
             <div key={c.key}>
@@ -154,7 +157,14 @@ function ClassTab({
                   <p className="text-xs text-muted">
                     Mean {c.dist.mean}%, SD {c.dist.sd}, variance {c.dist.variance}; quartiles {c.dist.p25}, {c.dist.p50}, {c.dist.p75}; {c.dist.n} students
                   </p>
-                  <Histogram bins={c.dist.bins} label={`${c.label} distribution`} />
+                  <p className={`mt-1 text-sm ${c.dist.shape.kind === "bell curve" ? "font-semibold" : ""}`}>{c.dist.shape.sentence}</p>
+                  <DistributionChart
+                    bins={c.dist.bins}
+                    values={c.dist.values}
+                    mean={c.dist.mean}
+                    sd={c.dist.sd}
+                    label={`${c.label}: marks distribution with the bell curve for mean ${c.dist.mean}% and SD ${c.dist.sd}. ${c.dist.shape.sentence}`}
+                  />
                 </>
               ) : (
                 <p className="text-sm text-muted">No scores yet.</p>
