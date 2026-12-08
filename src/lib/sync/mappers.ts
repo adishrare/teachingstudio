@@ -8,14 +8,20 @@ import type {
   AssignmentEvaluation,
   AssignmentRecord,
   AssignmentSubmission,
+  AttainmentAction,
+  AttainmentSettings,
   AttendanceEntry,
   AttendanceSession,
   CAParticipant,
   CAResponse,
   CASession,
+  CoPoMapping,
   Course,
   CourseOutcome,
+  ProgramOutcome,
   QuestionItem,
+  Rubric,
+  RubricMark,
   Semester,
   StudentGroup,
   SyllabusDoc,
@@ -592,6 +598,141 @@ export const assignmentEvaluations: TableSpec<AssignmentEvaluation> = {
   deleteMatch: (x) => ({ submission_id: x.submissionId }),
 };
 
+// ---------------------------------------------------------------------------
+// Phase 5: Evaluation Rubrics (3.17) and Attainments (3.18)
+// ---------------------------------------------------------------------------
+export const programOutcomes: TableSpec<ProgramOutcome> = {
+  table: "program_outcomes",
+  collection: "programOutcomes",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    kind: x.kind,
+    code: x.code,
+    statement: x.statement ?? "",
+    sort_order: x.sortOrder ?? 0,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    kind: r.kind === "PSO" ? "PSO" : "PO",
+    code: str(r.code),
+    statement: str(r.statement),
+    sortOrder: num(r.sort_order),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const coPoMappings: TableSpec<CoPoMapping> = {
+  table: "co_po_maps",
+  collection: "coPoMappings",
+  key: (x) => `${x.coId}|${x.poId}`,
+  onConflict: "co_id,po_id",
+  toRow: (x) => ({ course_id: x.courseId, co_id: x.coId, po_id: x.poId, strength: x.strength }),
+  fromRow: (r) => ({
+    courseId: str(r.course_id),
+    coId: str(r.co_id),
+    poId: str(r.po_id),
+    strength: Math.min(3, Math.max(1, num(r.strength, 1))) as CoPoMapping["strength"],
+  }),
+  deleteMatch: (x) => ({ co_id: x.coId, po_id: x.poId }),
+};
+
+export const rubrics: TableSpec<Rubric> = {
+  table: "rubrics",
+  collection: "rubrics",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    tab: x.tab,
+    kind: x.kind,
+    name: x.name,
+    full_marks: x.fullMarks,
+    source: x.source,
+    co_id: nul(x.coId),
+    bloom_level: x.bloomLevel ?? null,
+    links: x.links ?? [],
+    exam_items: x.examItems ?? [],
+    excused: x.excused ?? [],
+    sort_order: x.sortOrder ?? 0,
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    tab: r.tab === "lab" ? "lab" : "theory",
+    kind: r.kind === "external" ? "external" : "internal",
+    name: str(r.name),
+    fullMarks: num(r.full_marks),
+    source: r.source as Rubric["source"],
+    coId: optStr(r.co_id),
+    bloomLevel: optNum(r.bloom_level) as Rubric["bloomLevel"],
+    links: (r.links as Rubric["links"]) ?? [],
+    examItems: (r.exam_items as Rubric["examItems"]) ?? [],
+    excused: (r.excused as Rubric["excused"]) ?? [],
+    sortOrder: num(r.sort_order),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const rubricMarks: TableSpec<RubricMark> = {
+  table: "rubric_marks",
+  collection: "rubricMarks",
+  key: (x) => `${x.rubricId}|${x.studentId}|${x.itemId}`,
+  onConflict: "rubric_id,student_id,item_id",
+  toRow: (x) => ({ rubric_id: x.rubricId, student_id: x.studentId, item_id: x.itemId, marks: x.marks }),
+  fromRow: (r) => ({
+    rubricId: str(r.rubric_id),
+    studentId: str(r.student_id),
+    itemId: str(r.item_id),
+    marks: num(r.marks),
+  }),
+  deleteMatch: (x) => ({ rubric_id: x.rubricId, student_id: x.studentId, item_id: x.itemId }),
+};
+
+export const attainmentSettings: TableSpec<AttainmentSettings> = {
+  table: "attainment_settings",
+  collection: "attainmentSettings",
+  key: (x) => x.courseId,
+  onConflict: "course_id",
+  toRow: (x) => {
+    const { courseId, ...settings } = x;
+    return { course_id: courseId, settings };
+  },
+  fromRow: (r) => ({ ...((r.settings as Omit<AttainmentSettings, "courseId">) ?? {}), courseId: str(r.course_id) }) as AttainmentSettings,
+  deleteMatch: (x) => ({ course_id: x.courseId }),
+};
+
+export const attainmentActions: TableSpec<AttainmentAction> = {
+  table: "attainment_actions",
+  collection: "attainmentActions",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    co_id: nul(x.coId),
+    finding: x.finding ?? "",
+    action: x.action ?? "",
+    owner: x.owner ?? "",
+    result: x.result ?? "",
+    status: x.status,
+    created_at: nul(x.createdAt),
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    coId: str(r.co_id),
+    finding: str(r.finding),
+    action: str(r.action),
+    owner: str(r.owner),
+    result: str(r.result),
+    status: (r.status as AttainmentAction["status"]) ?? "open",
+    createdAt: str(r.created_at),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
 /** Save order: parents before children. Deletes run in reverse order. */
 export const SPECS_IN_ORDER: TableSpec<any>[] = [
   academicYears,
@@ -613,6 +754,12 @@ export const SPECS_IN_ORDER: TableSpec<any>[] = [
   assignments,
   assignmentSubmissions,
   assignmentEvaluations,
+  programOutcomes,
+  coPoMappings,
+  rubrics,
+  rubricMarks,
+  attainmentSettings,
+  attainmentActions,
 ];
 
 // ---------------------------------------------------------------------------

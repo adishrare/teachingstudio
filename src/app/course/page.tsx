@@ -38,6 +38,8 @@ import { AttendancePanel } from "@/components/course/AttendancePanel";
 import { ContinuousAssessmentPanel } from "@/components/course/ContinuousAssessmentPanel";
 import { TestsPanel } from "@/components/course/TestsPanel";
 import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
+import { RubricsPanel } from "@/components/course/RubricsPanel";
+import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
 
 // Sections still being built are listed under "Coming soon" and cannot be opened.
 const SIDE_PANEL_SECTIONS = [
@@ -50,8 +52,8 @@ const SIDE_PANEL_SECTIONS = [
   { id: "ca", label: "Continuous assessment", ready: true },
   { id: "tests", label: "Tests", ready: true },
   { id: "assignments", label: "Assignments", ready: true },
-  { id: "rubrics", label: "Evaluation rubrics", ready: false },
-  { id: "attainments", label: "Attainments", ready: false },
+  { id: "rubrics", label: "Evaluation rubrics", ready: true },
+  { id: "attainments", label: "Attainment", ready: true },
   { id: "materials", label: "Study materials", ready: false },
   { id: "performance", label: "Performance tracking", ready: false },
   { id: "forum", label: "Forum discussion", ready: false },
@@ -668,6 +670,10 @@ function CourseWorkspaceInner() {
           {activeSection === "assignments" && (
             <AssignmentsPanel course={course} state={state} onUpdateState={updateState} />
           )}
+
+          {activeSection === "rubrics" && <RubricsPanel course={course} state={state} onUpdateState={updateState} />}
+
+          {activeSection === "attainments" && <AttainmentsPanel course={course} state={state} onUpdateState={updateState} />}
         </section>
       </div>
     </AppShell>
