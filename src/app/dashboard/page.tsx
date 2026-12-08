@@ -269,6 +269,12 @@ export default function DashboardPage() {
         </div>
       )}
 
+      <div className="mb-4 flex justify-end">
+        <Link href="/forum/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky">
+          Faculty forum
+        </Link>
+      </div>
+
       {/* Academic Years & Semesters bar (3.4 & 3.5) */}
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="rounded-2xl bg-white p-5 dark:bg-dark-card lg:col-span-4 space-y-4">

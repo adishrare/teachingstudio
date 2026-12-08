@@ -31,7 +31,13 @@ describe("SEC-16, SEC-17, SEC-19, SEC-30 Security Verification (All Migrations)"
       (m) => m[1]!
     );
     // Server-only tables: RLS on, no policies, no grants — reachable only through SECURITY DEFINER functions.
-    const SERVER_ONLY = new Set(["ca_secrets"]);
+    const FORUM = ["forum_posts", "forum_replies", "forum_reactions", "forum_markups", "forum_reports", "forum_deletions", "forum_reads"];
+    const SERVER_ONLY = new Set(["ca_secrets", ...FORUM]);
+    // The forum is reached only through its guarded functions (FD-1): direct access must be revoked.
+    for (const t of FORUM) {
+      expect(combinedSql, `RLS must be on for public.${t}`).toMatch(new RegExp(`alter table public\\.${t} enable row level security`, "i"));
+      expect(combinedSql).toMatch(new RegExp(`revoke all on[^;]*public\\.${t}[^;]*from anon, authenticated`, "i"));
+    }
     for (const table of tableMatches.filter((t) => !SERVER_ONLY.has(t))) {
       const policyRegex = new RegExp(`on public\\.${table}\\s+for\\s+`, "i");
       expect(combinedSql, `Missing RLS policy on table public.${table}`).toMatch(policyRegex);

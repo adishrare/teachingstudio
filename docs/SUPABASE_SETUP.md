@@ -107,3 +107,24 @@ and marked private.
 
 Performance Tracking needs no migration: it is calculated in the teacher's browser from data the
 teacher can already read.
+
+---
+
+# Applying migration 008 (Forum Discussion)
+
+Migration `008_phase7_forum.sql` adds the forum and a private storage bucket, `forum`, for
+attachments (5 MB per file). Run it after 007 the same way (GitHub, **Raw**, copy, **SQL Editor**, **Run**).
+It is safe to run again.
+
+How the forum is protected:
+
+- Nobody can read or write the forum tables directly. Every action (reading, posting, replying,
+  reacting, marking up, moderating, reporting) goes through a database function, and every function
+  checks access with one shared rule (FD-1).
+- Course posts: the course teacher and enrolled students. "Only my teacher" posts: the student who
+  wrote it and the teacher. Group posts: the group's members and the teacher. Admins cannot open
+  course or group forums.
+- Faculty forum: a faculty member's posts are always private to the admins. Admins can write to all
+  faculty or to selected faculty. Students never have access.
+- Anonymous questions hide the student's name from classmates; the teacher always sees it.
+- When the semester is marked ended, its course forums become read-only.
