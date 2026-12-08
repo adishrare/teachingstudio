@@ -150,3 +150,11 @@ Migration `010_ai_questions.sql` adds three tables used by the `ca-questions` fu
 
 Only the course's teacher can read or write the notes and the cache; students never see them. A teacher
 sees only their own usage rows; the institute admin sees all of them. Usage rows cannot be changed.
+
+# Applying migration 011 (Pause and Resume keep the time left)
+
+Migration `011_ca_pause_resume.sql` makes **Resume** on the projector continue a question's countdown from
+where it was paused, on the server too, so students' phones show the same time as the projector and late
+answers are still refused at the right moment. Run it after 010 the same way (GitHub, **Raw**, copy,
+**SQL Editor**, **Run**). It is safe to run again. Without it everything else works, but after a pause the
+phones would show the question's full time again.

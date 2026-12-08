@@ -433,3 +433,61 @@ export function deleteCode(label: string): string {
   const stem = label.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 10) || "CA";
   return `DEL-${stem}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 }
+
+// ---------------------------------------------------------------------------
+// Projector: what happens when the countdown ends (CA-26, CA-27)
+// ---------------------------------------------------------------------------
+
+export interface ProjectorOptions {
+  /** Move on by itself when the time is up (default on). */
+  autoNext: boolean;
+  /** How long the correct answer is shown before the next question (CA-26: 5 s, or 0 when switched off). */
+  revealMs: number;
+}
+
+export type ProjectorAction =
+  | { type: "none" }
+  | { type: "close" }
+  | { type: "open"; index: number }
+  | { type: "finish" };
+
+/**
+ * One tick of the projector. When an open question's time is up it closes (or, with the answer reveal
+ * switched off, the next question opens at once); after the reveal the next question opens, and after the
+ * last question the session finishes. `closedAtMs` is when the current question closed.
+ */
+export function projectorTick(
+  s: Pick<CASession, "state" | "currentQuestionIndex" | "questionEndsAtMs">,
+  totalQuestions: number,
+  nowMs: number,
+  opts: ProjectorOptions,
+  closedAtMs?: number
+): ProjectorAction {
+  const next = (): ProjectorAction =>
+    s.currentQuestionIndex + 1 >= totalQuestions ? { type: "finish" } : { type: "open", index: s.currentQuestionIndex + 1 };
+  if (s.state === "question_open" && s.questionEndsAtMs !== undefined && nowMs >= s.questionEndsAtMs) {
+    return opts.autoNext && opts.revealMs <= 0 ? next() : { type: "close" };
+  }
+  if (s.state === "question_closed" && opts.autoNext && closedAtMs !== undefined && nowMs >= closedAtMs + opts.revealMs) {
+    return next();
+  }
+  return { type: "none" };
+}
+
+/** Seconds left of the answer reveal, for "Next question in 3 s". */
+export function revealSecondsLeft(nowMs: number, closedAtMs: number | undefined, revealMs: number): number {
+  if (closedAtMs === undefined) return 0;
+  return Math.max(0, Math.ceil((closedAtMs + revealMs - nowMs) / 1000));
+}
+
+/** Time left when paused, so Resume continues from where it stopped (3.15 state table). */
+export function remainingMs(endsAtMs: number | undefined, nowMs: number): number {
+  return endsAtMs === undefined ? 0 : Math.max(0, endsAtMs - nowMs);
+}
+
+/** Share of those who answered that chose the correct option (CA-26). */
+export function correctShare(responses: CAResponse[], sessionId: string, questionId: string, correctIndex: number) {
+  const answered = responses.filter((r) => r.sessionId === sessionId && r.questionId === questionId && !r.noResponse && r.selectedOption !== null);
+  const correct = answered.filter((r) => r.selectedOption === correctIndex).length;
+  return { answered: answered.length, correct, pct: answered.length ? Math.round((correct / answered.length) * 100) : 0 };
+}

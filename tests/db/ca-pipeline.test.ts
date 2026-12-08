@@ -128,7 +128,7 @@ d("PDF + PPTX in Study Materials → AI notes → CA questions (real DB, PostgRE
     const base = new URL(process.env.TEST_DATABASE_URL!);
     const dbUri = `postgres://authenticator@/${db.database}?host=${base.searchParams.get("host") ?? "/tmp/pg"}&port=${base.port || 5432}`;
     pgrst = spawn(process.env.POSTGREST_BIN!, [], {
-      env: { PGRST_DB_URI: dbUri, PGRST_DB_SCHEMAS: "public", PGRST_DB_ANON_ROLE: "anon", PGRST_JWT_SECRET: SECRET, PGRST_SERVER_PORT: String(PORT), PGRST_LOG_LEVEL: "error" },
+      env: { PGRST_DB_URI: dbUri, PGRST_DB_SCHEMAS: "public", PGRST_DB_ANON_ROLE: "anon", PGRST_JWT_SECRET: SECRET, PGRST_SERVER_PORT: String(PORT), PGRST_LOG_LEVEL: "error" } as unknown as NodeJS.ProcessEnv,
       stdio: "ignore",
     });
     for (let i = 0; i < 50; i++) {
