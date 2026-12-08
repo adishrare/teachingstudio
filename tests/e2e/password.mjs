@@ -39,7 +39,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const USER_ID = "11111111-1111-4111-8111-111111111111";
-const EMAIL = "susovan.mandal@heritageit.edu";
+const EMAIL = "susovan.mandal@institute.edu";
 
 /** A fresh browser tab signed in with the given method, with a fake Supabase behind it. */
 async function signedIn(method, metadata = {}) {

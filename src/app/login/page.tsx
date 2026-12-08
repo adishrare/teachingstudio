@@ -142,7 +142,7 @@ export default function LoginPage() {
       return;
     }
     setDemoSession({
-      email: email.trim() || "faculty.pilot@heritageit.edu.in",
+      email: email.trim() || "faculty.demo@institute.edu.in",
       fullName: "Dr. Pilot Faculty",
       role: "teacher",
     });
@@ -155,9 +155,9 @@ export default function LoginPage() {
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-12">
         <div className="rounded-2xl bg-white p-7 shadow-xs dark:bg-dark-card">
-          <h1 className="text-2xl font-black">Sign in to The Teaching Studio</h1>
+          <h1 className="text-2xl font-black">Sign in to EduLoom</h1>
           <p className="mt-1 text-xs text-muted dark:text-dark-text/80">
-            HITK Pilot Edition · Accounts require an HITK email address
+            Sign in with the email address your institute gave you
           </p>
 
           <button
@@ -166,7 +166,7 @@ export default function LoginPage() {
             onClick={handleGoogleLogin}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-slate px-4 py-2.5 text-sm font-bold text-white transition hover:opacity-95 disabled:opacity-60"
           >
-            Continue with HITK Google account
+            Continue with your institute Google account
           </button>
 
           <div className="my-5 flex items-center gap-3 text-xs text-muted">
@@ -195,11 +195,11 @@ export default function LoginPage() {
           {mode === "otp" ? (
             <form onSubmit={handleOtpSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold mb-1">HITK Email</label>
+                <label className="block text-xs font-bold mb-1">Institute email</label>
                 <input
                   type="email"
                   required
-                  placeholder="name@heritageit.edu.in"
+                  placeholder="name@institute.edu.in"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-sm dark:border-dark-bg dark:bg-dark-bg"
@@ -232,11 +232,11 @@ export default function LoginPage() {
           ) : (
             <form onSubmit={handlePasswordSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold mb-1">HITK Email</label>
+                <label className="block text-xs font-bold mb-1">Institute email</label>
                 <input
                   type="email"
                   required
-                  placeholder="name@heritageit.edu.in"
+                  placeholder="name@institute.edu.in"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-sm dark:border-dark-bg dark:bg-dark-bg"

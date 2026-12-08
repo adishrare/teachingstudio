@@ -119,10 +119,10 @@ describe("notes are made once and reused", () => {
     expect("[m3fa2c-p4] x [m00abc] y".match(PAGE_ID)).toEqual(["[m3fa2c-p4]", "[m00abc]"]);
   });
   it("the source drops headers and slide numbers and marks each page", () => {
-    const pages = ["HITK ECE\nZ-transform definition\n1", "HITK ECE\nROC of causal sequences\n2", "HITK ECE\nPoles and zeros\n3"];
+    const pages = ["ECE DEPT\nZ-transform definition\n1", "ECE DEPT\nROC of causal sequences\n2", "ECE DEPT\nPoles and zeros\n3"];
     const src = notesSource("Z-transform", [{ label: "m3fa2c", title: "Slides", kind: "file", pages }], 10000);
     expect(src.text).toContain("[m3fa2c-p2] ROC of causal sequences");
-    expect(src.text).not.toContain("HITK ECE");
+    expect(src.text).not.toContain("ECE DEPT");
     expect(src.pageIds).toEqual(["m3fa2c-p1", "m3fa2c-p2", "m3fa2c-p3"]);
   });
   it("the source is capped", () => {

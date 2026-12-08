@@ -39,7 +39,7 @@ console.log("Continuous assessment edit/delete and Study Materials add-another, 
 await page.goto(`${BASE}/login/`);
 await page.evaluate(() => {
   localStorage.clear();
-  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@heritageit.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
+  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
 // Make CO1 a BL2 outcome, so a BL4 question on it breaks AF-3.

@@ -38,9 +38,9 @@ const notoDevanagari = localFont({
 
 // LP-10 & LP-17: Page title and description
 export const metadata: Metadata = {
-  title: "The Teaching Studio — Let the teacher enlighten",
+  title: "EduLoom — Weaving Intelligence into Education",
   description:
-    "Teach more. Document less. The all-in-one teaching studio for HITK faculty and students — live class assessment, AI class notes and automatic CO–PO attainment, aligned with NEP 2020, NBA and NAAC.",
+    "EduLoom — Education · Integration. Teach more. Document less. Live class assessment, AI questions from your study materials and automatic CO–PO attainment for colleges and universities, aligned with NEP 2020, NBA and NAAC.",
   manifest: "/manifest.json",
   icons: {
     icon: [

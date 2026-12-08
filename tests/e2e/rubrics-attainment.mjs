@@ -38,7 +38,7 @@ console.log("Rubrics and attainment in Chrome");
 await page.goto(`${BASE}/login/`);
 await page.evaluate(() => {
   localStorage.clear();
-  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@heritageit.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
+  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
   if (location.search.includes("dark")) localStorage.setItem("ts_theme", "dark");
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
@@ -115,12 +115,12 @@ await step("external rubric: tagged paper, template and upload with rejected row
   assert.ok(file);
   const csv =
     "Institute roll no,University roll no,Name,Q1,Q2\n" +
-    "HITK/ECE/24/001,12600324001,Aarav Sen,30,24\n" +
-    "HITK/ECE/24/002,12600324002,Priya Chatterjee,22,12.5\n" +
-    "HITK/ECE/24/099,,Nobody,10,10\n";
+    "ECE/24/001,12600324001,Aarav Sen,30,24\n" +
+    "ECE/24/002,12600324002,Priya Chatterjee,22,12.5\n" +
+    "ECE/24/099,,Nobody,10,10\n";
   await external.locator('input[type="file"]').setInputFiles({ name: "marks.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await external.getByText("Marks accepted for 2 students. 1 row was not accepted:").waitFor();
-  await external.getByText(/Row 4 \(HITK\/ECE\/24\/099\): Roll number is not in this course/).waitFor();
+  await external.getByText(/Row 4 \(ECE\/24\/099\): Roll number is not in this course/).waitFor();
 });
 
 await step("RB-18: summary totals internal and external", async () => {

@@ -22,8 +22,8 @@ In **SQL Editor**, run (with real, lower-case emails):
 
 ```sql
 insert into public.role_grants (email, role) values
-  ('your.name@heritageit.edu.in', 'institute_admin'),
-  ('colleague@heritageit.edu.in', 'teacher')
+  ('your.name@institute.edu.in', 'institute_admin'),
+  ('colleague@institute.edu.in', 'teacher')
 on conflict (email) do update set role = excluded.role;
 ```
 
@@ -35,14 +35,15 @@ Every role except `student` can create and teach courses. Only an `institute_adm
 Accounts created before the migration keep their old role, so set them explicitly:
 
 ```sql
-update public.profiles set role = 'institute_admin' where email = 'your.name@heritageit.edu.in';
-update public.profiles set role = 'teacher' where email in ('colleague@heritageit.edu.in');
+update public.profiles set role = 'institute_admin' where email = 'your.name@institute.edu.in';
+update public.profiles set role = 'teacher' where email in ('colleague@institute.edu.in');
 ```
 
 ## 4. Optional: allow only institute email addresses
 
 ```sql
-update public.app_settings set value = '["heritageit.edu.in"]' where key = 'allowed_email_domains';
+-- Use your own institute's email domain here:
+update public.app_settings set value = '["institute.edu.in"]' where key = 'allowed_email_domains';
 ```
 
 ## 5. Check Realtime

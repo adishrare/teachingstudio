@@ -42,7 +42,7 @@ await page.goto(`${BASE}/login/`);
 await page.evaluate(() => {
   localStorage.clear();
   indexedDB.deleteDatabase("ts_materials");
-  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@heritageit.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
+  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
 await page.getByRole("button", { name: "Study materials" }).click();

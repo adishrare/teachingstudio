@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { PublicHeader } from "@/components/PublicHeader";
 import { PublicFooter } from "@/components/PublicFooter";
+import { BrandLockup } from "@/components/BrandMark";
 import { HOME_CONTENT } from "@/content/home";
 
 /** The one visual: what a live assessment looks like on the classroom screen. */
@@ -92,18 +93,11 @@ export default function HomePage() {
             </button>
             {showMeaning && <p className="mt-2 max-w-md text-sm leading-6 text-muted dark:text-stone">{hero.shlokaMeaning}</p>}
 
-            {/* The brand logo carries the name and both lines of the promise */}
-            <h1 className="mt-8 max-w-[560px] dark:rounded-3xl dark:bg-linen dark:p-5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/brand/logo-full.webp"
-                alt={`${HOME_CONTENT.brandName}: ${hero.headline} ${hero.subline}`}
-                width={1400}
-                height={608}
-                fetchPriority="high"
-                className="h-auto w-full"
-              />
+            <BrandLockup size="lg" className="mt-9" />
+            <h1 className="mt-8 font-heading text-[34px] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[44px]">
+              {hero.headline}
             </h1>
+            <p className="mt-3 font-heading text-xl font-semibold tracking-[-0.01em] text-clay dark:text-sand sm:text-2xl">{hero.subline}</p>
             <p className="mt-6 max-w-[46ch] text-[17px] leading-7 text-muted dark:text-stone">{hero.description}</p>
 
             <div className="mt-9 flex flex-wrap items-center gap-5">
@@ -111,7 +105,7 @@ export default function HomePage() {
                 href="/login/"
                 className="rounded-full bg-cocoa px-7 py-3.5 text-sm font-semibold text-linen transition-colors hover:opacity-90 dark:bg-sand dark:text-cocoa"
               >
-                Log in with your HITK account
+                Log in with your institute account
               </Link>
               <a href="#strengths" className="text-sm font-semibold underline decoration-sand decoration-2 underline-offset-[6px]">
                 See what it does

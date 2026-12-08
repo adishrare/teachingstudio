@@ -43,7 +43,7 @@ async function openSyllabus() {
   await page.goto(`${BASE}/login/`);
   await page.evaluate(() => {
     localStorage.clear();
-    localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@heritageit.edu.in", fullName: "Test Teacher", role: "teacher" }));
+    localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Test Teacher", role: "teacher" }));
   });
   await page.goto(`${BASE}/course/?id=course-ece-501`);
   await page.getByRole("button", { name: /Syllabus/ }).first().click();

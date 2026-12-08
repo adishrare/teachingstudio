@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Phase 6: Study Materials (3.19). Safe to run more than once.
 -- Files live in a private Supabase Storage bucket (free tier), path <course>/<material>/v<n>-<name>.
 -- Teachers manage their own courses; students see only visible items of courses they are enrolled in.

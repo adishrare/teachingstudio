@@ -20,9 +20,9 @@ const students = Array.from({ length: N }, (_, i) => ({
   id: `st-${i + 1}`,
   courseId: "course-ece-501",
   name: ["Aarav Sen", "Priya Chatterjee", "Rohan Das", "Ishita Roy", "Kabir Ghosh", "Ananya Bose", "Arjun Paul", "Meera Saha", "Vivaan Dutta", "Riya Mondal"][i % 10] + (i >= 10 ? ` ${Math.floor(i / 10) + 1}` : ""),
-  instituteRollNo: `HITK/ECE/24/${String(i + 1).padStart(3, "0")}`,
+  instituteRollNo: `ECE/24/${String(i + 1).padStart(3, "0")}`,
   universityRollNo: `12600324${String(i + 1).padStart(3, "0")}`,
-  email: `s${i + 1}@heritageit.edu.in`,
+  email: `s${i + 1}@institute.edu.in`,
 }));
 // ability 0.2–0.95 and speed factor; a few archetypes
 const ability = students.map((_, i) => (i === 3 ? 0.15 : i === 0 ? 0.95 : 0.35 + rnd() * 0.55));
@@ -111,7 +111,7 @@ console.log("Performance tracking in Chrome");
 await page.goto(`${BASE}/login/`);
 await page.evaluate(() => {
   localStorage.clear();
-  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@heritageit.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
+  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
 await page.getByRole("button", { name: "Overview" }).waitFor();
@@ -161,7 +161,7 @@ await step("class marks export, with question-wise marks", async () => {
   const text = fs.readFileSync(file, "utf8");
   assert.match(text, /Institute roll no,University roll no,Name,Attendance %,CA: Quiz 1 %/);
   assert.match(text, /Question-wise marks/);
-  assert.equal(text.split("\r\n").filter((l) => l.startsWith("HITK/ECE/24/")).length, 60);
+  assert.equal(text.split("\r\n").filter((l) => l.startsWith("ECE/24/")).length, 60);
 });
 
 await step("one student: summary tiles, labels, trend against the class, CO and Bloom bars, profile, remarks", async () => {

@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Course credit points. Safe to run more than once.
 -- Theory courses have a theory credit, sessional courses a sessional (lab) credit, integrated
 -- courses both. Shown in course summaries as T-<credit> and L-<credit>.

@@ -47,11 +47,11 @@ d("Phase 5: rubrics and attainment (3.17, 3.18)", () => {
     const fresh = await freshDatabase();
     db = fresh.db;
     dropDb = fresh.drop;
-    await sql("insert into public.role_grants (email, role) values ('t5@heritageit.edu.in','teacher'), ('o5@heritageit.edu.in','teacher')");
-    teacher = await signUp("t5@heritageit.edu.in");
-    other = await signUp("o5@heritageit.edu.in");
-    student = await signUp("s5@heritageit.edu.in");
-    classmate = await signUp("c5@heritageit.edu.in");
+    await sql("insert into public.role_grants (email, role) values ('t5@institute.edu.in','teacher'), ('o5@institute.edu.in','teacher')");
+    teacher = await signUp("t5@institute.edu.in");
+    other = await signUp("o5@institute.edu.in");
+    student = await signUp("s5@institute.edu.in");
+    classmate = await signUp("c5@institute.edu.in");
     await as(teacher, async () => {
       const ay = await sql("insert into public.academic_years (teacher_id, label) values (auth.uid(), '2026-2027') returning id");
       const sem = await sql(
@@ -64,10 +64,10 @@ d("Phase 5: rubrics and attainment (3.17, 3.18)", () => {
       );
       courseId = c.rows[0].id;
       const s1 = await sql(
-        "insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('S', 'R1', 'U1', 's5@heritageit.edu.in', auth.uid()) returning id",
+        "insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('S', 'R1', 'U1', 's5@institute.edu.in', auth.uid()) returning id",
       );
       const s2 = await sql(
-        "insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('C', 'R2', 'U2', 'c5@heritageit.edu.in', auth.uid()) returning id",
+        "insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('C', 'R2', 'U2', 'c5@institute.edu.in', auth.uid()) returning id",
       );
       studentRec = s1.rows[0].id;
       classmateRec = s2.rows[0].id;
