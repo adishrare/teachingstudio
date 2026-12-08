@@ -28,7 +28,7 @@ async function step(name, fn) {
   }
 }
 
-console.log("Editing and deleting courses in Chrome");
+console.log("Editing semesters, editing and deleting courses in Chrome");
 await page.goto(`${BASE}/login/`);
 await page.evaluate(() => {
   localStorage.clear();
@@ -36,6 +36,20 @@ await page.evaluate(() => {
 });
 await page.goto(`${BASE}/dashboard/`);
 const card = (name) => page.locator("div.group", { hasText: name });
+
+await step("edit semester: the form opens filled in; new dates are saved and kept", async () => {
+  await page.getByRole("button", { name: "Edit Odd semester" }).click();
+  await page.getByText("Edit semester").waitFor();
+  const form = page.locator("#semester-form");
+  assert.equal(await form.getByLabel("Starts on").inputValue(), "2026-07-15");
+  await form.getByLabel("Starts on").fill("2026-07-20");
+  await form.getByLabel("Length in weeks").fill("16");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("Starts 2026-07-20, 16 weeks").waitFor();
+  await page.reload();
+  await page.getByText("Starts 2026-07-20, 16 weeks").waitFor();
+  assert.match(await page.locator("div.group").first().innerText(), /EC501/); // its courses stay
+});
 
 await step("edit: the form opens filled in, and changes are saved", async () => {
   await page.getByRole("button", { name: /^Edit EC501/ }).click();

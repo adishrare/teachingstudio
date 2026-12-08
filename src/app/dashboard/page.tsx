@@ -32,6 +32,7 @@ export default function DashboardPage() {
   const [showYearForm, setShowYearForm] = useState(false);
 
   const [showSemForm, setShowSemForm] = useState(false);
+  const [editingSemId, setEditingSemId] = useState<string | null>(null);
   const [semName, setSemName] = useState<"Odd" | "Even">("Even");
   const [semDate, setSemDate] = useState("2027-01-15");
   const [semDuration, setSemDuration] = useState("18");
@@ -137,6 +138,18 @@ export default function DashboardPage() {
       setError(parsed.error.issues[0]?.message ?? "Invalid semester details.");
       return;
     }
+    if (editingSemId) {
+      updateState({
+        ...state!,
+        semesters: state!.semesters.map((x) =>
+          x.id === editingSemId
+            ? { ...x, name: parsed.data.name, commencementDate: parsed.data.commencementDate, durationWeeks: parsed.data.durationWeeks }
+            : x,
+        ),
+      });
+      closeSemForm();
+      return;
+    }
     const id = createId();
     const next: WorkspaceState = {
       ...state!,
@@ -154,7 +167,30 @@ export default function DashboardPage() {
     };
     updateState(next);
     setSelectedSemId(id);
+    closeSemForm();
+  }
+
+  function openNewSemester() {
+    setEditingSemId(null);
+    setSemName("Even");
+    setSemDate("2027-01-15");
+    setSemDuration("18");
+    setError(null);
+    setShowSemForm(true);
+  }
+
+  function openEditSemester(sem: WorkspaceState["semesters"][number]) {
+    setEditingSemId(sem.id);
+    setSemName(sem.name as "Odd" | "Even");
+    setSemDate(sem.commencementDate);
+    setSemDuration(sem.durationWeeks ? String(sem.durationWeeks) : "");
+    setError(null);
+    setShowSemForm(true);
+  }
+
+  function closeSemForm() {
     setShowSemForm(false);
+    setEditingSemId(null);
   }
 
   function handleEndSemester(semId: string) {
@@ -326,7 +362,7 @@ export default function DashboardPage() {
 
   return (
     <AppShell title="Academic Workspace" userName={state.profile.fullName}>
-      {error && !showCourseForm && (
+      {error && !showCourseForm && !showSemForm && (
         <div className="mb-4 rounded-xl bg-peach-tint px-4 py-3 text-sm font-medium text-rose">
           {error}
         </div>
@@ -425,7 +461,7 @@ export default function DashboardPage() {
             <h2 className="text-sm font-black">Semesters / Sessions</h2>
             <button
               type="button"
-              onClick={() => setShowSemForm((v) => !v)}
+              onClick={() => (showSemForm && !editingSemId ? closeSemForm() : openNewSemester())}
               className="inline-flex items-center gap-1 rounded-lg bg-sky-tint px-2.5 py-1 text-xs font-bold text-slate"
             >
               <Plus className="h-3.5 w-3.5" /> Add Semester
@@ -433,40 +469,62 @@ export default function DashboardPage() {
           </div>
 
           {showSemForm && (
-            <form onSubmit={handleAddSemester} className="space-y-2 rounded-xl bg-mist/60 p-3 dark:bg-dark-bg">
+            <form id="semester-form" onSubmit={handleAddSemester} className="space-y-2 rounded-xl bg-mist/60 p-3 dark:bg-dark-bg">
+              <p className="text-xs font-bold">{editingSemId ? "Edit semester" : "New semester"}</p>
               <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={semName}
-                  onChange={(e) => setSemName(e.target.value as "Odd" | "Even")}
-                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
-                >
-                  <option value="Odd">Odd</option>
-                  <option value="Even">Even</option>
-                </select>
-                <input
-                  type="number"
-                  placeholder="Weeks (opt)"
-                  value={semDuration}
-                  onChange={(e) => setSemDuration(e.target.value)}
-                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
-                />
+                <label className="flex flex-col gap-1 text-[11px] font-bold">
+                  Semester
+                  <select
+                    value={semName}
+                    onChange={(e) => setSemName(e.target.value as "Odd" | "Even")}
+                    className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-normal dark:bg-dark-card"
+                  >
+                    <option value="Odd">Odd</option>
+                    <option value="Even">Even</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] font-bold">
+                  Length in weeks
+                  <input
+                    type="number"
+                    min={1}
+                    max={52}
+                    placeholder="Optional"
+                    value={semDuration}
+                    onChange={(e) => setSemDuration(e.target.value)}
+                    className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-normal dark:bg-dark-card"
+                  />
+                </label>
               </div>
-              <input
-                type="date"
-                value={semDate}
-                onChange={(e) => setSemDate(e.target.value)}
-                className="w-full rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
-              />
+              <label className="flex flex-col gap-1 text-[11px] font-bold">
+                Starts on
+                <input
+                  type="date"
+                  value={semDate}
+                  onChange={(e) => setSemDate(e.target.value)}
+                  className="w-full rounded-lg bg-white px-2.5 py-1.5 text-xs font-normal dark:bg-dark-card"
+                />
+              </label>
+              {editingSemId && (
+                <p className="text-[11px] text-muted">
+                  Lesson plan dates already set are not moved. If you change the start date, update them in each course&apos;s Lesson plan.
+                </p>
+              )}
+              {error && showSemForm && (
+                <p role="alert" className="text-[11px] font-medium text-rose">
+                  {error}
+                </p>
+              )}
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowSemForm(false)}
+                  onClick={closeSemForm}
                   className="flex-1 rounded-lg border border-mist bg-white py-1.5 text-xs font-bold text-muted hover:bg-mist dark:border-dark-card dark:bg-dark-card"
                 >
                   Cancel
                 </button>
                 <button type="submit" className="flex-1 rounded-lg bg-slate py-1.5 text-xs font-bold text-white">
-                  Create Semester
+                  {editingSemId ? "Save changes" : "Create Semester"}
                 </button>
               </div>
             </form>
@@ -500,9 +558,26 @@ export default function DashboardPage() {
                       {sem.status}
                     </span>
                   </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-                    <Calendar className="h-3 w-3" /> Starts {sem.commencementDate}
-                  </p>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-xs text-muted">
+                      <Calendar className="h-3 w-3" /> Starts {sem.commencementDate}
+                      {sem.durationWeeks ? `, ${sem.durationWeeks} weeks` : ""}
+                    </p>
+                    {sem.status !== "finalised" && (
+                      <button
+                        type="button"
+                        aria-label={`Edit ${sem.name} semester`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedSemId(sem.id);
+                          openEditSemester(sem);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-muted hover:bg-mist hover:text-ink"
+                      >
+                        <Pencil className="h-3 w-3" /> Edit
+                      </button>
+                    )}
+                  </div>
                   {sem.id === selectedSemId && sem.status === "active" && (
                     <button
                       type="button"
