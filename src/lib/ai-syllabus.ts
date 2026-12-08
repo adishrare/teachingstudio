@@ -29,6 +29,10 @@ const MESSAGES: Record<string, string> = {
   ai_failed: "The free AI service did not answer (it may be busy or its daily limit reached). Try again later or use “Extract without AI”.",
 };
 
+MESSAGES.function_unreachable =
+  "Could not reach the AI function. In Supabase, open Edge Functions and check that a function named exactly " +
+  "\"syllabus-structure\" is listed, and that its Logs show no start-up error. Meanwhile, use Extract without AI.";
+
 export async function structureSyllabusWithAI(
   text: string,
   courseCode?: string,
@@ -49,6 +53,8 @@ export async function structureSyllabusWithAI(
       /* ignore */
     }
     if (!code && /not found|404/i.test(error.message)) code = "ai_not_configured";
+    // The request never reached a running function: not deployed under this name, or it failed to start.
+    if (!code && /failed to send a request/i.test(error.message)) code = "function_unreachable";
     throw new Error(MESSAGES[code] ?? `AI structuring failed: ${error.message}`);
   }
   const r = data as { ok?: boolean; error?: string; syllabus?: StructuredSyllabus; provider?: string };
