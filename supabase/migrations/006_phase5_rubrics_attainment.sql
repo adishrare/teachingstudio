@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Phase 5: Evaluation Rubrics (3.17) and Attainments (3.18)
 -- Random UUIDs (SEC-17); RLS on every table, deny by default (SEC-16).
 -- Teachers manage their own courses; admins read; students read only their own published rubric marks.

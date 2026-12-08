@@ -185,7 +185,7 @@ function JoinInner() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-mist p-4 text-ink">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xs">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-muted">The Teaching Studio · Live assessment</p>
+        <p className="text-[11px] font-bold uppercase tracking-wide text-muted">EduLoom · Live assessment</p>
         <h1 className="mt-1 text-lg font-black">{live?.title || "Continuous Assessment"}</h1>
 
         {message && (

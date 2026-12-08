@@ -81,5 +81,5 @@ export const helpRequestSchema = z.object({
 });
 
 export const otpEmailSchema = z.object({
-  email: z.string().email("Enter a valid HITK email address"),
+  email: z.string().email("Enter a valid institute email address"),
 });

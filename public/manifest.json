@@ -1,7 +1,7 @@
 {
-  "name": "The Teaching Studio — HITK",
-  "short_name": "Teaching Studio",
-  "description": "Let the teacher enlighten. Teach more. Document less. All-in-one teaching studio for HITK faculty and students.",
+  "name": "EduLoom — Education · Integration",
+  "short_name": "EduLoom",
+  "description": "Weaving Intelligence into Education. Live class assessment, AI questions from study materials and CO–PO attainment for faculty and students.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F2F1EF",

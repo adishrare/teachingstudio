@@ -37,11 +37,11 @@ d("Phase 6: study materials (3.19)", () => {
     const fresh = await freshDatabase();
     db = fresh.db;
     dropDb = fresh.drop;
-    await sql("insert into public.role_grants (email, role) values ('t6@heritageit.edu.in','teacher'), ('o6@heritageit.edu.in','teacher')");
-    teacher = await signUp("t6@heritageit.edu.in");
-    other = await signUp("o6@heritageit.edu.in");
-    student = await signUp("s6@heritageit.edu.in");
-    outsider = await signUp("x6@heritageit.edu.in");
+    await sql("insert into public.role_grants (email, role) values ('t6@institute.edu.in','teacher'), ('o6@institute.edu.in','teacher')");
+    teacher = await signUp("t6@institute.edu.in");
+    other = await signUp("o6@institute.edu.in");
+    student = await signUp("s6@institute.edu.in");
+    outsider = await signUp("x6@institute.edu.in");
     await as(teacher, async () => {
       const ay = await sql("insert into public.academic_years (teacher_id, label) values (auth.uid(), '2026-2027') returning id");
       const sem = await sql(
@@ -55,7 +55,7 @@ d("Phase 6: study materials (3.19)", () => {
         )
       ).rows[0].id;
       studentRec = (
-        await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('S','R1','U1','s6@heritageit.edu.in', auth.uid()) returning id")
+        await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('S','R1','U1','s6@institute.edu.in', auth.uid()) returning id")
       ).rows[0].id;
       await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2)", [courseId, studentRec]);
       topicId = (await sql("insert into public.topics (course_id, module_name, title) values ($1, 'Module 1', 'Z-transform') returning id", [courseId])).rows[0].id;

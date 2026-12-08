@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Phase 2 Schema & Row-Level Security: Syllabus (3.10), Lesson Plan (3.11), Attendance (3.12)
 -- Every table uses random UUIDs (SEC-17) and has RLS enabled with deny-by-default policies (SEC-16).
 

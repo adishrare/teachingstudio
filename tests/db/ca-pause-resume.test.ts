@@ -36,8 +36,8 @@ d("Migration 011: pause and resume keep the time left", () => {
     const fresh = await freshDatabase();
     db = fresh.db;
     dropDb = fresh.drop;
-    await sql("insert into public.role_grants (email, role) values ('t11@heritageit.edu.in','teacher')");
-    teacher = await signUp("t11@heritageit.edu.in");
+    await sql("insert into public.role_grants (email, role) values ('t11@institute.edu.in','teacher')");
+    teacher = await signUp("t11@institute.edu.in");
     await as(teacher, async () => {
       const ay = await sql("insert into public.academic_years (teacher_id, label) values (auth.uid(), '2026-2027') returning id");
       const sem = await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, auth.uid(), 'Odd', '2026-07-15') returning id", [ay.rows[0].id]);

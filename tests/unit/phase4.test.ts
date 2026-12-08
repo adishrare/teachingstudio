@@ -4,8 +4,8 @@ import type { AssignmentRecord, StudentRecord, TestRecord } from "../../src/lib/
 
 describe("Phase 4: Tests (3.14) & Assignments (3.16)", () => {
   const students: StudentRecord[] = [
-    { id: "s1", courseId: "c1", name: "Alice", instituteRollNo: "R1", universityRollNo: "U1", email: "a@hitk" },
-    { id: "s2", courseId: "c1", name: "Bob", instituteRollNo: "R2", universityRollNo: "U2", email: "b@hitk" },
+    { id: "s1", courseId: "c1", name: "Alice", instituteRollNo: "R1", universityRollNo: "U1", email: "a@institute.edu.in" },
+    { id: "s2", courseId: "c1", name: "Bob", instituteRollNo: "R2", universityRollNo: "U2", email: "b@institute.edu.in" },
   ];
 
   it("3.14: computes scaled average over selected tests to a target full mark", () => {

@@ -64,9 +64,9 @@
       "material_id": "f8eaa37e-dcfd-4606-806b-9013395d5760",
       "version": 1,
       "pages": [
-        "FIR filters\nFinite impulse response: h[n] has finitely many non-zero terms.\nFIR filters are always stable.\nHITK ECE - DSP",
-        "Linear phase\nLinear phase when h[n] is symmetric: h[n] = h[N-1-n].\nGroup delay = (N-1)/2 samples.\nHITK ECE - DSP",
-        "Window method\nHamming window: main-lobe width 8*pi/N, side lobe -43 dB.\nRectangular window: side lobe -13 dB.\nHITK ECE - DSP"
+        "FIR filters\nFinite impulse response: h[n] has finitely many non-zero terms.\nFIR filters are always stable.\nECE DEPT - DSP",
+        "Linear phase\nLinear phase when h[n] is symmetric: h[n] = h[N-1-n].\nGroup delay = (N-1)/2 samples.\nECE DEPT - DSP",
+        "Window method\nHamming window: main-lobe width 8*pi/N, side lobe -43 dB.\nRectangular window: side lobe -13 dB.\nECE DEPT - DSP"
       ]
     },
     {

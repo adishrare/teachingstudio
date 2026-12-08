@@ -193,7 +193,7 @@ function CourseWorkspaceInner() {
   function handleDownloadCsvTemplate() {
     const csv = [
       "name,instituteRollNo,universityRollNo,email,contactNumber,parentEmail",
-      "Ananya Roy,HITK/ECE/24/003,12600324003,ananya.roy@heritageit.edu.in,,",
+      "Ananya Roy,ECE/24/003,12600324003,ananya.roy@institute.edu.in,,",
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -433,7 +433,7 @@ function CourseWorkspaceInner() {
                   <input
                     type="email"
                     required
-                    placeholder="HITK Email *"
+                    placeholder="Institute email *"
                     value={stuEmail}
                     onChange={(e) => setStuEmail(e.target.value)}
                     className="min-w-0 flex-1 rounded-lg bg-white px-3 py-2 text-xs dark:bg-dark-card"

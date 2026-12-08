@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Phase 7: Forum Discussion (3.22). Safe to run more than once.
 -- Forum tables have row-level security on and NO policies: nobody reads or writes them directly.
 -- Every action goes through the functions below, and every function checks access with one guard,

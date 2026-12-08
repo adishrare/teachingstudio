@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Phase 3 Schema & Row-Level Security: Continuous Assessment (3.15) & Laboratory Groups (LG-1 to LG-12)
 -- Every table uses random UUIDs (SEC-17) and has RLS enabled with deny-by-default policies (SEC-16).
 

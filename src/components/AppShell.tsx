@@ -35,12 +35,12 @@ export function AppShell({
       <header className="sticky top-0 z-30 print:hidden border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href="/dashboard/" aria-label="The Teaching Studio: back to the dashboard" className="rounded-xl">
-              <BrandMark size={36} />
+            <Link href="/dashboard/" aria-label="EduLoom: back to the dashboard" className="rounded-xl">
+              <BrandMark size={40} />
             </Link>
             <div>
               <p className="text-sm font-black leading-tight">{title}</p>
-              <p className="text-[11px] text-muted dark:text-sky">The Teaching Studio</p>
+              <p className="text-[11px] text-muted dark:text-sky">EduLoom · Education · Integration</p>
             </div>
           </div>
 

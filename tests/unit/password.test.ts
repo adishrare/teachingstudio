@@ -24,8 +24,8 @@ describe("set a password after a one-time-code sign-in", () => {
   it("checks the new password", () => {
     expect(validateNewPassword("short1", "short1")).toMatch(/8 characters/);
     expect(validateNewPassword("longenough", "longenough")).toMatch(/letter and one number/);
-    expect(validateNewPassword("susovan2026", "susovan2026", "susovan.mandal@heritageit.edu")).toBeNull();
-    expect(validateNewPassword("mandal2026x", "mandal2026x", "mandal@heritageit.edu")).toMatch(/email name/);
+    expect(validateNewPassword("susovan2026", "susovan2026", "susovan.mandal@institute.edu")).toBeNull();
+    expect(validateNewPassword("mandal2026x", "mandal2026x", "mandal@institute.edu")).toMatch(/email name/);
     expect(validateNewPassword("Filters#2026", "Filters#2025")).toMatch(/do not match/);
     expect(validateNewPassword("Filters#2026", "Filters#2026")).toBeNull();
   });

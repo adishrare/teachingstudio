@@ -39,7 +39,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const USER_ID = "11111111-1111-4111-8111-111111111111";
-const EMAIL = "susovan.mandal@heritageit.edu";
+const EMAIL = "susovan.mandal@institute.edu";
 const COURSE = "22222222-2222-4222-8222-222222222222";
 const T1 = "33333333-3333-4333-8333-333333333331";
 const T2 = "33333333-3333-4333-8333-333333333332";

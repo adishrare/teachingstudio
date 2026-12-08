@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Migration 010: AI questions for Continuous Assessment from Study Materials (3.15.4, 3.15.5, SM-8, AI-2).
 -- Safe to run more than once. Used by the Edge Function "ca-questions", which works with the
 -- teacher's own token, so these rules decide what it can read and write.

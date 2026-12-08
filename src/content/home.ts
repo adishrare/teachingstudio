@@ -3,8 +3,9 @@
 // the accreditation fit — nothing else.
 
 export const HOME_CONTENT = {
-  brandName: "The Teaching Studio",
-  instituteName: "Heritage Institute of Technology, Kolkata",
+  brandName: "EduLoom",
+  descriptor: "Education · Integration",
+  identity: "Weaving Intelligence into Education",
   hero: {
     shlokaLine1: "गुरुर्ब्रह्मा गुरुर्विष्णुः गुरुर्देवो महेश्वरः ।",
     shlokaLine2: "गुरुः साक्षात् परं ब्रह्म तस्मै श्री गुरवे नमः ॥",
@@ -23,7 +24,7 @@ export const HOME_CONTENT = {
     reference: "Part II · Clause 10.4",
     sourceUrl: "https://static.pib.gov.in/WriteReadData/userfiles/NEP_Final_English_0.pdf",
     point:
-      "Each level of accreditation asks for evidence: outcome-tagged assessment, CO–PO attainment, course files. The Teaching Studio builds that evidence from everyday teaching, so a college climbs the benchmarks class by class instead of file by file.",
+      "Each level of accreditation asks for evidence: outcome-tagged assessment, CO–PO attainment, course files. EduLoom builds that evidence from everyday teaching, so a college climbs the benchmarks class by class instead of file by file.",
   },
   strengths: [
     {
@@ -58,6 +59,6 @@ export const HOME_CONTENT = {
   ],
   closing: {
     title: "Start this semester with your own course.",
-    action: "Log in with your HITK account",
+    action: "Log in with your institute account",
   },
 };

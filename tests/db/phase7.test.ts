@@ -41,16 +41,16 @@ d("Phase 7: forum (3.22, Appendix C.4)", () => {
     db = fresh.db;
     dropDb = fresh.drop;
     await sql(`insert into public.role_grants (email, role) values
-      ('t7@heritageit.edu.in','teacher'), ('a7@heritageit.edu.in','institute_admin'),
-      ('fx@heritageit.edu.in','teacher'), ('fy@heritageit.edu.in','teacher'), ('fz@heritageit.edu.in','teacher')`);
-    T = await signUp("t7@heritageit.edu.in", "Dr Teacher");
-    S = await signUp("s7@heritageit.edu.in", "Riya Sen");
-    S2 = await signUp("s8@heritageit.edu.in", "Kabir Das");
-    X = await signUp("x7@heritageit.edu.in", "Outsider");
-    A = await signUp("a7@heritageit.edu.in", "Admin");
-    FX = await signUp("fx@heritageit.edu.in", "Faculty X");
-    FY = await signUp("fy@heritageit.edu.in", "Faculty Y");
-    FZ = await signUp("fz@heritageit.edu.in", "Faculty Z");
+      ('t7@institute.edu.in','teacher'), ('a7@institute.edu.in','institute_admin'),
+      ('fx@institute.edu.in','teacher'), ('fy@institute.edu.in','teacher'), ('fz@institute.edu.in','teacher')`);
+    T = await signUp("t7@institute.edu.in", "Dr Teacher");
+    S = await signUp("s7@institute.edu.in", "Riya Sen");
+    S2 = await signUp("s8@institute.edu.in", "Kabir Das");
+    X = await signUp("x7@institute.edu.in", "Outsider");
+    A = await signUp("a7@institute.edu.in", "Admin");
+    FX = await signUp("fx@institute.edu.in", "Faculty X");
+    FY = await signUp("fy@institute.edu.in", "Faculty Y");
+    FZ = await signUp("fz@institute.edu.in", "Faculty Z");
     await as(T, async () => {
       const ay = await sql("insert into public.academic_years (teacher_id, label) values (auth.uid(), '2026-2027') returning id");
       sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, auth.uid(), 'Odd', '2026-07-15') returning id", [ay.rows[0].id])).rows[0].id;
@@ -59,8 +59,8 @@ d("Phase 7: forum (3.22, Appendix C.4)", () => {
       c1 = await mk("EC501");
       c2 = await mk("EC502");
       c3 = await mk("EC503");
-      sRec = (await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('Riya Sen','R1','U1','s7@heritageit.edu.in', auth.uid()) returning id")).rows[0].id;
-      const s2Rec = (await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('Kabir Das','R2','U2','s8@heritageit.edu.in', auth.uid()) returning id")).rows[0].id;
+      sRec = (await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('Riya Sen','R1','U1','s7@institute.edu.in', auth.uid()) returning id")).rows[0].id;
+      const s2Rec = (await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('Kabir Das','R2','U2','s8@institute.edu.in', auth.uid()) returning id")).rows[0].id;
       await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2), ($1, $3)", [c1, sRec, s2Rec]);
       g1 = (await sql("insert into public.student_groups (course_id, name, kind, student_ids) values ($1, 'Team A', 'team', array[$2::uuid]) returning id", [c1, sRec])).rows[0].id;
     });

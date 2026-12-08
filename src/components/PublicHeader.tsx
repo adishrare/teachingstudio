@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { useState } from "react";
-import { BrandMark } from "./BrandMark";
+import { BrandLockup } from "./BrandMark";
 import { useTheme } from "./ThemeProvider";
 
 export function PublicHeader() {
@@ -14,15 +14,7 @@ export function PublicHeader() {
     <header className="sticky top-0 z-40 border-b border-stone/70 bg-linen/90 backdrop-blur dark:border-dark-card dark:bg-dark-bg/95">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate rounded-lg">
-          <BrandMark size={38} />
-          <div className="leading-tight">
-            <span className="block text-sm font-bold text-ink dark:text-dark-text sm:text-base">
-              The Teaching Studio
-            </span>
-            <span className="block text-[11px] font-medium text-muted dark:text-sky">
-              HITK Pilot
-            </span>
-          </div>
+          <BrandLockup />
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-6 text-sm font-medium text-ink dark:text-dark-text md:flex">

@@ -94,9 +94,9 @@ d("PDF + PPTX in Study Materials → AI notes → CA questions (real DB, PostgRE
       end if; end $$`);
     await sql("grant anon, authenticated to authenticator");
 
-    await sql("insert into public.role_grants (email, role) values ('t@heritageit.edu.in','teacher')");
-    teacher = await signUp("t@heritageit.edu.in");
-    student = await signUp("s@heritageit.edu.in");
+    await sql("insert into public.role_grants (email, role) values ('t@institute.edu.in','teacher')");
+    teacher = await signUp("t@institute.edu.in");
+    student = await signUp("s@institute.edu.in");
     await as(teacher, async () => {
       const ay = await sql("insert into public.academic_years (teacher_id, label) values (auth.uid(), '2026-2027') returning id");
       const sem = await sql(
@@ -209,7 +209,7 @@ d("PDF + PPTX in Study Materials → AI notes → CA questions (real DB, PostgRE
     expect(sent).toMatch(/\[m[0-9a-f]{5}-p1\] FIR filters/);
     expect(sent).toContain("Linear phase when h[n] is symmetric: h[n] = h[N-1-n].");
     expect(sent).toMatch(/\[m[0-9a-f]{5}-p3\] Window method/);
-    expect(sent).not.toContain("HITK ECE - DSP");
+    expect(sent).not.toContain("ECE DEPT - DSP");
   });
 
   it("notes are made once: asking again uses no AI call", async () => {

@@ -45,8 +45,8 @@ function buildWorkspace(): WorkspaceState {
       },
     ],
     students: [
-      { id: s1, courseId: course, name: "Anika Sen", instituteRollNo: "2251001", universityRollNo: "12500122001", email: "anika@heritageit.edu.in" },
-      { id: s2, courseId: course, name: "Bodhi Roy", instituteRollNo: "2251002", universityRollNo: "12500122002", email: "bodhi@heritageit.edu.in", parentEmail: "parent@example.com" },
+      { id: s1, courseId: course, name: "Anika Sen", instituteRollNo: "2251001", universityRollNo: "12500122001", email: "anika@institute.edu.in" },
+      { id: s2, courseId: course, name: "Bodhi Roy", instituteRollNo: "2251002", universityRollNo: "12500122002", email: "bodhi@institute.edu.in", parentEmail: "parent@example.com" },
     ],
     courseOutcomes: [
       { id: co1, courseId: course, code: "CO1", statement: "Apply the z-transform", bloomLevel: 3, targetLevel: 2 },
@@ -131,7 +131,7 @@ function buildWorkspace(): WorkspaceState {
       { id: m3, courseId: course, kind: "note", title: "ROC summary", topicIds: [topic], noteText: "ROC excludes poles; $|z|>r$.", versions: [], currentVersion: 0, visibility: "hidden", allowDownload: true, sortOrder: 3, createdAt: "2026-07-20T04:32:00.000Z" },
     ],
     materialTexts: [{ materialId: m1, version: 1, pages: ["Slide 1: Z-transform", "Slide 2: ROC"] }],
-    profile: { ...structuredClone(EMPTY_WORKSPACE.profile), fullName: "Dr Teacher", email: "t1@heritageit.edu.in", department: "ECE", patents: "Patent A\nPatent B", guidingPhd: true, phdGuidanceDetails: "2 scholars", orcid: "0000-0001" },
+    profile: { ...structuredClone(EMPTY_WORKSPACE.profile), fullName: "Dr Teacher", email: "t1@institute.edu.in", department: "ECE", patents: "Patent A\nPatent B", guidingPhd: true, phdGuidanceDetails: "2 scholars", orcid: "0000-0001" },
   };
 }
 
@@ -174,9 +174,9 @@ d("workspace sync (src/lib/sync) against real PostgreSQL", () => {
     const fresh = await freshDatabase();
     db = fresh.db;
     dropDb = fresh.drop;
-    await db.query("insert into public.role_grants (email, role) values ('t1@heritageit.edu.in','teacher'), ('t2@heritageit.edu.in','teacher') on conflict do nothing");
-    teacherId = (await db.query("insert into auth.users (email) values ('t1@heritageit.edu.in') returning id")).rows[0].id;
-    otherTeacherId = (await db.query("insert into auth.users (email) values ('t2@heritageit.edu.in') returning id")).rows[0].id;
+    await db.query("insert into public.role_grants (email, role) values ('t1@institute.edu.in','teacher'), ('t2@institute.edu.in','teacher') on conflict do nothing");
+    teacherId = (await db.query("insert into auth.users (email) values ('t1@institute.edu.in') returning id")).rows[0].id;
+    otherTeacherId = (await db.query("insert into auth.users (email) values ('t2@institute.edu.in') returning id")).rows[0].id;
   });
 
   afterAll(async () => {

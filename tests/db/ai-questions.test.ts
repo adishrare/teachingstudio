@@ -37,11 +37,11 @@ d("Migration 010: AI questions from study materials", () => {
     const fresh = await freshDatabase();
     db = fresh.db;
     dropDb = fresh.drop;
-    await sql("insert into public.role_grants (email, role) values ('t10@heritageit.edu.in','teacher'), ('o10@heritageit.edu.in','teacher'), ('a10@heritageit.edu.in','institute_admin')");
-    teacher = await signUp("t10@heritageit.edu.in");
-    other = await signUp("o10@heritageit.edu.in");
-    student = await signUp("s10@heritageit.edu.in");
-    admin = await signUp("a10@heritageit.edu.in");
+    await sql("insert into public.role_grants (email, role) values ('t10@institute.edu.in','teacher'), ('o10@institute.edu.in','teacher'), ('a10@institute.edu.in','institute_admin')");
+    teacher = await signUp("t10@institute.edu.in");
+    other = await signUp("o10@institute.edu.in");
+    student = await signUp("s10@institute.edu.in");
+    admin = await signUp("a10@institute.edu.in");
     await as(teacher, async () => {
       const ay = await sql("insert into public.academic_years (teacher_id, label) values (auth.uid(), '2026-2027') returning id");
       const sem = await sql(
@@ -54,7 +54,7 @@ d("Migration 010: AI questions from study materials", () => {
           [sem.rows[0].id],
         )
       ).rows[0].id;
-      const st = await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('S','R1','U1','s10@heritageit.edu.in', auth.uid()) returning id");
+      const st = await sql("insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('S','R1','U1','s10@institute.edu.in', auth.uid()) returning id");
       await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2)", [courseId, st.rows[0].id]);
       topicId = (await sql("insert into public.topics (course_id, module_name, title) values ($1, 'Module 1', 'Z-transform') returning id", [courseId])).rows[0].id;
     });

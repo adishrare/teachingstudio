@@ -8,14 +8,14 @@ export default function PrivacyPage() {
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6 space-y-6">
         <h1 className="text-3xl font-black">Privacy Notice (DPDP Rules 2025)</h1>
         <p className="text-sm text-muted dark:text-dark-text/80">
-          Effective for the Heritage Institute of Technology, Kolkata (HITK) Pilot Edition.
+          Effective for this EduLoom deployment, operated by your institute.
         </p>
 
         <section className="rounded-xl bg-mist/60 p-5 dark:bg-dark-card space-y-2 text-sm">
           <h2 className="font-bold text-base">1. Purpose &amp; Data Collected</h2>
           <p>
             We collect only the academic and profile data necessary for teaching, continuous assessment,
-            assignments, CO–PO attainment and accreditation reporting (NBA/NAAC) at HITK.
+            assignments, CO–PO attainment and accreditation reporting (NBA/NAAC) at your institute.
           </p>
         </section>
 
@@ -39,8 +39,8 @@ export default function PrivacyPage() {
         <section id="grievance" className="rounded-xl bg-butter-tint p-5 dark:bg-dark-card space-y-2 text-sm">
           <h2 className="font-bold text-base">4. Rights &amp; Grievance Contact</h2>
           <p>
-            Users may review, correct or request deletion/export of their personal data in accordance with HITK’s
-            retention policy and India’s Digital Personal Data Protection Rules, 2025. Contact the HITK Institute Admin
+            Users may review, correct or request deletion/export of their personal data in accordance with the institute’s
+            retention policy and India’s Digital Personal Data Protection Rules, 2025. Contact your Institute Admin
             or Project Team via the Help page for grievance redressal.
           </p>
         </section>

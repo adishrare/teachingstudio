@@ -32,7 +32,7 @@ console.log("Editing semesters, editing and deleting courses in Chrome");
 await page.goto(`${BASE}/login/`);
 await page.evaluate(() => {
   localStorage.clear();
-  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@heritageit.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
+  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/dashboard/`);
 const card = (name) => page.locator("div.group", { hasText: name });

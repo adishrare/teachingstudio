@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Migration 005: role security, sign-up rules, missing columns and server-side Continuous Assessment.
 --
 -- 1. Closes a privilege-escalation hole: until now any signed-in user could change

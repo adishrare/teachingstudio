@@ -34,9 +34,9 @@ async function step(name, fn) {
 const as = async (email, fullName, role) => {
   await page.evaluate(([e, n, r]) => localStorage.setItem("ts_demo_session", JSON.stringify({ email: e, fullName: n, role: r })), [email, fullName, role]);
 };
-const TEACHER = ["faculty.pilot@heritageit.edu.in", "Dr. Pilot Faculty", "teacher"];
-const AARAV = ["aarav.sen@heritageit.edu.in", "Aarav Sen", "student"];
-const PRIYA = ["priya.chatterjee@heritageit.edu.in", "Priya Chatterjee", "student"];
+const TEACHER = ["faculty.demo@institute.edu.in", "Dr. Pilot Faculty", "teacher"];
+const AARAV = ["aarav.sen@institute.edu.in", "Aarav Sen", "student"];
+const PRIYA = ["priya.chatterjee@institute.edu.in", "Priya Chatterjee", "student"];
 const studentForum = `${BASE}/student/forum/?course=course-ece-501`;
 
 console.log("Forum in Chrome");
@@ -179,10 +179,10 @@ await step("faculty forum: a teacher's post is private to admins; the admin sees
   await page.getByLabel("Title").fill("Projector in CB-304");
   await page.getByRole("button", { name: "Post", exact: true }).click();
   await page.getByRole("heading", { name: "Projector in CB-304" }).waitFor();
-  await as("other.faculty@heritageit.edu.in", "Dr. Other", "teacher");
+  await as("other.faculty@institute.edu.in", "Dr. Other", "teacher");
   await page.goto(`${BASE}/forum/`);
   await page.getByText("No posts yet").waitFor();
-  await as("admin@heritageit.edu.in", "Admin", "institute_admin");
+  await as("admin@institute.edu.in", "Admin", "institute_admin");
   await page.goto(`${BASE}/forum/`);
   await page.getByText("Projector in CB-304").waitFor();
 });

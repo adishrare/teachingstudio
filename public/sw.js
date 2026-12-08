@@ -1,7 +1,7 @@
 // FL-2: Service worker caching static shell assets so repeat visits make minimal requests to Vercel.
 // SEC-38: On sign-out, personal cached data is cleared via message from the app.
-const CACHE_NAME = "teaching-studio-hitk-v3";
-const STATIC_ASSETS = ["/", "/login/", "/help/", "/privacy/", "/terms/", "/manifest.json", "/brand/icon-192.png", "/brand/bird-256.png", "/brand/logo-full.webp"];
+const CACHE_NAME = "eduloom-v2";
+const STATIC_ASSETS = ["/", "/login/", "/help/", "/privacy/", "/terms/", "/manifest.json", "/brand/icon-192.png", "/brand/eduloom-bird.webp"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

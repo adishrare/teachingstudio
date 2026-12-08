@@ -60,9 +60,9 @@ describe("Phase 3: Continuous Assessment (3.15)", () => {
 
   it("LG-3 / LG-4: matches students by roll-number range and roll-number list", () => {
     const students: StudentRecord[] = [
-      { id: "s1", courseId: "c1", name: "A", instituteRollNo: "R001", universityRollNo: "U001", email: "a@hitk" },
-      { id: "s2", courseId: "c1", name: "B", instituteRollNo: "R002", universityRollNo: "U002", email: "b@hitk" },
-      { id: "s3", courseId: "c1", name: "C", instituteRollNo: "R003", universityRollNo: "U003", email: "c@hitk" },
+      { id: "s1", courseId: "c1", name: "A", instituteRollNo: "R001", universityRollNo: "U001", email: "a@institute.edu.in" },
+      { id: "s2", courseId: "c1", name: "B", instituteRollNo: "R002", universityRollNo: "U002", email: "b@institute.edu.in" },
+      { id: "s3", courseId: "c1", name: "C", instituteRollNo: "R003", universityRollNo: "U003", email: "c@institute.edu.in" },
     ];
 
     const ranged = matchStudentsByRollRange(students, "R001", "R002", "institute");
@@ -113,8 +113,8 @@ describe("Phase 3: Continuous Assessment (3.15)", () => {
       { id: "r2", sessionId: "s1", questionId: "q1", studentId: "st2", selectedOption: 1, isCorrect: false, marks: 0, noResponse: false, responseTimeMs: 5800, timeSource: "device" as const, nonce: "n2" },
     ];
     const students: StudentRecord[] = [
-      { id: "st1", courseId: "c1", name: "S1", instituteRollNo: "1", universityRollNo: "1", email: "1@hitk" },
-      { id: "st2", courseId: "c1", name: "S2", instituteRollNo: "2", universityRollNo: "2", email: "2@hitk" },
+      { id: "st1", courseId: "c1", name: "S1", instituteRollNo: "1", universityRollNo: "1", email: "1@institute.edu.in" },
+      { id: "st2", courseId: "c1", name: "S2", instituteRollNo: "2", universityRollNo: "2", email: "2@institute.edu.in" },
     ];
     const cos = [{ id: "co1", courseId: "c1", code: "CO1", statement: "Test", bloomLevel: 3 as const, targetLevel: 2 }];
 

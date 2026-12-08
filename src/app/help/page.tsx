@@ -46,7 +46,7 @@ export default function HelpPage() {
 
     setStatus({
       type: "ok",
-      text: "Your message has been recorded for the HITK Teaching Studio project team.",
+      text: "Your message has been recorded for the EduLoom project team.",
     });
     setName("");
     setDepartment("");
@@ -62,14 +62,14 @@ export default function HelpPage() {
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6">
         <h1 className="text-3xl font-black">User Guide &amp; Help</h1>
         <p className="mt-2 text-sm text-muted dark:text-dark-text/80">
-          Quick-start instructions for HITK faculty, students and coordinators.
+          Quick-start instructions for faculty, students and coordinators.
         </p>
 
         <div className="mt-8 grid gap-5 sm:grid-cols-2">
           <div className="rounded-xl bg-sage-tint p-5 dark:bg-dark-card">
             <h2 className="font-bold">1. Signing in</h2>
             <p className="mt-2 text-sm text-muted dark:text-dark-text/80">
-              Use your HITK Google account or email OTP. Trusted devices stay signed in for 30 days to keep email volume low.
+              Use your institute Google account or email OTP. Trusted devices stay signed in for 30 days to keep email volume low.
             </p>
           </div>
           <div className="rounded-xl bg-sky-tint p-5 dark:bg-dark-card">
@@ -93,7 +93,7 @@ export default function HelpPage() {
         </div>
 
         <section id="contact" className="mt-12 rounded-2xl border border-mist bg-mist/40 p-6 dark:border-dark-card dark:bg-dark-card">
-          <h2 className="text-xl font-bold">Contact the HITK Project Team</h2>
+          <h2 className="text-xl font-bold">Contact the EduLoom Project Team</h2>
           <p className="mt-1 text-xs text-muted dark:text-dark-text/80">
             Need help with onboarding, department setup or reporting an issue? Send us a note.
           </p>
@@ -135,7 +135,7 @@ export default function HelpPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold mb-1">HITK Email</label>
+              <label className="block text-xs font-bold mb-1">Institute email</label>
               <input
                 type="email"
                 required

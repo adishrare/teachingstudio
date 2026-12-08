@@ -60,10 +60,10 @@ d("migrations, roles and live Continuous Assessment", () => {
     const fresh = await freshDatabase();
     db = fresh.db;
     dropDb = fresh.drop;
-    await sql("insert into public.role_grants (email, role) values ('teacher@heritageit.edu.in', 'teacher')");
-    teacher = await signUp("teacher@heritageit.edu.in", "Dr Teacher");
-    student = await signUp("student@heritageit.edu.in", "A Student");
-    outsider = await signUp("other@heritageit.edu.in", "Not Enrolled");
+    await sql("insert into public.role_grants (email, role) values ('teacher@institute.edu.in', 'teacher')");
+    teacher = await signUp("teacher@institute.edu.in", "Dr Teacher");
+    student = await signUp("student@institute.edu.in", "A Student");
+    outsider = await signUp("other@institute.edu.in", "Not Enrolled");
   });
 
   afterAll(async () => {
@@ -73,13 +73,13 @@ d("migrations, roles and live Continuous Assessment", () => {
   it("creates profiles at sign-up with granted or default roles", async () => {
     const r = await sql("select email, role, full_name from public.profiles order by email");
     const byEmail = Object.fromEntries(r.rows.map((x) => [x.email, x]));
-    expect(byEmail["teacher@heritageit.edu.in"].role).toBe("teacher");
-    expect(byEmail["teacher@heritageit.edu.in"].full_name).toBe("Dr Teacher");
-    expect(byEmail["student@heritageit.edu.in"].role).toBe("student");
+    expect(byEmail["teacher@institute.edu.in"].role).toBe("teacher");
+    expect(byEmail["teacher@institute.edu.in"].full_name).toBe("Dr Teacher");
+    expect(byEmail["student@institute.edu.in"].role).toBe("student");
   });
 
   it("limits sign-up to allowed email domains when configured", async () => {
-    await sql("update public.app_settings set value = '[\"heritageit.edu.in\"]' where key = 'allowed_email_domains'");
+    await sql("update public.app_settings set value = '[\"institute.edu.in\"]' where key = 'allowed_email_domains'");
     await expect(signUp("someone@gmail.com")).rejects.toThrow(/institute email/);
     await sql("update public.app_settings set value = '[]' where key = 'allowed_email_domains'");
   });
@@ -99,7 +99,7 @@ d("migrations, roles and live Continuous Assessment", () => {
 
   it("does not let users insert profiles or role grants for themselves", async () => {
     await expect(
-      as(student, () => sql("insert into public.role_grants (email, role) values ('student@heritageit.edu.in','institute_admin')"))
+      as(student, () => sql("insert into public.role_grants (email, role) values ('student@institute.edu.in','institute_admin')"))
     ).rejects.toThrow();
   });
 
@@ -123,7 +123,7 @@ d("migrations, roles and live Continuous Assessment", () => {
         [sem.rows[0].id]
       );
       const s = await sql(
-        "insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('A Student', 'R01', 'U01', 'Student@heritageit.edu.in', auth.uid()) returning id, user_id"
+        "insert into public.students (name, institute_roll_no, university_roll_no, email, created_by) values ('A Student', 'R01', 'U01', 'Student@institute.edu.in', auth.uid()) returning id, user_id"
       );
       expect(s.rows[0].user_id).toBe(student);
       await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2)", [c.rows[0].id, s.rows[0].id]);
@@ -250,8 +250,8 @@ d("migrations, roles and live Continuous Assessment", () => {
   });
 
   it("keeps one teacher's courses and answers hidden from another teacher", async () => {
-    await sql("insert into public.role_grants (email, role) values ('teacher2@heritageit.edu.in', 'teacher')");
-    const t2 = await signUp("teacher2@heritageit.edu.in", "Other Teacher");
+    await sql("insert into public.role_grants (email, role) values ('teacher2@institute.edu.in', 'teacher')");
+    const t2 = await signUp("teacher2@institute.edu.in", "Other Teacher");
     const r = await as(t2, async () => ({
       courses: (await sql("select count(*)::int as n from public.courses")).rows[0].n,
       students: (await sql("select count(*)::int as n from public.students")).rows[0].n,

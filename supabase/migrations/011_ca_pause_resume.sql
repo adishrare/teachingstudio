@@ -1,4 +1,4 @@
--- The Teaching Studio – HITK Pilot Edition
+-- EduLoom
 -- Migration 011: Resume continues the countdown from where it stopped (3.15 state table: "Paused →
 -- Resume (timer continues from where it stopped)"). Safe to run more than once.
 --
