@@ -64,6 +64,60 @@ await step("edit: the form opens filled in, and changes are saved", async () => 
   assert.equal(await page.locator("#course-form").count(), 0);
 });
 
+await step("credits: the demo theory course shows T-3 on its card", async () => {
+  const tags = await card("Digital Signal Processing and Filters").innerText();
+  assert.match(tags, /T-3/);
+  assert.doesNotMatch(tags, /L-/);
+});
+
+await step("add an integrated course: theory and lab credit are both required, then shown as T- and L-", async () => {
+  await page.getByRole("button", { name: "Add Course" }).click();
+  const form = page.locator("#course-form");
+  await form.locator("input").nth(0).fill("Microwave Engineering");
+  await form.locator("input").nth(1).fill("ec 601");
+  await form.locator("select").first().selectOption("sessional");
+  await form.getByText("Sessional credit *").waitFor();
+  assert.equal(await form.getByText("Theory credit *").count(), 0);
+  await form.locator("select").first().selectOption("integrated");
+  await form.getByLabel("Theory credit *").fill("3");
+  await form.getByRole("button", { name: "OK & Save Course" }).click();
+  await form.getByRole("alert").getByText("Enter the lab credit.").waitFor();
+  await form.getByLabel("Lab credit *").fill("1.3");
+  await form.getByRole("button", { name: "OK & Save Course" }).click();
+  await form.getByRole("alert").getByText(/steps of 0.5/).waitFor();
+  await form.getByLabel("Lab credit *").fill("1.5");
+  await form.getByRole("button", { name: "OK & Save Course" }).click();
+  const c = card("Microwave Engineering");
+  await c.waitFor();
+  const text = await c.innerText();
+  assert.match(text, /T-3/);
+  assert.match(text, /L-1\.5/);
+});
+
+await step("credits can be edited later, and appear at the top of the course page", async () => {
+  await page.getByRole("button", { name: /^Edit EC 601/ }).click();
+  const form = page.locator("#course-form");
+  assert.equal(await form.getByLabel("Lab credit *").inputValue(), "1.5");
+  await form.getByLabel("Lab credit *").fill("2");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await card("Microwave Engineering").getByText("L-2", { exact: true }).waitFor();
+  await card("Microwave Engineering").locator("a").click();
+  await page.waitForURL(/\/course\/?\?id=/);
+  await page.getByRole("button", { name: "Overview" }).waitFor();
+  await page.getByText("T-3", { exact: true }).waitFor();
+  await page.getByText("L-2", { exact: true }).waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/course-credits-header.png`, clip: { x: 0, y: 60, width: 1280, height: 80 } });
+  await page.goBack();
+  await card("Microwave Engineering").waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/course-credits.png`, clip: { x: 440, y: 100, width: 840, height: 330 } });
+  await page.getByRole("button", { name: /^Delete EC 601/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "OK, Continue" }).click();
+  await dialog.getByPlaceholder("Paste confirmation code here").fill((await dialog.locator(".select-all").innerText()).trim());
+  await dialog.getByRole("button", { name: "OK, Delete Course" }).click();
+  await card("Microwave Engineering").waitFor({ state: "detached" });
+});
+
 await step("the edit keeps the course's data (students, COs) and survives a reload", async () => {
   await page.reload();
   const text = await card("Digital Signal Processing and Filters").innerText();
@@ -80,6 +134,9 @@ await step("changing to a type that would strand rubrics is refused with a reaso
   await page.reload();
   await page.getByRole("button", { name: /^Edit EC501/ }).click();
   await page.locator("#course-form select").first().selectOption("sessional");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("alert").getByText("Enter the sessional credit.").waitFor();
+  await page.locator("#course-form").getByLabel("Sessional credit *").fill("2");
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.getByRole("alert").getByText(/has Theory rubrics \(Viva\)/).waitFor();
   await page.getByRole("button", { name: "Cancel" }).click();

@@ -128,3 +128,12 @@ How the forum is protected:
   faculty or to selected faculty. Students never have access.
 - Anonymous questions hide the student's name from classmates; the teacher always sees it.
 - When the semester is marked ended, its course forums become read-only.
+
+---
+
+# Applying migration 009 (Course credits)
+
+Migration `009_course_credits.sql` adds the theory and lab (sessional) credit of each course. Run it
+after 008 the same way (GitHub, **Raw**, copy, **SQL Editor**, **Run**). It is safe to run again.
+It refuses credits outside 0.5 to 20 or not in steps of 0.5, a lab credit on a theory course, and a
+theory credit on a sessional course.

@@ -26,17 +26,35 @@ export const scheduleSlotSchema = z.object({
   room: z.string().min(1, "Room number is required").max(40),
 });
 
-export const courseSchema = z.object({
-  semesterId: z.string().min(1, "Select a semester"),
-  name: z.string().min(2, "Course name is required").max(120),
-  code: z.string().min(2, "Course code is required").max(30),
-  semesterNumber: z.number().int().min(1).max(12),
-  section: z.string().max(20).optional(),
-  courseType: z.enum(["theory", "sessional", "integrated"]),
-  weeklySchedule: z.array(scheduleSlotSchema).min(1, "Add at least one weekly class slot and room"),
-  internalFullMarks: z.number().min(0).max(500).optional(),
-  externalFullMarks: z.number().min(0).max(500).optional(),
-});
+const credit = z
+  .number({ invalid_type_error: "Credits must be a number." })
+  .min(0.5, "Credits must be at least 0.5.")
+  .max(20, "Credits can be at most 20.")
+  .refine((x) => Number.isInteger(x * 2), "Credits go in steps of 0.5, for example 1.5 or 3.");
+
+export const courseSchema = z
+  .object({
+    semesterId: z.string().min(1, "Select a semester"),
+    name: z.string().min(2, "Course name is required").max(120),
+    code: z.string().min(2, "Course code is required").max(30),
+    semesterNumber: z.number().int().min(1).max(12),
+    section: z.string().max(20).optional(),
+    courseType: z.enum(["theory", "sessional", "integrated"]),
+    weeklySchedule: z.array(scheduleSlotSchema).min(1, "Add at least one weekly class slot and room"),
+    internalFullMarks: z.number().min(0).max(500).optional(),
+    externalFullMarks: z.number().min(0).max(500).optional(),
+    theoryCredits: credit.optional(),
+    labCredits: credit.optional(),
+  })
+  .superRefine((c, ctx) => {
+    // Credits are required: theory credit for theory, sessional credit for sessional, both for integrated.
+    if (c.courseType !== "sessional" && c.theoryCredits === undefined)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["theoryCredits"], message: "Enter the theory credit." });
+    if (c.courseType === "sessional" && c.labCredits === undefined)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["labCredits"], message: "Enter the sessional credit." });
+    if (c.courseType === "integrated" && c.labCredits === undefined)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["labCredits"], message: "Enter the lab credit." });
+  });
 
 export const studentSchema = z.object({
   name: z.string().min(2, "Student name is required").max(120),

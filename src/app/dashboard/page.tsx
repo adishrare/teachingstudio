@@ -13,6 +13,8 @@ import {
   type ScheduleSlot,
   type WorkspaceState,
   removeCourses,
+  creditFields,
+  creditTags,
 } from "@/lib/store";
 import { deriveYearOfStudy } from "@/lib/assessment-framework";
 import { academicYearSchema, courseSchema, semesterSchema } from "@/lib/validation";
@@ -54,6 +56,8 @@ export default function DashboardPage() {
   const [courseSection, setCourseSection] = useState("A");
   const [courseType, setCourseType] = useState<"theory" | "sessional" | "integrated">("theory");
   const [internalMarks, setInternalMarks] = useState("30");
+  const [theoryCredit, setTheoryCredit] = useState("");
+  const [labCredit, setLabCredit] = useState("");
   const [externalMarks, setExternalMarks] = useState("70");
   const [scheduleSlots, setScheduleSlots] = useState<ScheduleSlot[]>([
     { day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" },
@@ -276,6 +280,8 @@ export default function DashboardPage() {
     setCourseSemNo(5);
     setCourseSection("A");
     setCourseType("theory");
+    setTheoryCredit("");
+    setLabCredit("");
     setInternalMarks("30");
     setExternalMarks("70");
     setScheduleSlots([DEFAULT_SLOT]);
@@ -290,6 +296,8 @@ export default function DashboardPage() {
     setCourseSemNo(c.semesterNumber);
     setCourseSection(c.section ?? "");
     setCourseType(c.courseType);
+    setTheoryCredit(c.theoryCredits !== undefined ? String(c.theoryCredits) : "");
+    setLabCredit(c.labCredits !== undefined ? String(c.labCredits) : "");
     setInternalMarks(c.internalFullMarks !== undefined ? String(c.internalFullMarks) : "");
     setExternalMarks(c.externalFullMarks !== undefined ? String(c.externalFullMarks) : "");
     setScheduleSlots(c.weeklySchedule.length ? c.weeklySchedule.map((x) => ({ ...x })) : [DEFAULT_SLOT]);
@@ -320,6 +328,9 @@ export default function DashboardPage() {
       })),
       internalFullMarks: internalMarks ? Number(internalMarks) : undefined,
       externalFullMarks: externalMarks ? Number(externalMarks) : undefined,
+      // Only the credits that belong to the course type are kept.
+      theoryCredits: creditFields(courseType).theory && theoryCredit.trim() ? Number(theoryCredit) : undefined,
+      labCredits: creditFields(courseType).lab && labCredit.trim() ? Number(labCredit) : undefined,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Invalid course details.");
@@ -351,6 +362,8 @@ export default function DashboardPage() {
       weeklySchedule: parsed.data.weeklySchedule,
       internalFullMarks: parsed.data.internalFullMarks,
       externalFullMarks: parsed.data.externalFullMarks,
+      theoryCredits: parsed.data.theoryCredits,
+      labCredits: parsed.data.labCredits,
     };
 
     updateState({
@@ -667,7 +680,7 @@ export default function DashboardPage() {
           </div>
 
           {showCourseForm && (
-            <form id="course-form" onSubmit={handleAddCourse} className="mt-5 grid gap-3 rounded-xl bg-mist/60 p-4 dark:bg-dark-bg sm:grid-cols-3">
+            <form id="course-form" noValidate onSubmit={handleAddCourse} className="mt-5 grid gap-3 rounded-xl bg-mist/60 p-4 dark:bg-dark-bg sm:grid-cols-3">
               <h3 className="sm:col-span-3 text-sm font-bold">{editingCourseId ? "Edit course" : "New course"}</h3>
               {error && (
                 <p role="alert" className="sm:col-span-3 text-xs font-medium text-rose">
@@ -727,6 +740,40 @@ export default function DashboardPage() {
                   onChange={(e) => setCourseSection(e.target.value)}
                   className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
                 />
+              </div>
+              <div className={courseType === "integrated" ? "grid grid-cols-2 gap-2" : ""}>
+                {creditFields(courseType).theory && (
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-bold">Theory credit *</span>
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={20}
+                      step={0.5}
+                      inputMode="decimal"
+                      placeholder="e.g. 3"
+                      value={theoryCredit}
+                      onChange={(e) => setTheoryCredit(e.target.value)}
+                      className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                    />
+                  </label>
+                )}
+                {creditFields(courseType).lab && (
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-bold">{courseType === "sessional" ? "Sessional credit *" : "Lab credit *"}</span>
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={20}
+                      step={0.5}
+                      inputMode="decimal"
+                      placeholder="e.g. 1.5"
+                      value={labCredit}
+                      onChange={(e) => setLabCredit(e.target.value)}
+                      className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                    />
+                  </label>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -852,8 +899,14 @@ export default function DashboardPage() {
                   >
                     <Link href={`/course/?id=${encodeURIComponent(c.id)}`} className="flex-1 p-5 pb-3">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="rounded-lg bg-sage-tint px-2.5 py-1 text-xs font-bold text-deep-sage">
-                        {c.code}
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-lg bg-sage-tint px-2.5 py-1 text-xs font-bold text-deep-sage">{c.code}</span>
+                        {creditTags(c).map((t) => (
+                          <span key={t} title={t.startsWith("T") ? "Theory credit" : c.courseType === "sessional" ? "Sessional credit" : "Lab credit"} className="rounded-lg border border-line px-2 py-0.5 text-xs font-bold tabular-nums">
+                            {t}
+                          </span>
+                        ))}
+                        {creditTags(c).length === 0 && <span className="text-[11px] text-muted">Credits not set</span>}
                       </span>
                       <span className="text-[11px] font-bold uppercase text-muted">
                         {c.courseType} · Yr {c.yearOfStudy}

@@ -30,6 +30,7 @@ import {
   cleanText,
   createId,
   type WorkspaceState,
+  creditTags,
 } from "@/lib/store";
 import { courseOutcomeSchema, studentSchema } from "@/lib/validation";
 import { SyllabusPanel } from "@/components/course/SyllabusPanel";
@@ -290,8 +291,15 @@ function CourseWorkspaceInner() {
         <Link href="/dashboard/" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Academic Workspace
         </Link>
-        <span className="text-xs font-medium text-muted">
-          Year {course.yearOfStudy}, {course.courseType.toLowerCase()} course
+        <span className="flex items-center gap-2 text-xs font-medium text-muted">
+          {creditTags(course).map((t) => (
+            <span key={t} title={t.startsWith("T") ? "Theory credit" : course.courseType === "sessional" ? "Sessional credit" : "Lab credit"} className="rounded-md border border-line px-2 py-0.5 font-bold tabular-nums text-ink">
+              {t}
+            </span>
+          ))}
+          <span>
+            Year {course.yearOfStudy}, {course.courseType.toLowerCase()} course
+          </span>
         </span>
       </div>
 
