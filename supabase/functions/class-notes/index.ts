@@ -1,0 +1,831 @@
+// EduLoom — Edge Function "class-notes" (CA-19, CA-20, SM-19 to SM-32, 5.1 Speech to text, 5.4).
+//
+// One self-contained file, so it can be pasted into the Supabase dashboard editor.
+//
+// Tasks (all for the teacher of the course only, with the teacher's own token so row-level security
+// applies to every read and write):
+//   transcribe  one ~10-minute audio segment → Groq Whisper Large v3 (the largest Whisper model; free
+//               tier: 20 requests/min, 2,000/day, 7,200 audio s/hour, 28,800 audio s/day, 25 MB a file).
+//               Timestamped segments in lecture time are saved on the segment row.
+//   note        transcript + slides/PDF text + teaching-style card → class note in Markdown (Gemini;
+//               Groq only when the whole request is small enough for its 8,000 tokens a minute).
+//               Student names from the course roster are removed first (AI-3, SM-32).
+//   style       draft the teaching-style card from this course's transcripts (SM-25), or propose
+//               changes to it from the teacher's edits of approved notes (SM-26).
+//
+// Token economy (Appendix B.8): every request is ordered fixed → variable — rules, style card, course,
+// slides, transcript, then the short task — so the provider's implicit prompt cache can reuse the prefix.
+// The transcript is sent as ~30-second paragraphs with one time stamp each, not per Whisper segment.
+
+// ----------------------------------------------------------------------------------------------
+// Pure parts (unit-tested)
+// ----------------------------------------------------------------------------------------------
+
+export const WHISPER_MODEL = "whisper-large-v3";
+export const MAX_SEGMENT_BYTES = 25 * 1024 * 1024;
+
+export interface Seg {
+  /** Start and end in lecture seconds. */
+  s: number;
+  e: number;
+  t: string;
+  /** 1 when Whisper was unsure (low confidence or probably not speech). */
+  u?: 1;
+}
+
+function clean(v: unknown, max = 300): string {
+  return String(v ?? "")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .trim()
+    .slice(0, max);
+}
+
+/** 75 → "1:15"; 3725 → "1:02:05". */
+export function fmtTime(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+
+/**
+ * Whisper's prompt (at most 224 tokens) steers spelling: course name, topic titles and CO wording give
+ * it the technical vocabulary of the lecture ("Laplace", "region of convergence", "Smith chart").
+ */
+export function whisperPrompt(courseName: string, topics: string[], terms: string[] = []): string {
+  const parts = [clean(courseName, 120), ...topics.map((t) => clean(t, 120)), ...terms.map((t) => clean(t, 60))].filter(Boolean);
+  let out = "Engineering lecture. ";
+  for (const p of parts) {
+    if ((out + p + ". ").length > 700) break;
+    out += `${p}. `;
+  }
+  return out.trim();
+}
+
+interface WhisperSegment {
+  start: number;
+  end: number;
+  text: string;
+  avg_logprob?: number;
+  no_speech_prob?: number;
+  compression_ratio?: number;
+}
+
+/** Whisper's segments, moved to lecture time and marked where Whisper was unsure. */
+export function toLectureSegments(segments: WhisperSegment[], offset: number): Seg[] {
+  const out: Seg[] = [];
+  for (const g of segments ?? []) {
+    const t = clean(g.text, 2000);
+    if (!t) continue;
+    const unsure =
+      (g.no_speech_prob ?? 0) > 0.6 || (g.avg_logprob ?? 0) < -1.0 || (g.compression_ratio ?? 0) > 2.4;
+    out.push({ s: +(offset + g.start).toFixed(2), e: +(offset + g.end).toFixed(2), t, ...(unsure ? { u: 1 as const } : {}) });
+  }
+  return out;
+}
+
+const COMMON = new Set(
+  "the and for are but not you all any can had her was one our out day get has him his how man new now old see two way who boy did its let put say she too use ray sun son may will just like well rose hope joy faith grace bill mark john".split(" ")
+);
+
+/**
+ * Remove student names before the transcript goes to AI (AI-3, SM-32). Full names are removed in any
+ * case; single first or last names only when written with a capital (as Whisper writes names), at least
+ * three letters long and not a common word — so "ray optics" stays, "Ray, answer this" does not.
+ */
+export function removeNames(text: string, names: string[]): { text: string; removed: number } {
+  let removed = 0;
+  let out = text;
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const full = [...new Set(names.map((n) => n.replace(/\s+/g, " ").trim()).filter((n) => n.length >= 3))].sort((a, b) => b.length - a.length);
+  for (const n of full) {
+    out = out.replace(new RegExp(`(?<![\\p{L}])${esc(n)}(?![\\p{L}])`, "giu"), () => {
+      removed++;
+      return "[student]";
+    });
+  }
+  const parts = new Set<string>();
+  for (const n of full) for (const p of n.split(" ")) if (p.length >= 3 && !COMMON.has(p.toLowerCase())) parts.add(p);
+  for (const p of [...parts].sort((a, b) => b.length - a.length)) {
+    const cap = p[0]!.toUpperCase() + p.slice(1).toLowerCase();
+    out = out.replace(new RegExp(`(?<![\\p{L}])${esc(cap)}(?![\\p{L}])`, "gu"), () => {
+      removed++;
+      return "[student]";
+    });
+  }
+  return { text: out, removed };
+}
+
+/**
+ * The transcript as the model reads it: paragraphs of about 30 seconds, each with its start time.
+ * Unclear passages keep their own line, marked "?", so the note can flag them with their time (SM-28).
+ */
+export function transcriptBlock(segs: Seg[], paragraphSeconds = 30): string {
+  const lines: string[] = [];
+  let start = -1;
+  let buf: string[] = [];
+  const flush = () => {
+    if (buf.length) lines.push(`[${fmtTime(start)}] ${buf.join(" ")}`);
+    buf = [];
+    start = -1;
+  };
+  for (const g of segs) {
+    if (g.u) {
+      flush();
+      lines.push(`[${fmtTime(g.s)} ?] ${g.t}`);
+      continue;
+    }
+    if (start < 0) start = g.s;
+    buf.push(g.t);
+    if (g.e - start >= paragraphSeconds) flush();
+  }
+  flush();
+  return lines.join("\n");
+}
+
+/** Page-id label of a material: the same as in the question generator ("m" + 5 hex digits). */
+export function materialLabel(id: string): string {
+  return `m${id.replace(/[^0-9a-f]/gi, "").slice(0, 5).toLowerCase()}`;
+}
+
+/** Slides/PDF text with a page id before each page, capped, page furniture dropped. */
+export function slidesBlock(items: { id: string; title: string; pages: string[] }[], maxChars = 60000): string {
+  const out: string[] = [];
+  let budget = maxChars;
+  for (const it of items) {
+    const label = materialLabel(it.id);
+    out.push(`# ${label}: ${clean(it.title, 200)} (${it.pages.length} page${it.pages.length === 1 ? "" : "s"})`);
+    it.pages.forEach((p, i) => {
+      if (budget <= 0) return;
+      const body = p
+        .split(/\n+/)
+        .map((l) => l.replace(/\s+/g, " ").trim())
+        .filter((l) => l && !/^(slide|page)?\s*\d{1,3}(\s*(of|\/)\s*\d{1,3})?$/i.test(l))
+        .join(" / ");
+      if (!body) return;
+      const pid = it.pages.length > 1 ? `${label}-p${i + 1}` : label;
+      const chunk = `[${pid}] ${body}`.slice(0, Math.min(budget, 3000));
+      budget -= chunk.length;
+      out.push(chunk);
+    });
+  }
+  return out.join("\n");
+}
+
+export interface StylePrefs {
+  depth?: "brief" | "standard" | "detailed";
+  tone?: "formal" | "friendly";
+  length?: "short" | "medium" | "long";
+  derivations?: boolean;
+  examples?: boolean;
+  diagrams?: boolean;
+  practice?: boolean;
+  language?: "en" | "bn" | "as spoken";
+}
+
+export function styleBlock(card: string, prefs: StylePrefs): string {
+  const p: string[] = [];
+  if (prefs.depth) p.push(`depth: ${prefs.depth}`);
+  if (prefs.tone) p.push(`tone: ${prefs.tone}`);
+  if (prefs.length) p.push(`length: ${prefs.length}`);
+  if (prefs.derivations !== undefined) p.push(`full derivations: ${prefs.derivations ? "yes" : "no"}`);
+  if (prefs.examples !== undefined) p.push(`solved examples: ${prefs.examples ? "yes" : "no"}`);
+  if (prefs.diagrams !== undefined) p.push(`diagrams and figures: ${prefs.diagrams ? "yes" : "only where essential"}`);
+  if (prefs.practice !== undefined) p.push(`practice questions: ${prefs.practice ? "yes" : "no"}`);
+  p.push(`note language: ${prefs.language === "bn" ? "Bengali" : prefs.language === "as spoken" ? "as spoken in class" : "English"}`);
+  const c = clean(card, 4000);
+  return `TEACHING STYLE CARD\n${c || "(none yet: write in a clear, friendly lecture-note style)"}\nPREFERENCES: ${p.join("; ")}`;
+}
+
+export const CLASSNOTE_RULES = `You turn one engineering lecture into the class note the teacher would have written.
+You receive, in order: the teacher's style card, the course, the slides/PDF text shown in class (each page has an id like [m3fa2c-p4]), the lecture transcript with times ([12:34]; "?" marks unclear speech), and the task.
+
+FAITHFULNESS (most important)
+- Follow what the teacher actually said, in the order taught, in the teacher's style. Not a textbook summary.
+- Use only the transcript, the slides and the teacher's instruction. Never invent facts, values, names, data or references.
+- Where you must fill a gap (a skipped algebra step, a missing definition), put the addition in a "> [!ai]" box so the teacher can check it.
+- Where speech is unclear or garbled, write "> [!unclear mm:ss]" with what is missing. Do not guess.
+- Ignore classroom management (attendance, noise, "[student]" mentions, jokes unrelated to the topic).
+- Spoken Bengali or mixed Bengali–English is translated faithfully into the note language; keep the teacher's technical terms.
+
+FORMAT: Markdown only, no preamble.
+# <lecture title>
+*<date> · <course code> · Topics: … · COs: …*
+## After this lecture you should be able to
+- 2–4 outcomes, each starting with a verb.
+## <one section per part of the lecture, in the order taught> {src: <slide ids or "board">; <mm:ss>}
+Definitions and key statements in **bold**. Derivations step by step as the teacher did them, one step per display equation.
+## Summary
+## Practice questions
+1. … **[CO2 · BL3]**  (3–5 questions, tagged with the course's CO codes and Bloom's levels 1–6)
+
+EQUATIONS: LaTeX in $…$ (inline) and $$…$$ (display, on its own lines).
+
+BOXES (a blockquote whose first line is the tag):
+> [!emphasis]  what the teacher stressed ("this is important", "students often make this mistake")
+> [!example]   a solved example from the lecture, with its steps
+> [!analogy]   the teacher's analogy or everyday example
+> [!ai]        your own short addition (see above)
+> [!unclear 12:34]
+
+FIGURES: add one wherever a picture helps a student. Use exactly these fenced blocks:
+\`\`\`slide
+{"page": "m3fa2c-p4", "caption": "…"}
+\`\`\`
+  a slide or PDF page from the list, by its exact id. Prefer this when the slide already shows the figure.
+\`\`\`plot
+{"title": "…", "x": {"label": "t (s)", "min": -4, "max": 4}, "y": {"label": "x(t)"}, "curves": [{"expr": "exp(-abs(x))", "label": "…"}]}
+\`\`\`
+  a graph of up to 4 functions of x. expr may use + - * / ^ ( ), numbers, x, pi, e and sin cos tan asin acos atan sinh cosh tanh exp ln log10 sqrt abs sign floor ceil min max u (unit step) rect sinc (sin(pi x)/(pi x)).
+\`\`\`mermaid
+flowchart LR
+  A[Input x(n)] --> B[System h(n)] --> C[Output y(n)]
+\`\`\`
+  block diagrams, signal flow, processes, classifications, state machines. Plain labels in [ ], no styling, no HTML.
+\`\`\`figure
+{"description": "what should be drawn", "source": "slide id or mm:ss"}
+\`\`\`
+  when a drawing is needed that the blocks above cannot show faithfully (a circuit, a field pattern, a device cross-section). The teacher will add it.
+
+Every ## section ends its heading with the source tag {src: …; mm:ss} so students can jump to that part of the lecture.`;
+
+export interface NoteTaskSpec {
+  title: string;
+  date: string;
+  courseCode: string;
+  topics: string[];
+  instruction: string;
+}
+
+export function noteTaskBlock(t: NoteTaskSpec): string {
+  return [
+    "TASK",
+    `Write the class note for the lecture "${clean(t.title, 200) || "Lecture"}" of ${clean(t.date, 20)} (${clean(t.courseCode, 20)}).`,
+    t.topics.length ? `Topics covered: ${t.topics.map((x) => clean(x, 150)).join("; ")}.` : "",
+    t.instruction ? `The teacher's instruction (follow it): ${clean(t.instruction, 1000)}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export interface CoInfo {
+  code: string;
+  statement: string;
+  bloom: number;
+}
+
+export function courseBlock(code: string, name: string, cos: CoInfo[]): string {
+  return `COURSE ${clean(code, 20)}: ${clean(name, 200)}\nCOs:\n${cos.map((c) => `${clean(c.code, 10)} (BL${c.bloom}): ${clean(c.statement, 300)}`).join("\n") || "(none)"}`;
+}
+
+/**
+ * Accept the model's note: strip a wrapping code fence, require a title and some body, and turn any
+ * figure block whose JSON does not parse into a "figure" placeholder so the page never breaks.
+ */
+export function checkNote(raw: string): { ok: true; md: string; warnings: string[] } | { ok: false; reason: string } {
+  let md = String(raw ?? "").trim();
+  const wrapped = md.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/i);
+  if (wrapped) md = wrapped[1]!.trim();
+  if (md.length < 300) return { ok: false, reason: "The note came back empty or too short." };
+  if (!/^#\s+\S/m.test(md)) md = `# Class note\n\n${md}`;
+  const warnings: string[] = [];
+  md = md.replace(/```(slide|plot|figure)\s*\n([\s\S]*?)```/g, (all, kind: string, body: string) => {
+    try {
+      JSON.parse(body);
+      return all;
+    } catch {
+      warnings.push(`A ${kind} block could not be read and was turned into a placeholder.`);
+      return "```figure\n" + JSON.stringify({ description: `${kind}: ${body.replace(/\s+/g, " ").trim().slice(0, 300)}` }) + "\n```";
+    }
+  });
+  return { ok: true, md: md.slice(0, 100000), warnings };
+}
+
+export const STYLE_RULES = `You describe how one teacher teaches, as a short "style card" that another writer will follow to write class notes that sound like this teacher.
+Write 250–400 words of plain sentences under these headings: Introducing a topic; Explaining and deriving; Examples and analogies; Emphasis; Notation and units; Language; Note layout.
+Base every statement on the evidence given (transcripts, the teacher's edits, the preferences). Quote typical phrases briefly. Do not praise. Do not mention students by name.`;
+
+/** Line-level changes between the AI draft and the approved note, for SM-26. Short and cheap. */
+export function editSummary(draft: string, approved: string, maxChars = 3000): string {
+  const a = draft.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  const b = approved.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  const inA = new Set(a);
+  const inB = new Set(b);
+  const removed = a.filter((l) => !inB.has(l)).map((l) => `- ${l}`);
+  const added = b.filter((l) => !inA.has(l)).map((l) => `+ ${l}`);
+  return [...removed, ...added].join("\n").slice(0, maxChars);
+}
+
+// ----------------------------------------------------------------------------------------------
+// Deno only (Supabase Edge Runtime)
+// ----------------------------------------------------------------------------------------------
+declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+interface Usage {
+  provider: string;
+  model: string;
+  input: number;
+  cached: number;
+  output: number;
+  audio?: number;
+}
+
+interface Ctx {
+  url: string;
+  anon: string;
+  auth: string;
+  courseId: string;
+  usage: Usage[];
+}
+
+class AiError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public retryAfter?: number
+  ) {
+    super(message);
+  }
+}
+
+async function rest<T>(c: Ctx, path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${c.url}/rest/v1/${path}`, {
+    ...init,
+    headers: { apikey: c.anon, Authorization: c.auth, "Content-Type": "application/json", ...(init.headers ?? {}) },
+  });
+  if (!res.ok) throw new Error(`db ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const t = await res.text();
+  return (t ? JSON.parse(t) : null) as T;
+}
+
+const inList = (ids: string[]) => `(${ids.map((i) => `"${i.replace(/"/g, "")}"`).join(",")})`;
+const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
+
+async function logUsage(c: Ctx, task: string, u: Usage | null) {
+  try {
+    await rest(c, "ai_usage", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        course_id: c.courseId,
+        task,
+        provider: u?.provider ?? "cache",
+        model: u?.model ?? "",
+        input_tokens: u?.input ?? 0,
+        cached_tokens: u?.cached ?? 0,
+        output_tokens: u?.output ?? 0,
+        audio_seconds: Math.round(u?.audio ?? 0),
+        cache_hit: !u,
+      }),
+    });
+  } catch {
+    /* the meter must never stop the work */
+  }
+}
+
+/** Retry time from Gemini's 429 body, and whether it is the daily limit. */
+function geminiRetry(body: string): { daily: boolean; seconds: number } {
+  const daily = /PerDay|per day|daily/i.test(body);
+  const m = body.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
+  return { daily, seconds: m ? Math.ceil(Number(m[1])) : daily ? 3600 : 30 };
+}
+
+interface Prompt {
+  system: string;
+  parts: string[];
+  json?: boolean;
+  maxOutput?: number;
+}
+
+async function callGemini(key: string, model: string, p: Prompt): Promise<{ text: string; usage: Usage }> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: p.system }] },
+      contents: [{ role: "user", parts: p.parts.map((text) => ({ text })) }],
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: p.maxOutput ?? 16000,
+        ...(p.json ? { responseMimeType: "application/json" } : {}),
+      },
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    if (res.status === 429) {
+      const r = geminiRetry(body);
+      throw new AiError(r.daily ? "daily_limit" : "rate_limited", `Gemini 429: ${body.slice(0, 300)}`, r.seconds);
+    }
+    throw new AiError("ai_failed", `Gemini ${res.status}: ${body.slice(0, 300)}`);
+  }
+  const d = await res.json();
+  const text = d?.candidates?.[0]?.content?.parts?.map((x: { text?: string; thought?: boolean }) => (x.thought ? "" : x.text ?? "")).join("") ?? "";
+  const m = d?.usageMetadata ?? {};
+  return {
+    text,
+    usage: {
+      provider: "gemini",
+      model,
+      input: m.promptTokenCount ?? 0,
+      cached: m.cachedContentTokenCount ?? 0,
+      output: (m.candidatesTokenCount ?? 0) + (m.thoughtsTokenCount ?? 0),
+    },
+  };
+}
+
+async function callGroq(key: string, model: string, p: Prompt): Promise<{ text: string; usage: Usage }> {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model,
+      temperature: 0.3,
+      max_completion_tokens: Math.min(p.maxOutput ?? 8000, 8000),
+      ...(p.json ? { response_format: { type: "json_object" } } : {}),
+      messages: [
+        { role: "system", content: p.system },
+        { role: "user", content: p.parts.join("\n\n") },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    if (res.status === 429) throw new AiError("rate_limited", `Groq 429: ${body.slice(0, 300)}`, Math.min(65, Number(res.headers.get("retry-after")) || 30));
+    throw new AiError("ai_failed", `Groq ${res.status}: ${body.slice(0, 300)}`);
+  }
+  const d = await res.json();
+  const u = d?.usage ?? {};
+  return {
+    text: d?.choices?.[0]?.message?.content ?? "",
+    usage: { provider: "groq", model, input: u.prompt_tokens ?? 0, cached: u.prompt_tokens_details?.cached_tokens ?? 0, output: u.completion_tokens ?? 0 },
+  };
+}
+
+/**
+ * Gemini first (teaching material and name-removed transcripts may go there, AI-6). Groq only when the
+ * whole request fits its free 8,000 tokens a minute (about 24,000 characters), otherwise the teacher
+ * is asked to wait for Gemini (AI-1).
+ */
+async function ask(c: Ctx, task: string, p: Prompt): Promise<{ text: string; model: string }> {
+  const gk = Deno.env.get("GEMINI_API_KEY");
+  const qk = Deno.env.get("GROQ_API_KEY");
+  if (!gk && !qk) throw new AiError("ai_not_configured", "No GEMINI_API_KEY or GROQ_API_KEY secret.");
+  const size = p.system.length + p.parts.reduce((n, x) => n + x.length, 0);
+  const errors: AiError[] = [];
+  if (gk) {
+    try {
+      const model = Deno.env.get("GEMINI_NOTES_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
+      const r = await callGemini(gk, model, p);
+      c.usage.push(r.usage);
+      await logUsage(c, task, r.usage);
+      return { text: r.text, model };
+    } catch (e) {
+      errors.push(e instanceof AiError ? e : new AiError("ai_failed", e instanceof Error ? e.message : String(e)));
+    }
+  }
+  if (qk && size <= 24000) {
+    try {
+      const model = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b";
+      const r = await callGroq(qk, model, p);
+      c.usage.push(r.usage);
+      await logUsage(c, task, r.usage);
+      return { text: r.text, model };
+    } catch (e) {
+      errors.push(e instanceof AiError ? e : new AiError("ai_failed", e instanceof Error ? e.message : String(e)));
+    }
+  } else if (!gk) {
+    throw new AiError("needs_gemini", "This lecture is too long for Groq's free limit; add GEMINI_API_KEY.");
+  }
+  const pick = errors.find((e) => e.code === "rate_limited") ?? errors.find((e) => e.code === "daily_limit") ?? errors[0];
+  throw new AiError(pick?.code ?? "ai_failed", errors.map((e) => e.message).join(" | ").slice(0, 600), pick?.retryAfter);
+}
+
+interface RecordingRow {
+  id: string;
+  course_id: string;
+  lecture_date: string;
+  title: string;
+  topic_ids: string[];
+  language: string;
+}
+
+interface SegmentRow {
+  recording_id: string;
+  idx: number;
+  storage_path: string | null;
+  mime: string;
+  bytes: number;
+  offset_s: number;
+  duration_s: number;
+  transcript: Seg[] | null;
+}
+
+async function recording(c: Ctx, id: string): Promise<RecordingRow> {
+  const rows = await rest<RecordingRow[]>(c, `lecture_recordings?id=eq.${id}&course_id=eq.${c.courseId}&select=id,course_id,lecture_date,title,topic_ids,language`);
+  if (!rows[0]) throw new AiError("not_found", "Recording not found.");
+  return rows[0];
+}
+
+async function topicTitles(c: Ctx, ids: string[]): Promise<string[]> {
+  const uuids = ids.filter(isUuid);
+  if (!uuids.length) return [];
+  const out = new Map<string, string>();
+  for (const t of await rest<{ id: string; title: string }[]>(c, `topics?id=in.${inList(uuids)}&select=id,title`)) out.set(t.id, t.title);
+  for (const t of await rest<{ id: string; title: string }[]>(c, `material_topics?id=in.${inList(uuids)}&select=id,title`)) out.set(t.id, t.title);
+  return uuids.map((i) => out.get(i)).filter((x): x is string => Boolean(x));
+}
+
+async function courseInfo(c: Ctx) {
+  const [course] = await rest<{ code: string; name: string }[]>(c, `courses?id=eq.${c.courseId}&select=code,name`);
+  const cos = await rest<{ code: string; statement: string; bloom_level: number }[]>(c, `course_outcomes?course_id=eq.${c.courseId}&select=code,statement,bloom_level&order=code`);
+  return { code: course?.code ?? "", name: course?.name ?? "", cos: cos.map((x) => ({ code: x.code, statement: x.statement, bloom: x.bloom_level })) };
+}
+
+// ---- transcribe -------------------------------------------------------------------------------
+
+async function transcribeTask(c: Ctx, recordingId: string, idx: number, force: boolean) {
+  const rec = await recording(c, recordingId);
+  const [seg] = await rest<SegmentRow[]>(c, `lecture_segments?recording_id=eq.${recordingId}&idx=eq.${idx}&select=*`);
+  if (!seg || !seg.storage_path) throw new AiError("not_found", "Audio segment not found.");
+  if (seg.transcript && !force) {
+    await logUsage(c, "transcribe", null);
+    return { ok: true, cached: true, transcript: seg.transcript };
+  }
+  const key = Deno.env.get("GROQ_API_KEY");
+  if (!key) throw new AiError("needs_groq", "Transcription needs GROQ_API_KEY (Groq Whisper, free).");
+
+  const audio = await fetch(`${c.url}/storage/v1/object/lectures/${seg.storage_path.split("/").map(encodeURIComponent).join("/")}`, {
+    headers: { apikey: c.anon, Authorization: c.auth },
+  });
+  if (!audio.ok) throw new AiError("not_found", `Audio file could not be read (${audio.status}).`);
+  const blob = await audio.blob();
+  if (blob.size > MAX_SEGMENT_BYTES) throw new AiError("too_large", "This audio segment is over 25 MB.");
+
+  const { name: courseName, cos } = await courseInfo(c);
+  const topics = await topicTitles(c, rec.topic_ids);
+  const form = new FormData();
+  const ext = seg.mime.includes("mp4") || seg.mime.includes("m4a") ? "m4a" : seg.mime.includes("mpeg") || seg.mime.includes("mp3") ? "mp3" : seg.mime.includes("wav") ? "wav" : seg.mime.includes("ogg") ? "ogg" : "webm";
+  form.append("file", new File([blob], `segment-${idx}.${ext}`, { type: seg.mime }));
+  const model = Deno.env.get("GROQ_STT_MODEL") ?? WHISPER_MODEL;
+  form.append("model", model);
+  form.append("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "segment");
+  form.append("temperature", "0");
+  if (rec.language !== "auto") form.append("language", rec.language);
+  form.append("prompt", whisperPrompt(courseName, topics, cos.map((x) => x.statement.split(/[,.;:]/)[0] ?? "").slice(0, 6)));
+
+  const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` },
+    body: form,
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    if (res.status === 429) {
+      const daily = /per day|\bASD\b|audio seconds per day|RPD/i.test(body);
+      throw new AiError(daily ? "daily_limit" : "rate_limited", `Groq Whisper 429: ${body.slice(0, 300)}`, daily ? 3600 : Math.min(120, Number(res.headers.get("retry-after")) || 60));
+    }
+    throw new AiError("ai_failed", `Groq Whisper ${res.status}: ${body.slice(0, 300)}`);
+  }
+  const d = await res.json();
+  const transcript = toLectureSegments(d?.segments ?? [], Number(seg.offset_s) || 0);
+  const usage: Usage = { provider: "groq", model, input: 0, cached: 0, output: 0, audio: Number(d?.duration ?? seg.duration_s ?? 0) };
+  c.usage.push(usage);
+  await logUsage(c, "transcribe", usage);
+  await rest(c, `lecture_segments?recording_id=eq.${recordingId}&idx=eq.${idx}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({
+      transcript,
+      detected_language: clean(d?.language, 20) || null,
+      duration_s: Number(d?.duration ?? seg.duration_s ?? 0),
+      transcribed_at: new Date().toISOString(),
+      edited: false,
+    }),
+  });
+  return { ok: true, cached: false, transcript, language: d?.language ?? null };
+}
+
+// ---- note -------------------------------------------------------------------------------------
+
+async function transcriptOf(c: Ctx, recordingId: string): Promise<{ segs: Seg[]; missing: number[] }> {
+  const rows = await rest<SegmentRow[]>(c, `lecture_segments?recording_id=eq.${recordingId}&select=idx,transcript&order=idx`);
+  const missing = rows.filter((r) => !r.transcript).map((r) => r.idx);
+  return { segs: rows.flatMap((r) => r.transcript ?? []), missing };
+}
+
+/** The names of the course's students (through enrolments), to remove them from the transcript. */
+async function rosterNames(c: Ctx): Promise<string[]> {
+  const rows = await rest<{ students: { name: string } | { name: string }[] | null }[]>(c, `course_enrollments?course_id=eq.${c.courseId}&select=students(name)`);
+  return rows.flatMap((r) => (Array.isArray(r.students) ? r.students : r.students ? [r.students] : [])).map((s) => s.name);
+}
+
+async function styleOf(c: Ctx): Promise<{ card: string; prefs: StylePrefs }> {
+  const rows = await rest<{ card: string; prefs: StylePrefs }[]>(c, "teaching_styles?select=card,prefs");
+  return rows[0] ?? { card: "", prefs: {} };
+}
+
+async function slidesOf(c: Ctx, materialIds: string[]): Promise<{ id: string; title: string; pages: string[] }[]> {
+  const ids = materialIds.filter(isUuid).slice(0, 20);
+  if (!ids.length) return [];
+  const mats = await rest<{ id: string; title: string; kind: string; note_text: string | null; current_version: number }[]>(
+    c,
+    `materials?id=in.${inList(ids)}&course_id=eq.${c.courseId}&select=id,title,kind,note_text,current_version`
+  );
+  const texts = await rest<{ material_id: string; version: number; pages: string[] }[]>(c, `material_texts?material_id=in.${inList(ids)}&select=material_id,version,pages`);
+  return mats.flatMap((m) => {
+    if (m.kind === "note" && m.note_text) return [{ id: m.id, title: m.title, pages: [m.note_text.slice(0, 20000)] }];
+    const t = texts.filter((x) => x.material_id === m.id).sort((a, b) => b.version - a.version)[0];
+    return t ? [{ id: m.id, title: m.title, pages: t.pages }] : [];
+  });
+}
+
+async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[]; topicIds: string[]; instruction: string; replaceNoteId?: string }) {
+  const rec = await recording(c, b.recordingId);
+  const { segs, missing } = await transcriptOf(c, rec.id);
+  if (missing.length) throw new AiError("not_transcribed", `Transcribe all parts first (missing ${missing.length}).`);
+  if (!segs.length) throw new AiError("empty_transcript", "The transcript is empty.");
+
+  const topicIds = b.topicIds.length ? b.topicIds : rec.topic_ids;
+  const [course, topics, style, slides, names] = await Promise.all([
+    courseInfo(c),
+    topicTitles(c, topicIds),
+    styleOf(c),
+    slidesOf(c, b.materialIds),
+    rosterNames(c),
+  ]);
+  const scrubbed = removeNames(transcriptBlock(segs), names);
+
+  const p: Prompt = {
+    system: CLASSNOTE_RULES,
+    parts: [
+      styleBlock(style.card, style.prefs),
+      courseBlock(course.code, course.name, course.cos),
+      slides.length ? `SLIDES AND FILES SHOWN IN CLASS\n${slidesBlock(slides)}` : "SLIDES AND FILES SHOWN IN CLASS\n(none: the lecture was on the board)",
+      `TRANSCRIPT (times are mm:ss from the start of the lecture)\n${scrubbed.text}`,
+      noteTaskBlock({ title: rec.title || topics.join(", "), date: rec.lecture_date, courseCode: course.code, topics, instruction: b.instruction }),
+    ],
+    maxOutput: 16000,
+  };
+  const r = await ask(c, "classnote", p);
+  const checked = checkNote(r.text);
+  if (!checked.ok) throw new AiError("ai_failed", checked.reason);
+
+  const row = {
+    course_id: c.courseId,
+    recording_id: rec.id,
+    topic_ids: topicIds.slice(0, 30),
+    material_ids: b.materialIds.filter(isUuid).slice(0, 20),
+    instruction: clean(b.instruction, 1000),
+    draft_md: checked.md,
+    model: r.model,
+    updated_at: new Date().toISOString(),
+  };
+  let saved: { id: string }[];
+  if (b.replaceNoteId && isUuid(b.replaceNoteId)) {
+    saved = await rest(c, `class_notes?id=eq.${b.replaceNoteId}&course_id=eq.${c.courseId}&status=eq.draft`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(row),
+    });
+  } else {
+    saved = await rest(c, "class_notes", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
+  }
+  return { ok: true, noteId: saved[0]?.id, markdown: checked.md, warnings: checked.warnings, namesRemoved: scrubbed.removed, model: r.model };
+}
+
+// ---- style --------------------------------------------------------------------------------------
+
+async function styleTask(c: Ctx, mode: "draft" | "update") {
+  const style = await styleOf(c);
+  if (mode === "draft") {
+    const recs = await rest<{ id: string }[]>(c, `lecture_recordings?course_id=eq.${c.courseId}&select=id&order=lecture_date.desc&limit=3`);
+    const names = await rosterNames(c);
+    let evidence = "";
+    for (const r of recs) {
+      const { segs } = await transcriptOf(c, r.id);
+      const t = removeNames(transcriptBlock(segs, 60), names).text;
+      evidence += `\n--- LECTURE ---\n${t.slice(0, 12000)}`;
+      if (evidence.length > 30000) break;
+    }
+    if (!evidence.trim()) throw new AiError("empty_transcript", "Transcribe at least one lecture first.");
+    const r = await ask(c, "style", {
+      system: STYLE_RULES,
+      parts: [styleBlock(style.card, style.prefs), `TRANSCRIPTS OF THIS TEACHER'S LECTURES${evidence}`, "TASK\nWrite the style card."],
+      maxOutput: 2000,
+    });
+    return { ok: true, card: clean(r.text, 4000), changes: [] as string[] };
+  }
+  const notes = await rest<{ draft_md: string; approved_md: string | null }[]>(
+    c,
+    `class_notes?course_id=eq.${c.courseId}&status=eq.approved&select=draft_md,approved_md&order=approved_at.desc&limit=5`
+  );
+  const edits = notes
+    .filter((n) => n.approved_md && n.approved_md !== n.draft_md)
+    .map((n, i) => `--- NOTE ${i + 1}: lines the teacher removed (-) and added (+) ---\n${editSummary(n.draft_md, n.approved_md!)}`)
+    .join("\n");
+  if (!edits) return { ok: true, card: style.card, changes: [] as string[], nothing: true };
+  const r = await ask(c, "style", {
+    system: STYLE_RULES,
+    parts: [
+      styleBlock(style.card, style.prefs),
+      `THE TEACHER'S EDITS OF RECENT AI DRAFTS\n${edits}`,
+      'TASK\nPropose an updated style card that would have produced the approved versions. Reply as JSON: {"card": "<the full updated card>", "changes": ["<one short sentence per change>"]}.',
+    ],
+    json: true,
+    maxOutput: 2500,
+  });
+  try {
+    const d = JSON.parse(r.text.replace(/^```(?:json)?|```$/g, "").trim());
+    return { ok: true, card: clean(d.card, 4000), changes: (Array.isArray(d.changes) ? d.changes : []).map((x: unknown) => clean(x, 300)).slice(0, 10) };
+  } catch {
+    throw new AiError("ai_failed", "The style proposal could not be read.");
+  }
+}
+
+// ---- handler ------------------------------------------------------------------------------------
+
+function summarise(u: Usage[]) {
+  return u.reduce(
+    (a, x) => ({ calls: a.calls + 1, input: a.input + x.input, cached: a.cached + x.cached, output: a.output + x.output, audioSeconds: a.audioSeconds + (x.audio ?? 0) }),
+    { calls: 0, input: 0, cached: 0, output: 0, audioSeconds: 0 }
+  );
+}
+
+async function handler(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
+  const auth = req.headers.get("Authorization") ?? "";
+  const url = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!auth.startsWith("Bearer ") || !url || !anon) return json({ ok: false, error: "unauthorised" }, 401);
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ ok: false, error: "bad_request" }, 400);
+  }
+  const courseId = String(body.courseId ?? "");
+  if (!isUuid(courseId)) return json({ ok: false, error: "bad_request" }, 400);
+  const c: Ctx = { url, anon, auth, courseId, usage: [] };
+
+  try {
+    const mine = await rest<boolean>(c, "rpc/is_course_teacher", { method: "POST", body: JSON.stringify({ p_course: courseId }) });
+    if (mine !== true) return json({ ok: false, error: "teachers_only" }, 403);
+  } catch {
+    return json({ ok: false, error: "teachers_only" }, 403);
+  }
+
+  const ids = (v: unknown, max: number) => (Array.isArray(v) ? v : []).map((x) => clean(x, 64)).filter(Boolean).slice(0, max);
+  try {
+    if (body.task === "transcribe") {
+      const recordingId = clean(body.recordingId, 64);
+      const idx = Number(body.idx);
+      if (!isUuid(recordingId) || !Number.isInteger(idx) || idx < 0 || idx > 59) return json({ ok: false, error: "bad_request" }, 400);
+      const r = await transcribeTask(c, recordingId, idx, body.force === true);
+      return json({ ...r, usage: summarise(c.usage) });
+    }
+    if (body.task === "note") {
+      const recordingId = clean(body.recordingId, 64);
+      if (!isUuid(recordingId)) return json({ ok: false, error: "bad_request" }, 400);
+      const r = await noteTask(c, {
+        recordingId,
+        materialIds: ids(body.materialIds, 20),
+        topicIds: ids(body.topicIds, 30),
+        instruction: clean(body.instruction, 1000),
+        replaceNoteId: body.replaceNoteId ? clean(body.replaceNoteId, 64) : undefined,
+      });
+      return json({ ...r, usage: summarise(c.usage) });
+    }
+    if (body.task === "style") {
+      const r = await styleTask(c, body.mode === "update" ? "update" : "draft");
+      return json({ ...r, usage: summarise(c.usage) });
+    }
+    return json({ ok: false, error: "bad_request" }, 400);
+  } catch (e) {
+    const code = e instanceof AiError ? e.code : "ai_failed";
+    const status =
+      code === "ai_not_configured" || code === "needs_groq" || code === "needs_gemini" ? 503
+      : code === "rate_limited" || code === "daily_limit" ? 429
+      : code === "not_found" ? 404
+      : code === "not_transcribed" || code === "empty_transcript" || code === "too_large" ? 422
+      : 502;
+    return json(
+      { ok: false, error: code, retryAfter: e instanceof AiError ? e.retryAfter : undefined, detail: (e instanceof Error ? e.message : String(e)).slice(0, 600), usage: summarise(c.usage) },
+      status
+    );
+  }
+}
+
+if (typeof Deno !== "undefined") Deno.serve(handler);

@@ -96,3 +96,69 @@ See docs/SUPABASE_SETUP.md, "Applying migration 010".
   When the per-minute limit is reached, the app waits and continues by itself; when the daily limit is
   reached, it says so. The free tier also allows about 8 hours of YouTube video a day.
 - Without a Gemini key, videos are skipped (Groq cannot watch videos).
+
+# C. Lectures and class notes (free)
+
+Record a lecture (with a Bluetooth or any microphone) or upload a recording; EduLoom transcribes it with
+**Whisper Large v3** on Groq and writes a class note in your teaching style with **Gemini**, from the
+transcript and the slides you showed. Both are free, with no card.
+
+## 1. Run migration 012
+See docs/SUPABASE_SETUP.md, "Applying migration 012".
+
+## 2. Keys
+Supabase dashboard → **Edge Functions → Secrets**:
+- `GROQ_API_KEY`: **needed** for transcription (https://console.groq.com → API Keys; free, no card).
+- `GEMINI_API_KEY`: the same key as in part A; it writes the notes and the style card.
+
+Optional settings (leave them out to use the defaults):
+- `GROQ_STT_MODEL`: `whisper-large-v3` (default, the most accurate, best for Bengali and mixed speech) or
+  `whisper-large-v3-turbo` (faster, a little less accurate). Both have the same free limits.
+- `GEMINI_NOTES_MODEL`: the Gemini model for notes (default: the one in `GEMINI_MODEL`, else `gemini-flash-latest`).
+
+## 3. Create the function
+1. Supabase dashboard → **Edge Functions → Deploy a new function → Via Editor**.
+2. Name it exactly: `class-notes`
+3. Delete the sample code, and paste the whole file `supabase/functions/class-notes/index.ts`
+   from GitHub (open it, click **Raw**, Ctrl+A, Ctrl+C).
+4. Keep **Verify JWT** switched **on**, and click **Deploy**.
+
+## 4. Use it
+1. A course → **Lectures and class notes** → **Add a lecture**.
+2. **Record now**: pair the Bluetooth microphone in the computer's or phone's Bluetooth settings first,
+   then press **Find microphones** and pick it. Tick the topics you will teach, choose the language
+   (leave "Detect" for English, Bengali or mixed speech) and **Start recording**. Keep the page open and
+   the device awake. The audio is saved every 10 minutes, so a dropped connection loses nothing:
+   a part that cannot be uploaded waits in the browser and is uploaded later.
+   **Upload a recording** takes a file from a phone or voice recorder (MP3, M4A, WAV, OGG, WebM, FLAC);
+   files over 24 MB are compressed in the browser first.
+3. **Transcribe**. Then open **Transcript** and correct mis-heard words (above all technical terms and
+   names; **Replace everywhere** fixes a term in one go).
+4. **Write class note**: the slides and files on the lecture's topics are chosen for you; add an
+   instruction if you like ("include all three solved problems").
+5. Review the note side by side with its preview: boxes marked **Added by AI** and **Unclear** need a
+   look, and **Figure to add** marks a drawing (a circuit, say) for you to add. **Approve and publish**
+   puts it in Study Materials under the lecture's topics. **PDF** prints or saves it as a PDF.
+6. **My teaching style**: set your preferences, then **Draft it from my lectures**. After a few notes you
+   have edited, **Suggest changes from my edits** proposes updates. Nothing changes until you save.
+
+## What the note contains
+Title, date, topics and COs; what students should be able to do; sections in the order you taught, each
+with ▶ time links into the recording and the slide it came from; equations (LaTeX); derivations step by
+step; your examples and analogies; "The teacher emphasised" boxes; a summary; and 3–5 practice questions
+tagged with CO and Bloom's level. Figures are added where they help: **slide pages** from your PDFs,
+**graphs** of functions (drawn by the app from the formula), and **block diagrams and flowcharts**.
+
+## Free limits, privacy and storage
+- Groq Whisper (free): 20 requests a minute, 2,000 a day, 2 hours of audio per hour and 8 hours per day,
+  25 MB per file. A one-hour lecture is 6 parts. When the per-minute limit is reached the app waits and
+  continues; parts already transcribed are kept.
+- Gemini (free) writes each note in one request; a one-hour lecture is roughly 15,000–25,000 tokens in.
+  Groq is used for the note only when the whole request is small (its free limit is 8,000 tokens a minute).
+- Student names from the course list are removed from the transcript before it is sent to Gemini.
+  Tell the class that the lecture is being recorded.
+- Audio uses about 14 MB per hour of Supabase's free 1 GB. Once a note is published you can
+  **Delete audio, keep transcript** to free the space (the ▶ links then stop playing).
+- Token economy: the fixed rules come first, then your style card, the course, the slides, the
+  transcript and the short task, so Gemini can reuse the repeated beginning. The transcript is sent as
+  30-second paragraphs with one time stamp each.

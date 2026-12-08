@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkNote,
+  CLASSNOTE_RULES,
+  courseBlock,
+  editSummary,
+  fmtTime,
+  materialLabel,
+  noteTaskBlock,
+  removeNames,
+  slidesBlock,
+  styleBlock,
+  toLectureSegments,
+  transcriptBlock,
+  whisperPrompt,
+  WHISPER_MODEL,
+} from "../../supabase/functions/class-notes/index";
+
+describe("transcription (Groq Whisper)", () => {
+  it("uses the largest Whisper model", () => {
+    expect(WHISPER_MODEL).toBe("whisper-large-v3");
+  });
+
+  it("steers Whisper with the course vocabulary, within its prompt limit", () => {
+    const p = whisperPrompt("Digital Signal Processing", ["Z-transform and region of convergence", "Inverse Z-transform"], ["Analyse LTI systems"]);
+    expect(p).toMatch(/^Engineering lecture\. Digital Signal Processing\. Z-transform and region of convergence\./);
+    expect(whisperPrompt("x", Array(100).fill("a very long topic title about something technical")).length).toBeLessThanOrEqual(720);
+  });
+
+  it("moves Whisper's segments to lecture time and marks unclear ones", () => {
+    const segs = toLectureSegments(
+      [
+        { start: 0, end: 4.2, text: " Today we start the Z-transform. ", avg_logprob: -0.2, no_speech_prob: 0.01 },
+        { start: 4.2, end: 6, text: " (mumbling) ", avg_logprob: -1.6, no_speech_prob: 0.2 },
+        { start: 6, end: 7, text: "   " },
+      ],
+      600
+    );
+    expect(segs).toEqual([
+      { s: 600, e: 604.2, t: "Today we start the Z-transform." },
+      { s: 604.2, e: 606, t: "(mumbling)", u: 1 },
+    ]);
+  });
+
+  it("formats lecture times", () => {
+    expect(fmtTime(75)).toBe("1:15");
+    expect(fmtTime(3725)).toBe("1:02:05");
+  });
+});
+
+describe("student names never reach the AI (AI-3, SM-32)", () => {
+  const roster = ["Ishita Roy", "Arnab Das", "Ray Sen"];
+  it("removes full names and capitalised first or last names", () => {
+    const r = removeNames("Ishita Roy, what is the ROC? Arnab, you answer. Thank you, Das.", roster);
+    expect(r.text).toBe("[student], what is the ROC? [student], you answer. Thank you, [student].");
+    expect(r.removed).toBe(3);
+  });
+  it("keeps ordinary words that happen to be names", () => {
+    expect(removeNames("In ray optics the ray bends.", roster).text).toBe("In ray optics the ray bends.");
+    expect(removeNames("Ray Sen, sit down.", roster).text).toBe("[student], sit down.");
+  });
+});
+
+describe("what the model reads", () => {
+  it("sends the transcript as ~30 s paragraphs with times; unclear speech on its own line", () => {
+    const t = transcriptBlock([
+      { s: 0, e: 10, t: "Good morning." },
+      { s: 10, e: 25, t: "Today, the Z-transform." },
+      { s: 25, e: 40, t: "It is a power series." },
+      { s: 40, e: 45, t: "garbled", u: 1 },
+      { s: 45, e: 50, t: "So, the ROC." },
+    ]);
+    expect(t).toBe("[0:00] Good morning. Today, the Z-transform. It is a power series.\n[0:40 ?] garbled\n[0:45] So, the ROC.");
+  });
+
+  it("labels every slide page with the same ids the question generator uses", () => {
+    const id = "3fa2c9d1-0000-4000-8000-000000000000";
+    expect(materialLabel(id)).toBe("m3fa2c");
+    const s = slidesBlock([{ id, title: "Z-transform slides", pages: ["Definition\nX(z) = sum x(n) z^-n", "Slide 2 of 2", "ROC"] }]);
+    expect(s).toContain("# m3fa2c: Z-transform slides (3 pages)");
+    expect(s).toContain("[m3fa2c-p1] Definition / X(z) = sum x(n) z^-n");
+    expect(s).not.toContain("m3fa2c-p2");
+    expect(s).toContain("[m3fa2c-p3] ROC");
+  });
+
+  it("puts fixed parts first so the provider can cache them (Appendix B.8)", () => {
+    expect(CLASSNOTE_RULES).toMatch(/FAITHFULNESS/);
+    expect(CLASSNOTE_RULES).toMatch(/```plot/);
+    expect(CLASSNOTE_RULES).toMatch(/```mermaid/);
+    expect(CLASSNOTE_RULES).toMatch(/\[!ai\]/);
+    expect(styleBlock("I start with intuition.", { language: "en", derivations: true })).toMatch(/^TEACHING STYLE CARD\nI start with intuition\.\nPREFERENCES: full derivations: yes; note language: English$/);
+    expect(courseBlock("EC501", "DSP", [{ code: "CO2", statement: "Apply the Z-transform", bloom: 3 }])).toBe("COURSE EC501: DSP\nCOs:\nCO2 (BL3): Apply the Z-transform");
+    expect(noteTaskBlock({ title: "Z-transform", date: "2026-12-08", courseCode: "EC501", topics: ["ROC"], instruction: "keep it short" })).toBe(
+      'TASK\nWrite the class note for the lecture "Z-transform" of 2026-12-08 (EC501).\nTopics covered: ROC.\nThe teacher\'s instruction (follow it): keep it short'
+    );
+  });
+});
+
+describe("checking the model's note", () => {
+  const body = "Some text. ".repeat(40);
+  it("unwraps a fenced reply and adds a title if missing", () => {
+    const r = checkNote("```markdown\n## Part\n" + body + "\n```");
+    expect(r.ok && r.md.startsWith("# Class note\n\n## Part")).toBe(true);
+  });
+  it("turns an unreadable figure into a placeholder instead of breaking the page", () => {
+    const r = checkNote(`# T\n${body}\n\`\`\`plot\n{bad json\n\`\`\`\n`);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.md).toContain("```figure\n{\"description\":\"plot: {bad json\"}");
+      expect(r.warnings).toHaveLength(1);
+    }
+  });
+  it("refuses an empty reply", () => {
+    expect(checkNote("ok").ok).toBe(false);
+  });
+  it("summarises the teacher's edits line by line (SM-26)", () => {
+    expect(editSummary("# A\nold line\nsame", "# A\nnew line\nsame")).toBe("- old line\n+ new line");
+  });
+});
