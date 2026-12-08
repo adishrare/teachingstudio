@@ -10,7 +10,7 @@ export function PublicHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-ink/10 bg-white/95 backdrop-blur dark:border-dark-card dark:bg-dark-bg/95">
+    <header className="sticky top-0 z-40 border-b border-stone/70 bg-linen/90 backdrop-blur dark:border-dark-card dark:bg-dark-bg/95">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate rounded-lg">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cocoa text-linen font-bold text-sm">
@@ -27,10 +27,8 @@ export function PublicHeader() {
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-6 text-sm font-medium text-ink dark:text-dark-text md:flex">
-          <a href="/#features" className="hover:text-slate transition-colors">Features</a>
-          <a href="/#alignment" className="hover:text-slate transition-colors">NEP · NBA · NAAC</a>
-          <a href="/#students" className="hover:text-slate transition-colors">Students</a>
-          <a href="/#faq" className="hover:text-slate transition-colors">FAQ</a>
+          <a href="/#strengths" className="hover:text-clay transition-colors">Strengths</a>
+          <a href="/#accreditation" className="hover:text-clay transition-colors">Accreditation</a>
         </nav>
 
         <div className="flex items-center gap-2.5">
@@ -71,10 +69,8 @@ export function PublicHeader() {
       {menuOpen && (
         <nav className="border-t border-mist bg-white px-4 py-3 dark:border-dark-card dark:bg-dark-bg md:hidden">
           <div className="flex flex-col gap-3 text-sm font-medium">
-            <a href="/#features" onClick={() => setMenuOpen(false)}>Features</a>
-            <a href="/#alignment" onClick={() => setMenuOpen(false)}>NEP · NBA · NAAC</a>
-            <a href="/#students" onClick={() => setMenuOpen(false)}>Students</a>
-            <a href="/#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
+            <a href="/#strengths" onClick={() => setMenuOpen(false)}>Strengths</a>
+            <a href="/#accreditation" onClick={() => setMenuOpen(false)}>Accreditation</a>
             <Link href="/help/" onClick={() => setMenuOpen(false)}>Help &amp; User Guide</Link>
           </div>
         </nav>

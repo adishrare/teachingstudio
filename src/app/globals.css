@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark mode follows the in-app toggle (class "dark" on <html>), not only the device setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Neutral palette (5 shades): linen #F2F1EF · stone #D9D2CC · sand #D9B18E · clay #A67564 · cocoa #723E31
  * Every colour in the app is one of these shades or a blend of two of them. Text pairings meet
