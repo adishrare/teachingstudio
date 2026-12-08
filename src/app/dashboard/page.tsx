@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Calendar, Lock, Plus, Trash2, Users } from "lucide-react";
+import { BookOpen, Calendar, Lock, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, takeNextPath } from "@/lib/workspace";
@@ -12,9 +12,12 @@ import {
   createId,
   type ScheduleSlot,
   type WorkspaceState,
+  removeCourses,
 } from "@/lib/store";
 import { deriveYearOfStudy } from "@/lib/assessment-framework";
 import { academicYearSchema, courseSchema, semesterSchema } from "@/lib/validation";
+import { removeFiles } from "@/lib/material-storage";
+import { TAB_LABEL, tabsForCourse } from "@/lib/rubrics";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -34,7 +37,7 @@ export default function DashboardPage() {
   const [semDuration, setSemDuration] = useState("18");
 
   const [semActionModal, setSemActionModal] = useState<{
-    action: "end" | "delete" | "delete_year";
+    action: "end" | "delete" | "delete_year" | "delete_course";
     semId: string;
     semLabel: string;
     step: 1 | 2;
@@ -43,6 +46,7 @@ export default function DashboardPage() {
   } | null>(null);
 
   const [showCourseForm, setShowCourseForm] = useState(false);
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [courseName, setCourseName] = useState("");
   const [courseCode, setCourseCode] = useState("");
   const [courseSemNo, setCourseSemNo] = useState(5);
@@ -176,12 +180,10 @@ export default function DashboardPage() {
       state!.courses.filter((c) => c.semesterId === semId).map((c) => c.id)
     );
     const remainingSemesters = state!.semesters.filter((s) => s.id !== semId);
+    removeMaterialFiles(deletedCourseIds);
     const next: WorkspaceState = {
-      ...state!,
+      ...removeCourses(state!, deletedCourseIds),
       semesters: remainingSemesters,
-      courses: state!.courses.filter((c) => c.semesterId !== semId),
-      students: state!.students.filter((st) => !deletedCourseIds.has(st.courseId)),
-      courseOutcomes: state!.courseOutcomes.filter((co) => !deletedCourseIds.has(co.courseId)),
     };
     updateState(next);
     if (selectedSemId === semId) {
@@ -200,13 +202,11 @@ export default function DashboardPage() {
     const remainingYears = state!.academicYears.filter((ay) => ay.id !== yearId);
     const remainingSemesters = state!.semesters.filter((s) => s.academicYearId !== yearId);
 
+    removeMaterialFiles(deletedCourseIds);
     const next: WorkspaceState = {
-      ...state!,
+      ...removeCourses(state!, deletedCourseIds),
       academicYears: remainingYears,
       semesters: remainingSemesters,
-      courses: state!.courses.filter((c) => !deletedSemIds.has(c.semesterId)),
-      students: state!.students.filter((st) => !deletedCourseIds.has(st.courseId)),
-      courseOutcomes: state!.courseOutcomes.filter((co) => !deletedCourseIds.has(co.courseId)),
     };
     updateState(next);
 
@@ -216,6 +216,56 @@ export default function DashboardPage() {
       const nextSem = remainingSemesters.find((s) => s.academicYearId === nextYearId);
       setSelectedSemId(nextSem?.id ?? "");
     }
+  }
+
+  /** Study material files live in storage, outside the workspace: remove them too (best effort). */
+  function removeMaterialFiles(courseIds: Set<string>) {
+    const paths = state!.materials.filter((m) => courseIds.has(m.courseId)).flatMap((m) => m.versions.map((v) => v.storagePath));
+    if (paths.length) void removeFiles(paths).catch(() => undefined);
+  }
+
+  function handleDeleteCourse(courseId: string) {
+    const ids = new Set([courseId]);
+    removeMaterialFiles(ids);
+    updateState(removeCourses(state!, ids));
+    if (editingCourseId === courseId) closeCourseForm();
+  }
+
+  const DEFAULT_SLOT: ScheduleSlot = { day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" };
+
+  function openNewCourse() {
+    setEditingCourseId(null);
+    setCourseName("");
+    setCourseCode("");
+    setCourseSemNo(5);
+    setCourseSection("A");
+    setCourseType("theory");
+    setInternalMarks("30");
+    setExternalMarks("70");
+    setScheduleSlots([DEFAULT_SLOT]);
+    setError(null);
+    setShowCourseForm(true);
+  }
+
+  function openEditCourse(c: WorkspaceState["courses"][number]) {
+    setEditingCourseId(c.id);
+    setCourseName(c.name);
+    setCourseCode(c.code);
+    setCourseSemNo(c.semesterNumber);
+    setCourseSection(c.section ?? "");
+    setCourseType(c.courseType);
+    setInternalMarks(c.internalFullMarks !== undefined ? String(c.internalFullMarks) : "");
+    setExternalMarks(c.externalFullMarks !== undefined ? String(c.externalFullMarks) : "");
+    setScheduleSlots(c.weeklySchedule.length ? c.weeklySchedule.map((x) => ({ ...x })) : [DEFAULT_SLOT]);
+    setError(null);
+    setShowCourseForm(true);
+    requestAnimationFrame(() => document.getElementById("course-form")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
+
+  function closeCourseForm() {
+    setShowCourseForm(false);
+    setEditingCourseId(null);
+    setError(null);
   }
 
   function handleAddCourse(e: React.FormEvent) {
@@ -240,8 +290,21 @@ export default function DashboardPage() {
       return;
     }
 
+    const editing = editingCourseId ? state!.courses.find((c) => c.id === editingCourseId) : undefined;
+    if (editing) {
+      // Rubric tabs follow the course type (RB-1): do not strand rubrics on a tab that would disappear.
+      const keptTabs = tabsForCourse({ courseType: parsed.data.courseType });
+      const stranded = state!.rubrics.filter((r) => r.courseId === editing.id && !keptTabs.includes(r.tab));
+      if (stranded.length > 0) {
+        setError(
+          `This course has ${TAB_LABEL[stranded[0]!.tab]} rubrics (${stranded.map((r) => r.name).join(", ")}). Delete them in Evaluation rubrics before changing the course type.`,
+        );
+        return;
+      }
+    }
+
     const newCourse = {
-      id: createId(),
+      id: editing?.id ?? createId(),
       semesterId: parsed.data.semesterId,
       name: parsed.data.name,
       code: parsed.data.code,
@@ -254,16 +317,16 @@ export default function DashboardPage() {
       externalFullMarks: parsed.data.externalFullMarks,
     };
 
-    updateState({ ...state!, courses: [...state!.courses, newCourse] });
-    setCourseName("");
-    setCourseCode("");
-    setScheduleSlots([{ day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" }]);
-    setShowCourseForm(false);
+    updateState({
+      ...state!,
+      courses: editing ? state!.courses.map((c) => (c.id === editing.id ? { ...c, ...newCourse } : c)) : [...state!.courses, newCourse],
+    });
+    closeCourseForm();
   }
 
   return (
     <AppShell title="Academic Workspace" userName={state.profile.fullName}>
-      {error && (
+      {error && !showCourseForm && (
         <div className="mb-4 rounded-xl bg-peach-tint px-4 py-3 text-sm font-medium text-rose">
           {error}
         </div>
@@ -520,7 +583,7 @@ export default function DashboardPage() {
             {activeSemester && activeSemester.status === "active" && (
               <button
                 type="button"
-                onClick={() => setShowCourseForm((v) => !v)}
+                onClick={() => (showCourseForm && !editingCourseId ? closeCourseForm() : openNewCourse())}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white"
               >
                 <Plus className="h-4 w-4" /> Add Course
@@ -529,7 +592,13 @@ export default function DashboardPage() {
           </div>
 
           {showCourseForm && (
-            <form onSubmit={handleAddCourse} className="mt-5 grid gap-3 rounded-xl bg-mist/60 p-4 dark:bg-dark-bg sm:grid-cols-3">
+            <form id="course-form" onSubmit={handleAddCourse} className="mt-5 grid gap-3 rounded-xl bg-mist/60 p-4 dark:bg-dark-bg sm:grid-cols-3">
+              <h3 className="sm:col-span-3 text-sm font-bold">{editingCourseId ? "Edit course" : "New course"}</h3>
+              {error && (
+                <p role="alert" className="sm:col-span-3 text-xs font-medium text-rose">
+                  {error}
+                </p>
+              )}
               <div>
                 <label className="block text-[11px] font-bold mb-1">Course Name *</label>
                 <input
@@ -682,11 +751,11 @@ export default function DashboardPage() {
                 ))}
               </div>
               <div className="sm:col-span-3 flex justify-end gap-2">
-                <button type="button" onClick={() => setShowCourseForm(false)} className="rounded-lg px-3 py-1.5 text-xs font-bold text-muted">
+                <button type="button" onClick={closeCourseForm} className="rounded-lg px-3 py-1.5 text-xs font-bold text-muted">
                   Cancel
                 </button>
                 <button type="submit" className="rounded-lg bg-slate px-4 py-1.5 text-xs font-bold text-white">
-                  OK &amp; Save Course
+                  {editingCourseId ? "Save changes" : "OK & Save Course"}
                 </button>
               </div>
             </form>
@@ -702,11 +771,11 @@ export default function DashboardPage() {
                 const enrolledCount = state.students.filter((s) => s.courseId === c.id).length;
                 const coCount = state.courseOutcomes.filter((co) => co.courseId === c.id).length;
                 return (
-                  <Link
+                  <div
                     key={c.id}
-                    href={`/course/?id=${encodeURIComponent(c.id)}`}
-                    className="group rounded-xl border border-mist bg-mist/30 p-5 transition hover:border-slate hover:bg-sky-tint/30 dark:border-dark-bg dark:bg-dark-bg"
+                    className="group flex flex-col rounded-xl border border-mist bg-mist/30 transition hover:border-slate hover:bg-sky-tint/30 dark:border-dark-bg dark:bg-dark-bg"
                   >
+                    <Link href={`/course/?id=${encodeURIComponent(c.id)}`} className="flex-1 p-5 pb-3">
                     <div className="flex items-start justify-between gap-2">
                       <span className="rounded-lg bg-sage-tint px-2.5 py-1 text-xs font-bold text-deep-sage">
                         {c.code}
@@ -731,6 +800,35 @@ export default function DashboardPage() {
                       </span>
                     </div>
                   </Link>
+                    <div className="flex items-center justify-end gap-1 border-t border-mist px-3 py-1.5 dark:border-dark-card">
+                      <button
+                        type="button"
+                        onClick={() => openEditCourse(c)}
+                        aria-label={`Edit ${c.code} ${c.name}`}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-muted hover:bg-mist hover:text-ink"
+                      >
+                        <Pencil className="h-3 w-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${c.code} ${c.name}`}
+                        onClick={() => {
+                          const token = `DEL-${c.code.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+                          setSemActionModal({
+                            action: "delete_course",
+                            semId: c.id,
+                            semLabel: `${c.code} ${c.name}`,
+                            step: 1,
+                            confirmToken: token,
+                            typedToken: "",
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-rose hover:bg-peach-tint"
+                      >
+                        <Trash2 className="h-3 w-3" /> Delete
+                      </button>
+                    </div>
+                  </div>
                 );
               })
             )}
@@ -753,7 +851,13 @@ export default function DashboardPage() {
             {semActionModal.step === 1 ? (
               <div className="mt-3 space-y-4">
                 <p className="text-sm text-muted dark:text-dark-text/80">
-                  {semActionModal.action === "delete_year" ? (
+                  {semActionModal.action === "delete_course" ? (
+                    <>
+                      Do you really want to permanently delete the course <strong>{semActionModal.semLabel}</strong> and
+                      everything in it: its students, COs, syllabus and lesson plan, attendance, continuous assessment,
+                      tests, assignments, rubrics and marks, attainment, study materials and forum? This cannot be undone.
+                    </>
+                  ) : semActionModal.action === "delete_year" ? (
                     <>
                       Do you really want to permanently delete <strong>{semActionModal.semLabel}</strong> and all of its
                       semesters, courses, students, and Course Outcomes? This cannot be undone.
@@ -817,7 +921,9 @@ export default function DashboardPage() {
                     type="button"
                     disabled={semActionModal.typedToken.trim() !== semActionModal.confirmToken}
                     onClick={() => {
-                      if (semActionModal.action === "delete_year") {
+                      if (semActionModal.action === "delete_course") {
+                        handleDeleteCourse(semActionModal.semId);
+                      } else if (semActionModal.action === "delete_year") {
                         handleDeleteAcademicYear(semActionModal.semId);
                       } else if (semActionModal.action === "delete") {
                         handleDeleteSemester(semActionModal.semId);
@@ -828,7 +934,9 @@ export default function DashboardPage() {
                     }}
                     className="rounded-xl bg-rose px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
                   >
-                    {semActionModal.action === "delete_year"
+                    {semActionModal.action === "delete_course"
+                      ? "OK, Delete Course"
+                      : semActionModal.action === "delete_year"
                       ? "OK, Delete Academic Year"
                       : semActionModal.action === "delete"
                       ? "OK, Delete Semester"
