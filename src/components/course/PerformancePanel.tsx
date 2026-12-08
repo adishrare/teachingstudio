@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Download, Printer } from "lucide-react";
 import { BLOOM_LEVELS, type BloomLevel } from "@/lib/assessment-framework";
 import { getSettings, toCsv } from "@/lib/rubrics";
@@ -20,7 +20,9 @@ import {
 } from "@/lib/performance";
 import type { Course, WorkspaceState } from "@/lib/store";
 import { BarList, DistributionChart, ProfileScatter, TrendChart, heatStyle } from "@/components/charts";
-import { downloadText, inputCls, secondaryBtn, sectionTitle, thCls } from "./ui";
+import { downloadText, inputCls, primaryBtn, secondaryBtn, sectionTitle, thCls } from "./ui";
+import { PerformanceReport } from "@/components/reports/PerformanceReport";
+import { printReport } from "@/components/reports/print";
 
 type Props = { course: Course; state: WorkspaceState };
 type Tab = "class" | "student" | "teaching";
@@ -32,6 +34,13 @@ export function PerformancePanel({ course, state }: Props) {
   const view = useMemo(() => classView(state, course), [state, course]);
   const ans = useMemo(() => allAnswers(state, course.id), [state, course.id]);
   const settings = getSettings(state, course);
+  // The printable report exists only while printing: it is copied into the print page at once.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return;
+    printReport("performance-report");
+    setPrinting(false);
+  }, [printing]);
 
   function exportMarks() {
     downloadText(`${course.code}-class-marks.csv`, toCsv(classMarksRows(state, course, questionWise)));
@@ -54,8 +63,12 @@ export function PerformancePanel({ course, state }: Props) {
           <button type="button" className={secondaryBtn} onClick={exportMarks}>
             <Download className="h-4 w-4" /> Class marks for Excel
           </button>
+          <button type="button" className={primaryBtn} onClick={() => setPrinting(true)}>
+            <Printer className="h-4 w-4" /> Print class report
+          </button>
         </div>
       </header>
+      {printing && <PerformanceReport id="performance-report" course={course} state={state} />}
 
       <div role="tablist" aria-label="Views" className="inline-flex rounded-lg border border-line p-0.5 print:hidden">
         {(
@@ -405,8 +418,8 @@ function StudentTab({
   ];
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+    <div id="student-report" className="space-y-8" data-report-title="Student performance report" data-report-subtitle={`${s.student.name} (${s.student.instituteRollNo}) · ${course.code} ${course.name}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden" data-print-hide>
         <select value={s.student.id} onChange={(e) => onPick(e.target.value)} aria-label="Student" className={`${inputCls} min-w-64`}>
           {view.students.map((x) => (
             <option key={x.student.id} value={x.student.id}>
@@ -414,7 +427,7 @@ function StudentTab({
             </option>
           ))}
         </select>
-        <button type="button" className={secondaryBtn} onClick={() => window.print()}>
+        <button type="button" className={secondaryBtn} onClick={() => printReport("student-report")}>
           <Printer className="h-4 w-4" /> Print or save as PDF
         </button>
       </div>

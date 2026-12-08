@@ -295,6 +295,9 @@ function studentRow(s: StudentRecord, ctx: SyncContext): Row {
 async function upsertRows(client: SupabaseClient, table: string, rows: Row[], onConflict = "id") {
   for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
     const { error } = await client.from(table).upsert(rows.slice(i, i + WRITE_CHUNK), { onConflict });
+    if (error && table === "attendance_sessions" && /topic_ids/.test(error.message)) {
+      throw new Error("To save the topics taught in a class, run migration 013 in the Supabase SQL Editor (docs/SUPABASE_SETUP.md).");
+    }
     if (error) throw new Error(`${table}: ${error.message}`);
   }
 }

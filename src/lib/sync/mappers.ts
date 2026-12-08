@@ -255,6 +255,8 @@ export const attendanceSessions: TableSpec<AttendanceSession> = {
     session_time: x.sessionTime,
     lab_group_label: nul(x.labGroupLabel),
     created_by: ctx.userId,
+    // Sent only once topics have been chosen, so a database without migration 013 keeps working.
+    ...(x.topicIds ? { topic_ids: x.topicIds } : {}),
   }),
   fromRow: (r) => ({
     id: str(r.id),
@@ -262,6 +264,7 @@ export const attendanceSessions: TableSpec<AttendanceSession> = {
     sessionDate: dateOnly(r.session_date),
     sessionTime: str(r.session_time),
     labGroupLabel: optStr(r.lab_group_label),
+    ...(Array.isArray(r.topic_ids) && r.topic_ids.length ? { topicIds: (r.topic_ids as unknown[]).map(String) } : {}),
   }),
   deleteMatch: (x) => ({ id: x.id }),
 };

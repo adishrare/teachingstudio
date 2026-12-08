@@ -160,6 +160,8 @@ export interface AttendanceSession {
   sessionDate: string;
   sessionTime: string;
   labGroupLabel?: string;
+  /** Syllabus topics taught in this class (3.11): fills the lesson plan's actual dates. */
+  topicIds?: string[];
 }
 
 export interface AttendanceEntry {

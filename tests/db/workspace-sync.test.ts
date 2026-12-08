@@ -54,7 +54,7 @@ function buildWorkspace(): WorkspaceState {
     ],
     syllabusDocs: [{ id: doc, courseId: course, fileName: "syllabus.pdf", fileType: "pdf", isScannedWarning: false, coNotApplicable: false, uploadedAt: "2026-07-01T04:30:00.000Z" }],
     topics: [{ id: topic, courseId: course, moduleName: "Module 1", title: "Z-transform and ROC", lectureHours: 4, sortOrder: 0, coIds: [co1], plannedDate: "2026-07-20", assessmentGiven: false }],
-    attendanceSessions: [{ id: attSess, courseId: course, sessionDate: "2026-07-20", sessionTime: "10:00" }],
+    attendanceSessions: [{ id: attSess, courseId: course, sessionDate: "2026-07-20", sessionTime: "10:00", topicIds: [topic] }],
     attendanceEntries: [
       { id: id(), sessionId: attSess, studentId: s1, present: true, remark: "", remarkVisibleToStudent: false, remarkSource: "user" },
       { id: id(), sessionId: attSess, studentId: s2, present: false, remark: "Medical", remarkVisibleToStudent: true, remarkSource: "user" },

@@ -1,0 +1,191 @@
+/**
+ * Real-browser test of course planning (3.6, 3.11, 3.12, 3.3.2) on the production build:
+ * the Overview timetable; editing and removing a student; "All present" above each class; choosing
+ * the topics taught (only topics with study material) and the lesson plan filling in — one row per
+ * lecture hour, actual dates from Attendance, extra hours as "Extended / remedial"; printed reports
+ * carry the bird watermark, the CV does not.
+ */
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const PORT = 4197;
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = process.env.SHOTS;
+const server = spawn(process.execPath, ["tests/e2e/serve-static.mjs", String(PORT)], { stdio: "ignore" });
+await new Promise((r) => setTimeout(r, 800));
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", headless: true });
+const page = await browser.newPage({ viewport: { width: 1366, height: 1000 } });
+const problems = [];
+page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && problems.push(m.text()));
+
+let failed = 0;
+async function step(name, fn) {
+  try {
+    await fn();
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`  ✗ ${name}\n    ${e.message.split("\n").slice(0, 6).join("\n    ")}`);
+  }
+}
+const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("ts_workspace_state_v1")));
+
+console.log("Course planning: overview, students, attendance topics, lesson plan, reports");
+await page.goto(`${BASE}/login/`);
+await page.evaluate(() => {
+  localStorage.clear();
+  localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
+});
+await page.goto(`${BASE}/dashboard/`);
+await page.waitForTimeout(800);
+// The timetable of the course in question: a 2-hour slot on Tuesday and Friday; material on two topics only.
+await page.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
+  const c = s.courses[0];
+  c.weeklySchedule = [
+    { day: "Mon", startTime: "11:00", endTime: "12:00", room: "ICT 506" },
+    { day: "Tue", startTime: "13:00", endTime: "15:00", room: "ICT 401" },
+    { day: "Fri", startTime: "09:00", endTime: "11:00", room: "ICT 401" },
+  ];
+  s.semesters[0].commencementDate = "2026-07-20";
+  s.attendanceSessions = [];
+  s.attendanceEntries = [];
+  s.topics = s.topics.map((t) => ({ ...t, actualDate: undefined }));
+  s.materials = ["top-1", "top-2"].map((id, i) => ({ id: `m${i}`, courseId: c.id, kind: "note", title: `Notes ${i}`, topicIds: [id], noteText: "x", versions: [], currentVersion: 0, visibility: "visible", allowDownload: true, sortOrder: i, createdAt: "2026-07-01" }));
+  localStorage.setItem("ts_workspace_state_v1", JSON.stringify(s));
+});
+const COURSE = (await state()).courses[0].id;
+
+await step("the Overview shows the course, key figures and a timetable grid with rooms", async () => {
+  await page.goto(`${BASE}/course/?id=${COURSE}`);
+  await page.getByRole("heading", { level: 1, name: "Digital Signal Processing" }).waitFor();
+  await page.getByText("Students enrolled").waitFor();
+  await page.getByText("Syllabus covered").waitFor();
+  const grid = page.getByRole("table", { name: "Weekly timetable" });
+  await grid.getByLabel(/^Tuesday 13:00 to 15:00, room ICT 401/).waitFor();
+  await grid.getByLabel(/^Friday 09:00 to 11:00, room ICT 401/).waitFor();
+  await page.getByText("3 classes · 5 contact hours a week").waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/course-overview.png`, fullPage: true });
+});
+
+await step("a student is edited and another removed (two-step confirmation)", async () => {
+  await page.getByRole("button", { name: "Students" }).click();
+  await page.getByRole("button", { name: "Edit Aarav Sen" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Aarav Kumar Sen");
+  await page.getByRole("button", { name: "Save Aarav Sen" }).click();
+  await page.getByText("Aarav Kumar Sen's details saved.").waitFor();
+  await page.getByRole("button", { name: "Edit Aarav Kumar Sen" }).click();
+  await page.getByLabel("Institute roll").fill("ECE/24/002");
+  await page.getByRole("button", { name: "Save Aarav Kumar Sen" }).click();
+  await page.getByText("Priya Chatterjee already has this institute roll number.").waitFor();
+  await page.getByRole("button", { name: "Cancel editing" }).click();
+  // Add a third student, then remove them
+  await page.getByPlaceholder("Student Name *").fill("Rohan Das");
+  await page.getByPlaceholder("Institute Roll *").fill("ECE/24/003");
+  await page.getByPlaceholder("University Roll *").fill("12600324003");
+  await page.getByPlaceholder("Institute email *").fill("rohan.das@institute.edu.in");
+  await page.locator("form button[type=submit]").first().click();
+  await page.getByRole("button", { name: "Delete Rohan Das" }).click();
+  await page.getByRole("button", { name: "OK, Continue" }).click();
+  const code = (await page.getByRole("dialog").innerText()).match(/DEL-[A-Z0-9]+-[A-Z0-9]{4}/)[0];
+  await page.getByRole("dialog").getByRole("textbox").fill(code);
+  await page.getByRole("button", { name: "Remove student" }).click();
+  await page.getByText("Rohan Das removed from this course.").waitFor();
+  const s = await state();
+  assert.deepEqual(s.students.filter((x) => x.courseId === COURSE).map((x) => x.name), ["Aarav Kumar Sen", "Priya Chatterjee"]);
+});
+
+await step("attendance: only topics with study material can be chosen; 'All present' sits above each class", async () => {
+  await page.getByRole("button", { name: "Attendance" }).click();
+  const add = async (date, topics) => {
+    await page.getByLabel("Class date").fill(date);
+    await page.locator("summary", { hasText: "Topics taught" }).click();
+    for (const t of topics) await page.getByRole("checkbox", { name: new RegExp(t) }).first().check();
+    await page.locator("summary", { hasText: "Topics taught" }).click();
+    await page.getByRole("button", { name: "Add Class Column" }).click();
+  };
+  await page.locator("summary", { hasText: "Topics taught" }).click();
+  assert.equal(await page.getByRole("checkbox", { name: /FIR filter design/ }).count(), 0, "a topic without material is not offered");
+  await page.locator("summary", { hasText: "Topics taught" }).click();
+  await add("2026-07-20", ["Sampling theorem"]); // Mon 11:00, 1 h
+  await add("2026-07-21", ["Sampling theorem"]); // Tue 13:00, 2 h → 3 of 3 done
+  await add("2026-07-24", ["Sampling theorem"]); // Fri 09:00, 2 h → 2 extra hours
+  const s = await state();
+  const sess = s.attendanceSessions.filter((x) => x.courseId === COURSE).sort((a, b) => a.sessionDate.localeCompare(b.sessionDate));
+  assert.deepEqual(sess.map((x) => [x.sessionDate, x.sessionTime, x.topicIds]), [
+    ["2026-07-20", "11:00", ["top-1"]],
+    ["2026-07-21", "13:00", ["top-1"]],
+    ["2026-07-24", "09:00", ["top-1"]],
+  ]);
+  assert.equal(s.topics.find((t) => t.id === "top-1").actualDate, "2026-07-24");
+  const toggle = page.getByRole("switch", { name: "All present on 2026-07-21 at 13:00" });
+  await toggle.check({ force: true });
+  const s2 = await state();
+  const id = sess[1].id;
+  assert.ok(s2.attendanceEntries.filter((e) => e.sessionId === id).every((e) => e.present));
+  // The topics of a class can be changed afterwards
+  await page.getByRole("button", { name: "Topics taught on 2026-07-24 at 09:00" }).click();
+  await page.getByRole("columnheader").getByRole("checkbox", { name: /Z-transform/ }).check();
+  const s3 = await state();
+  assert.deepEqual(s3.attendanceSessions.find((x) => x.sessionDate === "2026-07-24").topicIds, ["top-1", "top-2"]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/attendance-topics.png` });
+});
+
+await step("the lesson plan has one row per lecture hour, actual dates from Attendance and extended rows", async () => {
+  await page.getByRole("button", { name: "Lesson plan" }).click();
+  const sampling = page.getByRole("rowgroup", { name: /Sampling theorem/ });
+  assert.equal(await sampling.getByRole("row").count(), 3 + 1, "3 planned hours + 1 extended (Fri class shared with Z-transform)");
+  await sampling.getByText("Extended / remedial 1").waitFor();
+  await sampling.getByText("Mon, 20 Jul · 11:00").last().waitFor();
+  const z = page.getByRole("rowgroup", { name: /Z-transform/ });
+  assert.equal(await z.getByRole("row").count(), 4);
+  await z.getByText("In progress · 1 h taught").waitFor();
+  const fir = page.getByRole("rowgroup", { name: /FIR filter/ });
+  assert.equal(await fir.getByRole("row").count(), 4);
+  await page.getByText("Topics completed").locator("..").getByText("1 of 3").waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/lesson-plan.png`, fullPage: true });
+});
+
+await step("printed reports carry the bird watermark and the EduLoom header", async () => {
+  await page.evaluate(() => (window.print = () => (window.__printed = (window.__printed ?? 0) + 1)));
+  await page.getByRole("button", { name: "Print / PDF" }).click();
+  await page.waitForFunction(() => window.__printed === 1);
+  const r = await page.evaluate(() => ({
+    watermark: document.querySelector("#print-root .print-watermark")?.getAttribute("src"),
+    title: document.querySelector("#print-root .print-title")?.textContent,
+    rows: document.querySelectorAll("#print-root tbody tr").length,
+    printing: document.body.classList.contains("printing-report"),
+  }));
+  assert.equal(r.watermark, "/brand/eduloom-bird.webp");
+  assert.match(r.title, /^Lesson plan · EC501/);
+  assert.ok(r.rows >= 11);
+  assert.ok(r.printing);
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  assert.equal(await page.locator("#print-root").count(), 0);
+});
+
+await step("the CV previews in an academic layout and prints without watermark or app header", async () => {
+  await page.goto(`${BASE}/profile/`);
+  await page.evaluate(() => (window.print = () => (window.__printed = 1)));
+  await page.getByRole("button", { name: "Preview CV" }).click();
+  await page.getByRole("dialog", { name: "CV preview" }).getByRole("article").waitFor();
+  await page.getByRole("button", { name: "Print / Save PDF", exact: true }).click();
+  await page.waitForFunction(() => window.__printed === 1);
+  const r = await page.evaluate(() => ({
+    watermark: document.querySelectorAll("#print-root .print-watermark").length,
+    header: document.querySelectorAll("#print-root .print-head").length,
+    cv: document.querySelectorAll("#print-root .cv-doc").length,
+  }));
+  assert.deepEqual(r, { watermark: 0, header: 0, cv: 1 });
+});
+
+await step("no security-policy violations or page errors", async () => {
+  assert.deepEqual(problems, [], problems.join("\n"));
+});
+
+await browser.close();
+server.kill();
+console.log(failed ? `\n${failed} check(s) failed` : "\nAll course planning checks passed");
+process.exit(failed ? 1 : 0);

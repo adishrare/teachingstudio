@@ -169,7 +169,7 @@ if (SHOTS) await page.screenshot({ path: `${SHOTS}/materials.png`, fullPage: tru
 
 await step("SM-13: the lesson plan shows the topic's materials", async () => {
   await page.getByRole("button", { name: "Lesson plan" }).click();
-  await page.getByText(/2 study materials/).first().waitFor();
+  await page.getByText(/2 materials/).first().waitFor();
 });
 
 await step("materials survive a reload, with their files", async () => {

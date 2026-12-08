@@ -189,3 +189,95 @@
   body.printing-note .note-chip-time { border: none; background: none; }
   body.printing-note .note-figure, body.printing-note .note-callout { break-inside: avoid; }
 }
+
+/* ------------------------------------------------------------------------------------------
+   Printed reports (Print → Save as PDF): EduLoom header, page numbers, bird watermark.
+   ------------------------------------------------------------------------------------------ */
+.print-root { display: none; }
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 12mm 16mm;
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9px/1 Inter, sans-serif; color: #895E53; }
+  }
+  html, body { background: #fff !important; }
+  body.printing-report > *:not(#print-root) { display: none !important; }
+  body.printing-report .print-root { display: block; color: #3b2620; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-watermark { position: fixed; top: 50%; left: 50%; width: 120mm; height: 120mm; object-fit: contain; transform: translate(-50%, -50%); opacity: 0.07; z-index: 0; pointer-events: none; }
+  .print-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 8px; margin-bottom: 14px; border-bottom: 2px solid #723E31; position: relative; z-index: 1; }
+  .print-brand { display: flex; align-items: center; gap: 8px; }
+  .print-logo { width: 40px; height: 40px; object-fit: contain; }
+  .print-name { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+  .print-edu { color: #723E31; }
+  .print-loom { color: #A67564; }
+  .print-tag { margin: 3px 0 0; font-size: 7.5px; letter-spacing: 0.25em; text-transform: uppercase; color: #895E53; }
+  .print-meta { text-align: right; }
+  .print-title { margin: 0; font-size: 14px; font-weight: 700; color: #723E31; }
+  .print-sub { margin: 2px 0 0; font-size: 10.5px; }
+  .print-date { margin: 2px 0 0; font-size: 9px; color: #895E53; }
+  .print-body { position: relative; z-index: 1; }
+  .print-body * { box-shadow: none !important; }
+  .print-body table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  .print-body th { background: #F2F1EF !important; color: #5a3a30 !important; }
+  .print-body th, .print-body td { border: 1px solid #E3DDD8; padding: 4px 6px !important; }
+  .print-body tr, .print-body tbody.print-keep, .print-body figure, .print-body .note-callout { break-inside: avoid; }
+  .print-body h1, .print-body h2, .print-body h3 { break-after: avoid; }
+  .print-body .overflow-x-auto, .print-body .overflow-auto, .print-body [class*="max-h-"] { overflow: visible !important; max-height: none !important; }
+  .print-body button { border: none !important; background: none !important; padding: 0 !important; }
+  .print-value { font-weight: 600; }
+  .print-foot { margin-top: 18px; padding-top: 6px; border-top: 1px solid #E3DDD8; font-size: 8.5px; color: #895E53; text-align: center; position: relative; z-index: 1; }
+  /* The rest of the screen's print styles stay off while a report prints. */
+  body.printing-report.printing-note * { visibility: visible !important; }
+}
+
+/* ------------------------------------------------------------------------------------------
+   Faculty CV (3.3.2): a classic academic A4 layout, on screen (preview) and in print.
+   ------------------------------------------------------------------------------------------ */
+@layer components {
+  .cv-doc { background: #fff; color: #2b1f1b; font-family: Georgia, "Times New Roman", serif; font-size: 13px; line-height: 1.5; padding: 44px 52px; max-width: 820px; margin: 0 auto; }
+  .cv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .cv-name { font-family: var(--font-heading, "Plus Jakarta Sans"), sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: #723E31; margin: 0; }
+  .cv-role { margin: 6px 0 0; font-size: 14px; }
+  .cv-affil { margin: 2px 0 0; font-size: 14px; font-style: italic; }
+  .cv-photo { width: 88px; height: 104px; object-fit: cover; border-radius: 4px; border: 1px solid #E3DDD8; }
+  .cv-contact { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; padding: 8px 0; border-top: 2px solid #723E31; border-bottom: 1px solid #D9D2CC; font-family: Inter, sans-serif; font-size: 11px; color: #5a3a30; }
+  .cv-contact b { font-weight: 600; }
+  .cv-section { margin-top: 16px; break-inside: avoid-page; }
+  .cv-h2 { font-family: Inter, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #723E31; border-bottom: 1px solid #E3DDD8; padding-bottom: 3px; margin: 0 0 6px; break-after: avoid; }
+  .cv-p { margin: 0; }
+  .cv-list { margin: 0; padding-left: 18px; list-style: disc; }
+  .cv-list li { margin: 2px 0; break-inside: avoid; }
+  .cv-pubs { margin: 0; padding-left: 22px; list-style: decimal; }
+  .cv-pubs li { margin: 3px 0; break-inside: avoid; }
+  .cv-dated { border-collapse: collapse; width: 100%; }
+  .cv-dated th { text-align: left; font-weight: 400; white-space: nowrap; vertical-align: top; padding: 2px 18px 2px 0; width: 9.5rem; font-family: Inter, sans-serif; font-size: 11.5px; color: #5a3a30; }
+  .cv-dated td { padding: 2px 0; vertical-align: top; }
+  .cv-foot { margin-top: 22px; padding-top: 6px; border-top: 1px solid #E3DDD8; font-family: Inter, sans-serif; font-size: 10px; color: #895E53; text-align: right; }
+}
+@media print {
+  body.printing-report .print-body .cv-doc { padding: 0; max-width: none; font-size: 11.5px; }
+  body.printing-report .print-body .cv-name { font-size: 26px; }
+  body.printing-report .print-body .cv-doc table { font-size: inherit; }
+  body.printing-report .print-body .cv-dated th, body.printing-report .print-body .cv-dated td { border: none; padding: 2px 14px 2px 0 !important; background: none !important; }
+}
+
+/* Class performance report (print only) */
+@media print {
+  .perf-report { font-size: 10.5px; }
+  .perf-meta { margin-bottom: 10px; }
+  .perf-meta th { width: 15%; text-align: left; font-weight: 600; }
+  .perf-h2 { margin: 16px 0 6px; font-size: 12.5px; font-weight: 700; color: #723E31; border-bottom: 1px solid #D9B18E; padding-bottom: 2px; break-after: avoid; }
+  .perf-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .perf-kpis > div { border: 1px solid #E3DDD8; border-radius: 6px; padding: 6px 8px; }
+  .perf-kpis p { margin: 0; font-size: 9px; color: #895E53; }
+  .perf-kpis .perf-kpi { font-size: 16px; font-weight: 700; color: #3b2620; }
+  .perf-note { margin: 6px 0 0; font-size: 9.5px; color: #5a3a30; font-style: italic; }
+  .perf-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 8px; }
+  .perf-charts figure { margin: 0; break-inside: avoid; }
+  .perf-charts figcaption { font-weight: 600; font-size: 10px; margin-bottom: 2px; }
+  .perf-students td:nth-child(n+3) { text-align: center; }
+  .perf-low { color: #723E31; font-weight: 700; }
+  .perf-sign { display: flex; justify-content: space-between; gap: 40px; margin-top: 46px; break-inside: avoid; }
+  .perf-sign > div { width: 40%; text-align: center; }
+  .perf-line { border-top: 1px solid #3b2620; margin: 0 0 4px; height: 0; }
+}

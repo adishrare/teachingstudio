@@ -32,6 +32,7 @@ import {
   projectorTick,
   remainingMs,
   revealSecondsLeft,
+  REVEAL_MS,
   removeCaSession,
   shuffleQuestionOptions,
 } from "@/lib/continuous-assessment";
@@ -131,7 +132,7 @@ export function ContinuousAssessmentPanel({
     return () => clearInterval(timer);
   }, [viewMode, activeSession]);
 
-  // Projector settings (CA-26): move on by itself; show the answer for 5 s first. Remembered on this computer.
+  // Projector settings (CA-26): move on by itself; show the answer for 2 s first. Remembered on this computer.
   const [autoNext, setAutoNext] = useState(true);
   const [revealOn, setRevealOn] = useState(true);
   useEffect(() => {
@@ -170,7 +171,7 @@ export function ContinuousAssessmentPanel({
   const lastAction = useRef("");
   const pausedLeft = useRef<Record<string, number>>({});
 
-  // CA-26: when the countdown ends the question closes, the answer shows for 5 s, then the next question
+  // CA-26: when the countdown ends the question closes, the answer shows for 2 s, then the next question
   // opens by itself; after the last one the session finishes and the report opens.
   useEffect(() => {
     if (viewMode !== "projector" || !activeSession) return;
@@ -181,7 +182,7 @@ export function ContinuousAssessmentPanel({
       sess,
       activeQuestions.length,
       nowMs,
-      { autoNext, revealMs: revealOn ? 5000 : 0 },
+      { autoNext, revealMs: revealOn ? REVEAL_MS : 0 },
       closedAt.current?.key === key ? closedAt.current.at : undefined
     );
     if (action.type === "none") return;
@@ -849,7 +850,7 @@ export function ContinuousAssessmentPanel({
                     saveSetting("ts_ca_reveal", e.target.checked);
                   }}
                 />
-                Show answer 5 s
+                Show answer 2 s
               </label>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1022,7 +1023,7 @@ export function ContinuousAssessmentPanel({
                   {activeSession.state === "question_closed" &&
                     (() => {
                       const share = correctShare(state.caResponses, activeSession.id, currentQ.id, currentQ.correctIndex);
-                      const left = revealSecondsLeft(nowMs, closedAt.current?.at, revealOn ? 5000 : 0);
+                      const left = revealSecondsLeft(nowMs, closedAt.current?.at, revealOn ? REVEAL_MS : 0);
                       const last = activeSession.currentQuestionIndex + 1 >= activeQuestions.length;
                       return (
                         <p className="text-xl font-bold text-deep-sage lg:text-2xl" role="status">
