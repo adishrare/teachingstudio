@@ -37,6 +37,127 @@ export interface Distribution {
   p75: number;
   /** Counts in 10-point bins: 0–9, 10–19, …, 90–100. */
   bins: number[];
+  /** The raw percentages, kept so the chart can draw the actual shape. */
+  values: number[];
+  /** Is it a bell curve, and if not, what shape is it? */
+  shape: Shape;
+}
+
+// ---------------------------------------------------------------------------
+// Shape of a distribution: bell curve (Gaussian) or not, and what instead
+// ---------------------------------------------------------------------------
+export type ShapeKind = "too few" | "all equal" | "bell curve" | "bunched high" | "bunched low" | "two groups" | "spread flat" | "sharply peaked";
+
+export interface Shape {
+  kind: ShapeKind;
+  /** One plain sentence for the teacher. */
+  sentence: string;
+  /** Sample skewness g1: below 0 = tail of low marks, above 0 = tail of high marks. */
+  skewness: number | null;
+  /** Excess kurtosis g2: 0 for a bell curve, below 0 flatter, above 0 more peaked. */
+  kurtosis: number | null;
+  /** Jarque–Bera p-value: below 0.05 means the marks are unlikely to come from a bell curve. */
+  p: number | null;
+  /** Peaks of the smoothed shape (percent). */
+  peaks: number[];
+}
+
+/** Below this many students the shape is not judged: a handful of marks can look like anything. */
+export const MIN_FOR_SHAPE = 8;
+
+/** Gaussian (normal) density. */
+export function normalPdf(x: number, mean: number, sd: number): number {
+  if (sd <= 0) return 0;
+  const z = (x - mean) / sd;
+  return Math.exp(-0.5 * z * z) / (sd * Math.sqrt(2 * Math.PI));
+}
+
+/** Smoothing width for the actual shape (Silverman's rule), never under 3 marks. */
+export function bandwidth(values: number[]): number {
+  const n = values.length;
+  if (n < 2) return 5;
+  const m = values.reduce((a, b) => a + b, 0) / n;
+  const sd = Math.sqrt(values.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1));
+  const sorted = [...values].sort((a, b) => a - b);
+  const iqr = quantile(sorted, 0.75) - quantile(sorted, 0.25);
+  const spread = Math.min(sd, iqr > 0 ? iqr / 1.34 : sd) || sd || 5;
+  return Math.max(3, 1.06 * spread * n ** -0.2);
+}
+
+/** The actual shape: a kernel density estimate of the marks at each x (percent). */
+export function kde(values: number[], xs: number[], h = bandwidth(values)): number[] {
+  const n = values.length;
+  if (n === 0) return xs.map(() => 0);
+  return xs.map((x) => values.reduce((a, v) => a + normalPdf(x, v, h), 0) / n);
+}
+
+const GRID_0_100 = Array.from({ length: 101 }, (_, i) => i);
+
+function peaksOf(ys: number[], xs: number[]): number[] {
+  const top = Math.max(...ys);
+  const raw: number[] = [];
+  for (let i = 0; i < ys.length; i++) {
+    const l = i === 0 ? -Infinity : ys[i - 1]!;
+    const r = i === ys.length - 1 ? -Infinity : ys[i + 1]!;
+    if (ys[i]! >= l && ys[i]! > r && ys[i]! >= 0.25 * top) raw.push(i);
+  }
+  // Keep a second peak only if a real valley separates it from the previous one.
+  const kept: number[] = [];
+  for (const i of raw) {
+    const prev = kept[kept.length - 1];
+    if (prev === undefined) {
+      kept.push(i);
+      continue;
+    }
+    const valley = Math.min(...ys.slice(prev, i + 1));
+    if (valley < 0.75 * Math.min(ys[prev]!, ys[i]!)) kept.push(i);
+    else if (ys[i]! > ys[prev]!) kept[kept.length - 1] = i;
+  }
+  return kept.map((i) => xs[i]!);
+}
+
+/** Decide whether the marks follow a bell curve and say so plainly. Rules only, no AI. */
+export function describeShape(values: number[]): Shape {
+  const v = values.filter((x) => Number.isFinite(x));
+  const n = v.length;
+  const none = { skewness: null, kurtosis: null, p: null, peaks: [] as number[] };
+  if (n < MIN_FOR_SHAPE) {
+    return { kind: "too few", sentence: `Too few students (${n}) to judge the shape; at least ${MIN_FOR_SHAPE} are needed.`, ...none };
+  }
+  const m = v.reduce((a, b) => a + b, 0) / n;
+  const m2 = v.reduce((a, b) => a + (b - m) ** 2, 0) / n;
+  if (m2 < 1e-9) return { kind: "all equal", sentence: `Every student scored ${r1(m)}%.`, ...none };
+  const m3 = v.reduce((a, b) => a + (b - m) ** 3, 0) / n;
+  const m4 = v.reduce((a, b) => a + (b - m) ** 4, 0) / n;
+  const skewness = m3 / m2 ** 1.5;
+  const kurtosis = m4 / (m2 * m2) - 3;
+  const jb = (n / 6) * (skewness ** 2 + kurtosis ** 2 / 4);
+  const p = Math.exp(-jb / 2); // chi-square with 2 degrees of freedom
+  const peaks = peaksOf(kde(v, GRID_0_100), GRID_0_100);
+  const out = { skewness: r2(skewness), kurtosis: r2(kurtosis), p: r2(p), peaks };
+
+  if (peaks.length >= 2) {
+    const [a, b] = [peaks[0]!, peaks[peaks.length - 1]!];
+    return { kind: "two groups", sentence: `Not a bell curve: the class splits into two groups, around ${a}% and around ${b}%.`, ...out };
+  }
+  // A clear lean or a flat spread is visible to the eye even where 30-odd students are too few
+  // for the test to be sure, so those are named first; the test decides only the rest.
+  if (skewness <= -0.5) {
+    return { kind: "bunched high", sentence: "Not a bell curve: most marks are bunched at the high end, with a tail of low scorers.", ...out };
+  }
+  if (skewness >= 0.5) {
+    return { kind: "bunched low", sentence: "Not a bell curve: most marks are bunched at the low end, with a few high scorers.", ...out };
+  }
+  if (kurtosis <= -1) {
+    return { kind: "spread flat", sentence: "Not a bell curve: marks are spread almost evenly across the range.", ...out };
+  }
+  if (p >= 0.05) {
+    return { kind: "bell curve", sentence: `Close to a bell curve (Gaussian): most students sit near the class mean of ${r1(m)}%.`, ...out };
+  }
+  if (kurtosis < 0) {
+    return { kind: "spread flat", sentence: "Not a bell curve: marks are spread almost evenly across the range.", ...out };
+  }
+  return { kind: "sharply peaked", sentence: "Not a bell curve: most students score almost the same, with a few far from the rest.", ...out };
 }
 
 /** PT-10: mean, SD, variance (population), quartiles and a 10-bin histogram of percentages. */
@@ -57,6 +178,8 @@ export function distribution(values: number[]): Distribution | null {
     p50: r1(quantile(sorted, 0.5)),
     p75: r1(quantile(sorted, 0.75)),
     bins,
+    values: v,
+    shape: describeShape(v),
   };
 }
 

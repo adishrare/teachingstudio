@@ -26,22 +26,28 @@ export const HOME_CONTENT = {
     point:
       "Each level of accreditation asks for evidence: outcome-tagged assessment, CO–PO attainment, course files. EduLoom builds that evidence from everyday teaching, so a college climbs the benchmarks class by class instead of file by file.",
   },
+  // Shown as a hub with five satellites: keep each title short and each line to one sentence.
+  hub: "Your semester, woven together",
   strengths: [
     {
       title: "Assessment that cannot be faked",
-      text: "Each question carries its own rotating QR code. Answers are checked and timed on the server, one device per student.",
+      text: "A rotating QR code on every question, one device per student, timed on the server.",
     },
     {
       title: "Every mark tagged to a CO and Bloom’s level",
-      text: "Attainment calculates itself, and question papers stay within AICTE’s 40% limit on recall questions.",
+      text: "Attainment calculates itself, from every quiz, test and assignment.",
     },
     {
       title: "Accreditation files without retyping",
-      text: "Course files, CO–PO attainment sheets and gap analysis come straight from your classes.",
+      text: "Course files, CO–PO attainment sheets and gap analysis, straight from your classes.",
     },
     {
       title: "Every learner seen early",
-      text: "Speed and accuracy profiles show who needs help in which CO, and remedial work follows.",
+      text: "Speed and accuracy profiles show who needs help in which CO.",
+    },
+    {
+      title: "Leave the SAR for us",
+      text: "The evidence your Self-Assessment Report asks for is already organised by course, CO and PO.",
     },
   ],
   flow: [

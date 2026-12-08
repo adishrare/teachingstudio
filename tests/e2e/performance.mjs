@@ -130,7 +130,12 @@ await step("class view: lists, distributions, CO and Bloom bars, heat map", asyn
   await risk.locator("summary").click();
   await risk.getByRole("button", { name: "Ishita Roy" }).waitFor();
   await page.getByText(/Mean [\d.]+%, SD [\d.]+, variance/).first().waitFor();
-  assert.equal(await page.getByRole("img", { name: "Continuous assessment distribution" }).count(), 1);
+  const caChart = page.getByRole("img", { name: /^Continuous assessment: marks distribution with the bell curve for mean [\d.]+% and SD [\d.]+\./ });
+  assert.equal(await caChart.count(), 1);
+  // Bars for the actual marks, the bell curve (dashed) and the actual shape (solid)
+  assert.equal(await caChart.locator("path[stroke-dasharray]").count(), 1);
+  // 30 students: the shape is judged, and the sentence says bell curve or names the shape
+  await page.locator('section[aria-labelledby="pt-dist"]').getByText(/^(Close to a bell curve|Not a bell curve)/).first().waitFor();
   assert.equal(await page.locator('ul[aria-label="CO attainment"] > li').count(), 2);
   assert.equal(await page.locator('section[aria-labelledby="pt-heat"] tbody tr').count(), 30);
 });

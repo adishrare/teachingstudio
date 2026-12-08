@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { PublicHeader } from "@/components/PublicHeader";
@@ -9,6 +9,7 @@ import { getSupabaseClient, GOOGLE_SIGNIN_SCOPES, isSupabaseConfigured } from "@
 import { rememberNextFromUrl, takeNextPath } from "@/lib/workspace";
 import { otpEmailSchema } from "@/lib/validation";
 import { setDemoSession } from "@/lib/store";
+import { authErrorFromUrl, friendlyAuthError } from "@/lib/auth-errors";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,6 +21,14 @@ export default function LoginPage() {
   const [consentChecked, setConsentChecked] = useState(true);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // A failed Google sign-in or email link comes back with its reason in the address: show it.
+  useEffect(() => {
+    const raw = authErrorFromUrl(window.location.href);
+    if (!raw) return;
+    setMessage({ type: "err", text: friendlyAuthError(raw) });
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   async function handleGoogleLogin() {
     if (!consentChecked) {

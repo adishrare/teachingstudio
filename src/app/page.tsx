@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { PublicHeader } from "@/components/PublicHeader";
 import { PublicFooter } from "@/components/PublicFooter";
 import { BrandLockup } from "@/components/BrandMark";
+import { StrengthsHub } from "@/components/StrengthsHub";
 import { HOME_CONTENT } from "@/content/home";
+import { authErrorQuery } from "@/lib/auth-errors";
 
 /** The one visual: what a live assessment looks like on the classroom screen. */
 function LiveAssessmentScreen() {
@@ -69,7 +72,14 @@ function LiveAssessmentScreen() {
 
 export default function HomePage() {
   const [showMeaning, setShowMeaning] = useState(false);
-  const { hero, nep, strengths, flow, alignment, closing } = HOME_CONTENT;
+  const router = useRouter();
+
+  // If Supabase falls back to the site's home page after a failed sign-in, pass the reason on.
+  useEffect(() => {
+    const q = authErrorQuery(window.location.href);
+    if (q) router.replace(`/login/${q}`);
+  }, [router]);
+  const { hero, nep, hub, strengths, flow, alignment, closing } = HOME_CONTENT;
 
   return (
     <div className="flex min-h-screen flex-col bg-linen text-cocoa dark:bg-dark-bg dark:text-dark-text">
@@ -129,6 +139,9 @@ export default function HomePage() {
                 </span>
                 <p className="relative font-heading text-[26px] font-bold leading-[1.25] tracking-[-0.015em] sm:text-[34px] lg:text-[40px]">
                   {nep.quote}
+                  <span aria-hidden="true" className="relative top-[0.42em] ml-1 inline-block font-heading text-[2.4em] leading-[0] text-clay/40 dark:text-sand/40">
+                    ”
+                  </span>
                 </p>
               </blockquote>
               <figcaption className="mt-5 text-sm text-muted dark:text-stone">
@@ -150,16 +163,11 @@ export default function HomePage() {
         {/* Strengths */}
         <section id="strengths" className="border-t border-stone dark:border-dark-card">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
-            <h2 className="max-w-xl font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl">
+            <h2 className="max-w-xl font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl lg:mx-auto lg:text-center">
               What changes in your semester
             </h2>
-            <div className="mt-14 grid gap-x-16 gap-y-12 md:grid-cols-2">
-              {strengths.map((s) => (
-                <div key={s.title} className="border-l-2 border-sand pl-6">
-                  <h3 className="font-heading text-xl font-bold leading-snug tracking-[-0.01em]">{s.title}</h3>
-                  <p className="mt-3 max-w-[48ch] text-[15px] leading-7 text-muted dark:text-stone">{s.text}</p>
-                </div>
-              ))}
+            <div className="mt-12">
+              <StrengthsHub hub={hub} strengths={strengths} />
             </div>
           </div>
         </section>
