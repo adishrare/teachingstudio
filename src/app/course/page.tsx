@@ -40,6 +40,7 @@ import { TestsPanel } from "@/components/course/TestsPanel";
 import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
 import { RubricsPanel } from "@/components/course/RubricsPanel";
 import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
+import { MaterialsPanel } from "@/components/course/MaterialsPanel";
 
 // Sections still being built are listed under "Coming soon" and cannot be opened.
 const SIDE_PANEL_SECTIONS = [
@@ -54,7 +55,7 @@ const SIDE_PANEL_SECTIONS = [
   { id: "assignments", label: "Assignments", ready: true },
   { id: "rubrics", label: "Evaluation rubrics", ready: true },
   { id: "attainments", label: "Attainment", ready: true },
-  { id: "materials", label: "Study materials", ready: false },
+  { id: "materials", label: "Study materials", ready: true },
   { id: "performance", label: "Performance tracking", ready: false },
   { id: "forum", label: "Forum discussion", ready: false },
 ];
@@ -141,6 +142,16 @@ function CourseWorkspaceInner() {
   function updateState(next: WorkspaceState) {
     setState(next);
     persistWorkspace(next);
+  }
+
+  /** For changes that finish later (uploads): apply to the latest state, not a stale copy. */
+  function applyUpdate(fn: (prev: WorkspaceState) => WorkspaceState) {
+    setState((prev) => {
+      if (!prev) return prev;
+      const next = fn(prev);
+      persistWorkspace(next);
+      return next;
+    });
   }
 
   function handleAddStudent(e: React.FormEvent) {
@@ -674,6 +685,10 @@ function CourseWorkspaceInner() {
           {activeSection === "rubrics" && <RubricsPanel course={course} state={state} onUpdateState={updateState} />}
 
           {activeSection === "attainments" && <AttainmentsPanel course={course} state={state} onUpdateState={updateState} />}
+
+          {activeSection === "materials" && (
+            <MaterialsPanel course={course} state={state} onUpdateState={updateState} onApply={applyUpdate} />
+          )}
         </section>
       </div>
     </AppShell>

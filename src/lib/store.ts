@@ -419,6 +419,69 @@ export interface AttainmentAction {
   createdAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 6: Study Materials (3.19)
+// ---------------------------------------------------------------------------
+
+/** An extra topic for materials beyond the syllabus, e.g. "Tutorials" (SM-1). */
+export interface MaterialTopic {
+  id: string;
+  courseId: string;
+  title: string;
+  sortOrder: number;
+}
+
+/** One uploaded version of a file (SM-9). */
+export interface MaterialVersion {
+  version: number;
+  storagePath: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  uploadedAt: string;
+  /** No readable text: not usable for AI questions until a text version is uploaded (SM-7). */
+  scanned: boolean;
+  pageCount: number;
+}
+
+export type MaterialKind = "file" | "link" | "note";
+export type MaterialVisibility = "hidden" | "visible" | "scheduled";
+
+export interface MaterialItem {
+  id: string;
+  courseId: string;
+  kind: MaterialKind;
+  title: string;
+  /** Syllabus topic ids or material topic ids; empty = Unsorted (SM-2). */
+  topicIds: string[];
+  url?: string;
+  noteText?: string;
+  versions: MaterialVersion[];
+  currentVersion: number;
+  visibility: MaterialVisibility;
+  /** Scheduled release, local date-time "YYYY-MM-DDTHH:mm" (SM-10). */
+  visibleFrom?: string;
+  allowDownload: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+/** Text extracted from one version, page- or slide-wise (SM-7). Teacher only. */
+export interface MaterialText {
+  materialId: string;
+  version: number;
+  pages: string[];
+}
+
+/** First and last time a student opened an item (SM-14). Written by the student's app. */
+export interface MaterialView {
+  materialId: string;
+  studentId: string;
+  firstOpenedAt: string;
+  lastOpenedAt: string;
+  openCount: number;
+}
+
 export interface WorkspaceState {
   academicYears: AcademicYear[];
   semesters: Semester[];
@@ -445,6 +508,10 @@ export interface WorkspaceState {
   rubricMarks: RubricMark[];
   attainmentSettings: AttainmentSettings[];
   attainmentActions: AttainmentAction[];
+  materialTopics: MaterialTopic[];
+  materials: MaterialItem[];
+  materialTexts: MaterialText[];
+  materialViews: MaterialView[];
   profile: TeacherProfile;
 }
 
@@ -704,6 +771,10 @@ const INITIAL_STATE: WorkspaceState = {
   rubricMarks: [],
   attainmentSettings: [],
   attainmentActions: [],
+  materialTopics: [],
+  materials: [],
+  materialTexts: [],
+  materialViews: [],
   profile: {
     fullName: "Dr. Pilot Faculty",
     email: "faculty.pilot@heritageit.edu.in",
@@ -807,6 +878,10 @@ export function loadWorkspaceState(): WorkspaceState {
       rubricMarks: parsed.rubricMarks ?? [],
       attainmentSettings: parsed.attainmentSettings ?? [],
       attainmentActions: parsed.attainmentActions ?? [],
+      materialTopics: parsed.materialTopics ?? [],
+      materials: parsed.materials ?? [],
+      materialTexts: parsed.materialTexts ?? [],
+      materialViews: parsed.materialViews ?? [],
     };
   } catch {
     return INITIAL_STATE;

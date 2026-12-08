@@ -53,6 +53,10 @@ export const EMPTY_WORKSPACE: WorkspaceState = {
   rubricMarks: [],
   attainmentSettings: [],
   attainmentActions: [],
+  materialTopics: [],
+  materials: [],
+  materialTexts: [],
+  materialViews: [],
   profile: {
     fullName: "",
     email: "",
@@ -137,7 +141,7 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
 
   const [
     enrolRows, coRows, docRows, topicRows, attSessRows, groupRows, qRows, caSessRows, testRows, asgRows,
-    poRows, mapRows, rubricRows, settingsRows, actionRows,
+    poRows, mapRows, rubricRows, settingsRows, actionRows, matTopicRows, materialRows,
   ] = await Promise.all([
       fetchIn(client, "course_enrollments", "course_id", courseIds),
       fetchIn(client, "course_outcomes", "course_id", courseIds),
@@ -154,6 +158,8 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
       fetchIn(client, "rubrics", "course_id", courseIds),
       fetchIn(client, "attainment_settings", "course_id", courseIds),
       fetchIn(client, "attainment_actions", "course_id", courseIds),
+      fetchIn(client, "material_topics", "course_id", courseIds),
+      fetchIn(client, "materials", "course_id", courseIds),
     ]);
 
   const [studentRows, entryRows, partRows, respRows, markRows, subRows] = await Promise.all([
@@ -164,9 +170,11 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     fetchIn(client, "test_marks", "test_id", ids(testRows)),
     fetchIn(client, "assignment_submissions", "assignment_id", ids(asgRows)),
   ]);
-  const [evalRows, rubricMarkRows] = await Promise.all([
+  const [evalRows, rubricMarkRows, matTextRows, matViewRows] = await Promise.all([
     fetchIn(client, "assignment_evaluations", "submission_id", ids(subRows)),
     fetchIn(client, "rubric_marks", "rubric_id", ids(rubricRows)),
+    fetchIn(client, "material_texts", "material_id", ids(materialRows)),
+    fetchIn(client, "material_views", "material_id", ids(materialRows)),
   ]);
 
   const rowsByTable: Record<string, Row[]> = {
@@ -194,6 +202,10 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     rubric_marks: rubricMarkRows,
     attainment_settings: settingsRows,
     attainment_actions: actionRows,
+    material_topics: matTopicRows,
+    materials: materialRows,
+    material_texts: matTextRows,
+    material_views: matViewRows,
   };
 
   const state: WorkspaceState = { ...EMPTY_WORKSPACE };

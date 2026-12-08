@@ -89,6 +89,12 @@ export default function StudentHomePage() {
                   {c.section ? ` · Section ${c.section}` : ""}
                 </p>
                 <p className="text-base font-black">{c.name}</p>
+                <Link
+                  href={`/student/materials/?course=${c.id}`}
+                  className="mt-2 inline-flex items-center gap-2 text-sm font-bold text-slate underline dark:text-sky"
+                >
+                  <BookOpen className="h-4 w-4" /> Study materials
+                </Link>
                 {list.length > 0 && (
                   <ul className="mt-3 space-y-1.5">
                     {list.map((a) => (

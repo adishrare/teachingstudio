@@ -98,6 +98,40 @@ async function openPdf(file: File) {
   return Object.assign(doc, { close: () => task.destroy() });
 }
 
+async function readPages(doc: Awaited<ReturnType<typeof openPdf>>, onProgress?: (status: string) => void): Promise<string[]> {
+  const pages: string[] = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    onProgress?.(`Reading text, page ${p} of ${doc.numPages}…`);
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    let line = "";
+    const lines: string[] = [];
+    for (const item of content.items) {
+      if (!("str" in item)) continue;
+      line += item.str;
+      if (item.hasEOL) {
+        lines.push(line);
+        line = "";
+      } else {
+        line += " ";
+      }
+    }
+    if (line.trim()) lines.push(line);
+    pages.push(lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"));
+  }
+  return pages;
+}
+
+/** Raw text of every page of a PDF (study materials, SM-7). The caller cleans it. */
+export async function readPdfPages(file: File, onProgress?: (status: string) => void): Promise<string[]> {
+  const doc = await openPdf(file);
+  try {
+    return await readPages(doc, onProgress);
+  } finally {
+    await doc.close();
+  }
+}
+
 /**
  * Browser-side extraction for PDF (pdf.js), Word (.docx via mammoth) or plain text, at zero
  * server cost (5.1). If a PDF has no readable text (scanned, or fonts without a Unicode map),
@@ -142,27 +176,9 @@ export async function extractSyllabusFile(
     throw new SyllabusExtractionError("loading PDF", detailOf(e));
   }
 
-  const pages: string[] = [];
+  let pages: string[];
   try {
-    for (let p = 1; p <= doc.numPages; p++) {
-      onProgress?.(`Reading text, page ${p} of ${doc.numPages}…`);
-      const page = await doc.getPage(p);
-      const content = await page.getTextContent();
-      let line = "";
-      const lines: string[] = [];
-      for (const item of content.items) {
-        if (!("str" in item)) continue;
-        line += item.str;
-        if (item.hasEOL) {
-          lines.push(line);
-          line = "";
-        } else {
-          line += " ";
-        }
-      }
-      if (line.trim()) lines.push(line);
-      pages.push(lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"));
-    }
+    pages = await readPages(doc, onProgress);
   } catch (e) {
     await doc.close();
     throw new SyllabusExtractionError("reading text", detailOf(e));

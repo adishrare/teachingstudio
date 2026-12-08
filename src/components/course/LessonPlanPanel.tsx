@@ -2,6 +2,7 @@
 
 import { CalendarClock, Sparkles } from "lucide-react";
 import { generateLessonPlanDates } from "@/lib/lesson-plan";
+import { materialCountByTopic } from "@/lib/materials";
 import { type Course, type WorkspaceState } from "@/lib/store";
 
 export function LessonPlanPanel({
@@ -14,6 +15,7 @@ export function LessonPlanPanel({
   onUpdateState: (next: WorkspaceState) => void;
 }) {
   const semester = state.semesters.find((s) => s.id === course.semesterId);
+  const materialCounts = materialCountByTopic(state, course.id);
   const courseTopics = state.topics
     .filter((t) => t.courseId === course.id)
     .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -95,7 +97,8 @@ export function LessonPlanPanel({
                     <td className="px-3 py-2.5">
                       <p className="font-bold text-ink dark:text-dark-text">{t.title}</p>
                       <p className="text-[11px] text-muted">
-                        {t.moduleName} · {t.lectureHours}h
+                        {t.moduleName}, {t.lectureHours}h
+                        {materialCounts[t.id] ? `, ${materialCounts[t.id]} study material${materialCounts[t.id] === 1 ? "" : "s"}` : ""}
                       </p>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
