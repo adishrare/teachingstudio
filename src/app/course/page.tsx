@@ -39,21 +39,22 @@ import { ContinuousAssessmentPanel } from "@/components/course/ContinuousAssessm
 import { TestsPanel } from "@/components/course/TestsPanel";
 import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
 
+// Sections still being built are listed under "Coming soon" and cannot be opened.
 const SIDE_PANEL_SECTIONS = [
-  { id: "dashboard", label: "1. Course Dashboard", phase: 1 },
-  { id: "students", label: "2. Students", phase: 1 },
-  { id: "framework", label: "3. COs & Assessment Framework", phase: 1 },
-  { id: "syllabus", label: "4. Syllabus", phase: 2 },
-  { id: "lesson-plan", label: "5. Lesson Plan", phase: 2 },
-  { id: "attendance", label: "6. Attendance Records", phase: 2 },
-  { id: "ca", label: "7. Continuous Assessment", phase: 3 },
-  { id: "tests", label: "8. Tests", phase: 4 },
-  { id: "assignments", label: "9. Assignments", phase: 4 },
-  { id: "rubrics", label: "10. Evaluation Rubrics (Phase 5)", phase: 5 },
-  { id: "attainments", label: "11. Attainments (Phase 5)", phase: 5 },
-  { id: "materials", label: "12. Study Materials (Phase 6)", phase: 6 },
-  { id: "performance", label: "13. Performance Tracking (Phase 6)", phase: 6 },
-  { id: "forum", label: "14. Forum Discussion (Phase 7)", phase: 7 },
+  { id: "dashboard", label: "Overview", ready: true },
+  { id: "students", label: "Students", ready: true },
+  { id: "framework", label: "COs and assessment framework", ready: true },
+  { id: "syllabus", label: "Syllabus", ready: true },
+  { id: "lesson-plan", label: "Lesson plan", ready: true },
+  { id: "attendance", label: "Attendance", ready: true },
+  { id: "ca", label: "Continuous assessment", ready: true },
+  { id: "tests", label: "Tests", ready: true },
+  { id: "assignments", label: "Assignments", ready: true },
+  { id: "rubrics", label: "Evaluation rubrics", ready: false },
+  { id: "attainments", label: "Attainments", ready: false },
+  { id: "materials", label: "Study materials", ready: false },
+  { id: "performance", label: "Performance tracking", ready: false },
+  { id: "forum", label: "Forum discussion", ready: false },
 ];
 
 function CourseWorkspaceInner() {
@@ -273,8 +274,8 @@ function CourseWorkspaceInner() {
         <Link href="/dashboard/" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Academic Workspace
         </Link>
-        <span className="rounded-full bg-sage-tint px-3 py-1 text-xs font-bold text-deep-sage">
-          Year {course.yearOfStudy} · {course.courseType.toUpperCase()}
+        <span className="text-xs font-medium text-muted">
+          Year {course.yearOfStudy}, {course.courseType.toLowerCase()} course
         </span>
       </div>
 
@@ -289,35 +290,43 @@ function CourseWorkspaceInner() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Course Side Panel (Section 3.8) */}
-        <aside className="rounded-2xl bg-cocoa p-4 text-linen shadow-sm lg:col-span-3">
-          <p className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-linen/60">Course Menu</p>
-          <nav className="mt-3 space-y-1">
-            {SIDE_PANEL_SECTIONS.map((sec) => {
-              const disabled = sec.phase > 4;
+        {/* Course side panel (Section 3.8): quiet navigation, so the work area leads */}
+        <nav aria-label="Course sections" className="min-w-0 lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
+          <ul className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
+            {SIDE_PANEL_SECTIONS.filter((sec) => sec.ready).map((sec) => {
+              const active = activeSection === sec.id;
               return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => setActiveSection(sec.id)}
-                  className={`w-full rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
-                    activeSection === sec.id
-                      ? "bg-sand font-bold text-cocoa shadow-xs"
-                      : disabled
-                      ? "cursor-not-allowed text-linen/35"
-                      : "text-linen/85 hover:bg-linen/10 hover:text-linen"
-                  }`}
-                >
-                  {sec.label}
-                </button>
+                <li key={sec.id} className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection(sec.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={`w-full whitespace-nowrap rounded-lg border-l-2 px-3 py-2 text-left text-sm transition-colors ${
+                      active
+                        ? "border-clay bg-white font-semibold text-ink shadow-xs dark:border-sand"
+                        : "border-transparent text-muted hover:bg-white/60 hover:text-ink dark:hover:bg-white"
+                    }`}
+                  >
+                    {sec.label}
+                  </button>
+                </li>
               );
             })}
-          </nav>
-        </aside>
+          </ul>
+          <div className="mt-6 hidden lg:block">
+            <p className="px-3 text-xs font-semibold text-muted">Coming soon</p>
+            <ul className="mt-1.5 space-y-0.5">
+              {SIDE_PANEL_SECTIONS.filter((sec) => !sec.ready).map((sec) => (
+                <li key={sec.id} aria-disabled="true" className="px-3 py-1.5 text-sm text-muted/60">
+                  {sec.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </nav>
 
         {/* Main Course Panel */}
-        <section className="rounded-2xl bg-white p-6 dark:bg-dark-card lg:col-span-9">
+        <section className="min-w-0 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card sm:p-8 lg:col-span-9">
           {activeSection === "dashboard" && (
             <div className="space-y-6">
               <h1 className="text-xl font-black">Course Dashboard</h1>

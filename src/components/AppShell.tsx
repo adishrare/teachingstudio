@@ -29,8 +29,8 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-mist/40 text-ink dark:bg-dark-bg dark:text-dark-text">
-      <header className="sticky top-0 z-30 border-b border-mist bg-white px-4 py-3 dark:border-dark-card dark:bg-dark-card sm:px-6">
+    <div className="min-h-screen flex flex-col bg-mist text-ink dark:bg-dark-bg dark:text-dark-text">
+      <header className="sticky top-0 z-30 border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
@@ -41,7 +41,7 @@ export function AppShell({
             </Link>
             <div>
               <p className="text-sm font-black leading-tight">{title}</p>
-              <p className="text-[11px] text-muted dark:text-sky">The Teaching Studio · HITK</p>
+              <p className="text-[11px] text-muted dark:text-sky">The Teaching Studio</p>
             </div>
           </div>
 

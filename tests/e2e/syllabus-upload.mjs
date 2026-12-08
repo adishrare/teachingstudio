@@ -47,7 +47,9 @@ async function openSyllabus() {
   });
   await page.goto(`${BASE}/course/?id=course-ece-501`);
   await page.getByRole("button", { name: /Syllabus/ }).first().click();
-  await page.getByText("Paste or Review Extracted Syllabus Text").waitFor();
+  // The demo course already has topics, so the import area opens on request.
+  await page.getByRole("button", { name: /Add from a syllabus file/ }).click();
+  await page.getByLabel("Syllabus text").waitFor();
 }
 
 const textarea = () => page.locator("textarea").first();
