@@ -515,6 +515,57 @@ export interface WorkspaceState {
   profile: TeacherProfile;
 }
 
+/**
+ * Remove courses and everything that belongs to them (students' course records, COs, syllabus,
+ * attendance, groups, questions, CA, tests, assignments, rubrics, attainment, materials).
+ * On the live site the database also cascades these rows when a course is deleted.
+ */
+export function removeCourses(state: WorkspaceState, courseIds: Set<string>): WorkspaceState {
+  if (courseIds.size === 0) return state;
+  const inCourse = (x: { courseId: string | null }) => x.courseId !== null && courseIds.has(x.courseId);
+  const keep = <T extends { courseId: string | null }>(xs: T[]) => xs.filter((x) => !inCourse(x));
+  const ids = <T extends { id: string; courseId: string | null }>(xs: T[]) => new Set(xs.filter(inCourse).map((x) => x.id));
+
+  const attSessions = ids(state.attendanceSessions);
+  const caSessions = ids(state.caSessions);
+  const tests = ids(state.tests);
+  const assignments = ids(state.assignments);
+  const submissions = new Set(state.assignmentSubmissions.filter((s) => assignments.has(s.assignmentId)).map((s) => s.id));
+  const rubrics = ids(state.rubrics);
+  const materials = ids(state.materials);
+
+  return {
+    ...state,
+    courses: state.courses.filter((c) => !courseIds.has(c.id)),
+    students: keep(state.students),
+    courseOutcomes: keep(state.courseOutcomes),
+    syllabusDocs: keep(state.syllabusDocs),
+    topics: keep(state.topics),
+    attendanceSessions: keep(state.attendanceSessions),
+    attendanceEntries: state.attendanceEntries.filter((e) => !attSessions.has(e.sessionId)),
+    studentGroups: keep(state.studentGroups),
+    questions: keep(state.questions),
+    caSessions: keep(state.caSessions),
+    caParticipants: state.caParticipants.filter((p) => !caSessions.has(p.sessionId)),
+    caResponses: state.caResponses.filter((r) => !caSessions.has(r.sessionId)),
+    tests: keep(state.tests),
+    testMarks: state.testMarks.filter((m) => !tests.has(m.testId)),
+    assignments: keep(state.assignments),
+    assignmentSubmissions: state.assignmentSubmissions.filter((s) => !assignments.has(s.assignmentId)),
+    assignmentEvaluations: state.assignmentEvaluations.filter((e) => !submissions.has(e.submissionId)),
+    programOutcomes: keep(state.programOutcomes),
+    coPoMappings: keep(state.coPoMappings),
+    rubrics: keep(state.rubrics),
+    rubricMarks: state.rubricMarks.filter((m) => !rubrics.has(m.rubricId)),
+    attainmentSettings: keep(state.attainmentSettings),
+    attainmentActions: keep(state.attainmentActions),
+    materialTopics: keep(state.materialTopics),
+    materials: keep(state.materials),
+    materialTexts: state.materialTexts.filter((t) => !materials.has(t.materialId)),
+    materialViews: state.materialViews.filter((v) => !materials.has(v.materialId)),
+  };
+}
+
 const SESSION_KEY = "ts_demo_session";
 const STATE_KEY = "ts_workspace_state_v1";
 
@@ -525,7 +576,7 @@ function uid(): string {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-const INITIAL_STATE: WorkspaceState = {
+export const INITIAL_STATE: WorkspaceState = {
   academicYears: [{ id: "ay-2026", label: "2026-2027" }],
   semesters: [
     {
