@@ -43,6 +43,8 @@ import {
 import { copyFile, getFile, putFile, removeFiles, saveBlob } from "@/lib/material-storage";
 import { cleanText, createId, type Course, type MaterialItem, type MaterialVersion, type WorkspaceState } from "@/lib/store";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
+import { ClassNoteView } from "@/components/notes/ClassNoteView";
+import { classNoteBody, isClassNoteText } from "@/lib/class-notes";
 import { dangerQuietBtn, inputCls, primaryBtn, quietBtn, secondaryBtn, sectionTitle, smallInputCls } from "./ui";
 
 type Props = {
@@ -657,7 +659,15 @@ function ItemRow({ item: m, state, openId, setOpenId, onOpen, onPatch, onRemove,
               />
             </label>
           )}
-          {m.kind === "note" && (
+          {m.kind === "note" && isClassNoteText(m.noteText) && (
+            <div className="space-y-2">
+              <p className="text-xs text-muted">This is a class note written from a lecture. Edit it in “Lectures and class notes”, then publish the changes.</p>
+              <div className="max-h-[28rem] overflow-auto rounded-lg border border-line p-4">
+                <ClassNoteView md={classNoteBody(m.noteText!)} />
+              </div>
+            </div>
+          )}
+          {m.kind === "note" && !isClassNoteText(m.noteText) && (
             <label className="flex flex-col gap-1 font-medium">
               Note
               <textarea

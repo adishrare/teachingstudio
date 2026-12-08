@@ -43,6 +43,7 @@ import { RubricsPanel } from "@/components/course/RubricsPanel";
 import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
 import { MaterialsPanel } from "@/components/course/MaterialsPanel";
 import { PerformancePanel } from "@/components/course/PerformancePanel";
+import { LectureNotesPanel } from "@/components/course/LectureNotesPanel";
 import { ForumView } from "@/components/ForumView";
 import { forumBackend } from "@/lib/forum-backend";
 
@@ -60,6 +61,7 @@ const SIDE_PANEL_SECTIONS = [
   { id: "rubrics", label: "Evaluation rubrics", ready: true },
   { id: "attainments", label: "Attainment", ready: true },
   { id: "materials", label: "Study materials", ready: true },
+  { id: "lectures", label: "Lectures and class notes", ready: true },
   { id: "performance", label: "Performance tracking", ready: true },
   { id: "forum", label: "Forum discussion", ready: true },
 ];
@@ -702,6 +704,7 @@ function CourseWorkspaceInner() {
             <MaterialsPanel course={course} state={state} onUpdateState={updateState} onApply={applyUpdate} />
           )}
 
+          {activeSection === "lectures" && <LectureNotesPanel course={course} state={state} onApply={applyUpdate} />}
           {activeSection === "performance" && <PerformancePanel course={course} state={state} />}
 
           {activeSection === "forum" && (

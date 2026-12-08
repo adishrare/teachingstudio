@@ -159,3 +159,19 @@ where it was paused, on the server too, so students' phones show the same time a
 answers are still refused at the right moment. Run it after 010 the same way (GitHub, **Raw**, copy,
 **SQL Editor**, **Run**). It is safe to run again. Without it everything else works, but after a pause the
 phones would show the question's full time again.
+
+# Applying migration 012 (Lectures and class notes)
+
+Migration `012_lecture_class_notes.sql` adds what **Lectures and class notes** needs (see docs/AI_SETUP.md,
+part C). Run it after 011 the same way (GitHub, **Raw**, copy, **SQL Editor**, **Run**). It is safe to run again.
+
+- `lecture_recordings` and `lecture_segments`: each recorded or uploaded lecture, its 10-minute audio parts
+  and their timestamped transcripts.
+- `class_notes`: the AI draft and the teacher's approved version of each note (both are kept).
+- `teaching_styles`: each teacher's style card and preferences; only the teacher can read or change their own.
+- A private storage bucket `lectures` (25 MB a file, audio only). Only the course's teacher can upload,
+  play or delete its audio; students never reach it.
+- The usage meter (`ai_usage`) also counts Whisper's audio seconds.
+
+Only the course's teacher sees recordings, transcripts and drafts. Students see a note only after the
+teacher approves it and it is published in Study Materials.

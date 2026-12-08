@@ -12,6 +12,8 @@ import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
 import { getFile } from "@/lib/material-storage";
+import { ClassNoteView, type SlideSource } from "@/components/notes/ClassNoteView";
+import { classNoteBody, isClassNoteText, materialLabel } from "@/lib/class-notes";
 import { youtubeId, youtubeThumbnail } from "@/lib/materials";
 import { getSupabaseClient } from "@/lib/supabase";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
@@ -43,6 +45,17 @@ function MaterialsInner() {
   const [viewer, setViewer] = useState<ViewerFile | null>(null);
   const [note, setNote] = useState<Item | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  // A class note's slide figures: the page of a visible PDF of this course (SM-27).
+  const resolveSlide = useCallback(
+    async (pageId: string): Promise<SlideSource> => {
+      const m = pageId.match(/^(m[0-9a-f]{5})(?:-p(\d{1,4}))?$/i);
+      const it = m && data?.items.find((x) => materialLabel(x.id) === m[1]!.toLowerCase());
+      if (!m || !it?.file || !/pdf/i.test(it.file.mimeType)) return null;
+      return { kind: "pdf", blob: await getFile(it.file.storagePath), page: m[2] ? Number(m[2]) : 1, title: it.title };
+    },
+    [data]
+  );
 
   useEffect(() => {
     void (async () => {
@@ -157,14 +170,20 @@ function MaterialsInner() {
       {viewer && <MaterialViewer file={viewer} onClose={() => setViewer(null)} />}
       {note && (
         <div role="dialog" aria-modal="true" aria-label={note.title} className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-card">
+          <div className={`max-h-[90vh] w-full overflow-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-card ${isClassNoteText(note.noteText) ? "max-w-4xl" : "max-w-2xl"}`}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-lg font-bold">{note.title}</h2>
               <button type="button" onClick={() => setNote(null)} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-mist">
                 Close
               </button>
             </div>
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{note.noteText}</p>
+            {isClassNoteText(note.noteText) ? (
+              <div className="mt-4 print-area">
+                <ClassNoteView md={classNoteBody(note.noteText!)} resolveSlide={resolveSlide} />
+              </div>
+            ) : (
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{note.noteText}</p>
+            )}
           </div>
         </div>
       )}
