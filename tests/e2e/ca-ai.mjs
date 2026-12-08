@@ -283,6 +283,31 @@ await step("an AI failure is explained and nothing is created", async () => {
   assert.equal(await page.getByRole("heading", { level: 3 }).count(), count);
 });
 
+await step("Syllabus: COs are mapped to topics by AI, with the teacher's instruction, then changed by clicking", async () => {
+  let sent = null;
+  await page.route(`${SB}/functions/v1/syllabus-structure`, async (route) => {
+    sent = JSON.parse(route.request().postData() ?? "{}");
+    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true, provider: "gemini", map: { 0: ["CO2"], 1: ["CO1", "CO2"], 2: ["CO2"] } }) });
+  });
+  await page.goto(`${BASE}/course/?id=${COURSE}`);
+  await page.getByRole("button", { name: "Syllabus" }).click();
+  await page.getByRole("button", { name: "Map COs with AI" }).click();
+  await page.getByLabel("Instruction for the AI (optional)").fill("FIR filters serve both COs");
+  await page.getByRole("button", { name: "Map 3 topics" }).click();
+  await page.getByText(/COs mapped by AI for 3 of 3 topics/).waitFor();
+  assert.equal(sent.task, "map-cos");
+  assert.equal(sent.instruction, "FIR filters serve both COs");
+  assert.deepEqual(sent.topics.map((t) => t.title), ["Z-transform and ROC", "FIR filters", "Lecture videos"]);
+  assert.deepEqual(sent.cos.map((c) => c.code), ["CO1", "CO2"]);
+  const fir = page.getByRole("row", { name: /FIR filters/ });
+  assert.equal(await fir.getByRole("button", { name: "CO1" }).getAttribute("aria-pressed"), "true");
+  assert.equal(await fir.getByRole("button", { name: "CO2" }).getAttribute("aria-pressed"), "true");
+  await fir.getByRole("button", { name: "CO1" }).click();
+  assert.equal(await fir.getByRole("button", { name: "CO1" }).getAttribute("aria-pressed"), "false");
+  await page.getByRole("button", { name: "Undo AI mapping" }).click();
+  assert.equal(await fir.getByRole("button", { name: "CO2" }).getAttribute("aria-pressed"), "false");
+});
+
 await step("no security-policy violations or page errors", async () => {
   assert.deepEqual(problems, [], problems.join("\n"));
 });

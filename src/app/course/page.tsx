@@ -18,7 +18,6 @@ import { canTeach, getCurrentUser, loadWorkspace, mergeRemoteWorkspace, persistW
 import {
   BLOOM_LEVELS,
   computeBlueprint,
-  DEFAULT_BAND_NORMS,
   DEFAULT_VERB_BANK,
   deriveBand,
   validateAssessableItem,
@@ -44,6 +43,8 @@ import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
 import { MaterialsPanel } from "@/components/course/MaterialsPanel";
 import { PerformancePanel } from "@/components/course/PerformancePanel";
 import { LectureNotesPanel } from "@/components/course/LectureNotesPanel";
+import { StudentRoster } from "@/components/course/StudentRoster";
+import { CourseOverview } from "@/components/course/CourseOverview";
 import { ForumView } from "@/components/ForumView";
 import { forumBackend } from "@/lib/forum-backend";
 
@@ -138,7 +139,6 @@ function CourseWorkspaceInner() {
 
   const courseStudents = state.students.filter((s) => s.courseId === course.id);
   const courseCos = state.courseOutcomes.filter((co) => co.courseId === course.id);
-  const yearNorm = DEFAULT_BAND_NORMS[course.yearOfStudy] ?? DEFAULT_BAND_NORMS[1]!;
 
   function mergeRemote(update: (prev: WorkspaceState) => WorkspaceState) {
     mergeRemoteWorkspace(update);
@@ -354,37 +354,7 @@ function CourseWorkspaceInner() {
         {/* Main Course Panel */}
         <section className="min-w-0 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card sm:p-8 lg:col-span-9 print:col-span-12 print:border-0 print:p-0">
           {activeSection === "dashboard" && (
-            <div className="space-y-6">
-              <h1 className="text-xl font-black">Course Dashboard</h1>
-              <ForumWaiting courseId={course.id} onOpen={() => setActiveSection("forum")} />
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl bg-sky-tint p-4 dark:bg-dark-bg">
-                  <p className="text-xs font-bold text-muted">Enrolled Students</p>
-                  <p className="mt-1 text-2xl font-black">{courseStudents.length}</p>
-                </div>
-                <div className="rounded-xl bg-sage-tint p-4 dark:bg-dark-bg">
-                  <p className="text-xs font-bold text-muted">Course Outcomes (COs)</p>
-                  <p className="mt-1 text-2xl font-black">{courseCos.length}</p>
-                </div>
-                <div className="rounded-xl bg-butter-tint p-4 dark:bg-dark-bg">
-                  <p className="text-xs font-bold text-muted">Year {course.yearOfStudy} Band Norm</p>
-                  <p className="mt-1 text-xs font-bold">
-                    LOCQ {yearNorm.locq[0]}–{yearNorm.locq[1]}% · IOCQ {yearNorm.iocq[0]}–{yearNorm.iocq[1]}% · HOCQ {yearNorm.hocq[0]}–{yearNorm.hocq[1]}%
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-mist p-4 dark:border-dark-bg">
-                <h2 className="text-sm font-bold">Weekly Schedule &amp; Rooms</h2>
-                <ul className="mt-2 space-y-1 text-xs text-muted">
-                  {course.weeklySchedule.map((s, idx) => (
-                    <li key={idx}>
-                      {s.day}: {s.startTime} – {s.endTime} · Room <strong>{s.room}</strong>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+            <CourseOverview course={course} state={state} top={<ForumWaiting courseId={course.id} onOpen={() => setActiveSection("forum")} />} />
           )}
 
           {activeSection === "students" && (
@@ -446,28 +416,17 @@ function CourseWorkspaceInner() {
                 </div>
               </form>
 
-              <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-mist text-muted dark:bg-dark-bg">
-                    <tr>
-                      <th className="px-3 py-2.5">Name</th>
-                      <th className="px-3 py-2.5">Institute Roll</th>
-                      <th className="px-3 py-2.5">University Roll</th>
-                      <th className="px-3 py-2.5">Email</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-mist dark:divide-dark-bg">
-                    {courseStudents.map((s) => (
-                      <tr key={s.id}>
-                        <td className="px-3 py-2.5 font-bold">{s.name}</td>
-                        <td className="px-3 py-2.5">{s.instituteRollNo}</td>
-                        <td className="px-3 py-2.5">{s.universityRollNo}</td>
-                        <td className="px-3 py-2.5 text-muted">{s.email}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <StudentRoster
+                students={courseStudents}
+                onSave={(st) => {
+                  updateState({ ...state!, students: state!.students.map((x) => (x.id === st.id && x.courseId === st.courseId ? st : x)) });
+                  setBanner({ type: "ok", text: `${st.name}'s details saved.` });
+                }}
+                onDelete={(st) => {
+                  updateState({ ...state!, students: state!.students.filter((x) => !(x.id === st.id && x.courseId === st.courseId)) });
+                  setBanner({ type: "ok", text: `${st.name} removed from this course.` });
+                }}
+              />
             </div>
           )}
 

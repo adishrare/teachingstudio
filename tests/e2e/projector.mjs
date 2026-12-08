@@ -1,7 +1,7 @@
 /**
  * Real-browser test (demo mode, production build and headers):
  * Projector (CA-23 to CA-28): opens in full screen; when the countdown ends the question closes, the correct
- * answer shows for 5 s, and the next question opens by itself; Pause/Resume keeps the time left; after the
+ * answer shows for 2 s, and the next question opens by itself; Pause/Resume keeps the time left; after the
  * last question the report opens. Chrome's clock is fast-forwarded, so no real waiting.
  * Requires: npm run build. SHOTS=dir saves screenshots.
  */
@@ -60,7 +60,7 @@ await step("Start / Projector opens the projector in full screen", async () => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/projector-waiting.png` });
 });
 
-await step("question 1 counts down; at 0 the answer shows for 5 s, then question 2 opens by itself", async () => {
+await step("question 1 counts down; at 0 the answer shows for 2 s, then question 2 opens by itself", async () => {
   await proj.getByRole("button", { name: "Start Question 1" }).click();
   await proj.getByText(`QUESTION 1 OF ${qs.length}`).waitFor();
   assert.equal((await timer.innerText()).trim(), `${qs[0].timeSec}s`);
@@ -71,10 +71,10 @@ await step("question 1 counts down; at 0 the answer shows for 5 s, then question
   await proj.getByText("Time’s up").waitFor();
   const letter = String.fromCharCode(65 + qs[0].correctIndex);
   await proj.getByRole("status").getByText(new RegExp(`Correct answer: ${letter} · no answers`)).waitFor();
-  await proj.getByText(/Next question in [1-5] s/).waitFor();
+  await proj.getByText(/Next question in [1-2] s/).waitFor();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/projector-reveal.png` });
-  // no click: wait out the reveal
-  await page.clock.runFor(5500);
+  // no click: wait out the 2 s reveal
+  await page.clock.runFor(2500);
   await proj.getByText(`QUESTION 2 OF ${qs.length}`).waitFor();
   assert.equal((await timer.innerText()).trim(), `${qs[1].timeSec}s`);
 });
@@ -91,7 +91,7 @@ await step("Pause keeps the time left; Resume continues from there", async () =>
 });
 
 await step("with the answer reveal off, the next step follows at 0 straight away; after the last question the report opens", async () => {
-  await proj.getByRole("checkbox", { name: "Show answer 5 s" }).uncheck();
+  await proj.getByRole("checkbox", { name: "Show answer 2 s" }).uncheck();
   await page.clock.runFor(qs[1].timeSec * 1000);
   const last = qs.length === 2;
   if (!last) await proj.getByText(`QUESTION 3 OF ${qs.length}`).waitFor();

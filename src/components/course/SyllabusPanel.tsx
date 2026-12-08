@@ -18,7 +18,7 @@ import {
   ocrSyllabusPdf,
   parseSyllabusText,
 } from "@/lib/syllabus-parser";
-import { structureSyllabusWithAI, syllabusToDrafts, type CoDraft, type StructuredSyllabus, type TopicDraft } from "@/lib/ai-syllabus";
+import { mapCosWithAI, structureSyllabusWithAI, syllabusToDrafts, type CoDraft, type StructuredSyllabus, type TopicDraft } from "@/lib/ai-syllabus";
 
 export function SyllabusPanel({
   course,
@@ -53,6 +53,12 @@ export function SyllabusPanel({
     cos: CoDraft[];
     provider: string;
   } | null>(null);
+
+  // AI CO mapping (3.10.3): proposal applied at once, changed by clicking, one-step undo
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapInstruction, setMapInstruction] = useState("");
+  const [mapBusy, setMapBusy] = useState(false);
+  const [mapUndo, setMapUndo] = useState<Map<string, string[]> | null>(null);
 
   // Manual topic form
   const [newMod, setNewMod] = useState("Module 1");
@@ -349,6 +355,30 @@ export function SyllabusPanel({
     });
   }
 
+  async function handleMapCosWithAI() {
+    setMapBusy(true);
+    setStatusMsg(null);
+    try {
+      const proposal = await mapCosWithAI(courseTopics, courseCos, mapInstruction.trim());
+      if (!proposal.size) throw new Error("The AI returned no mapping. Try again, or map the COs by clicking them.");
+      setMapUndo(new Map(courseTopics.map((t) => [t.id, t.coIds])));
+      onUpdateState({ ...state, topics: state.topics.map((t) => (proposal.has(t.id) ? { ...t, coIds: proposal.get(t.id)! } : t)) });
+      setMapOpen(false);
+      setStatusMsg({ type: "ok", text: `COs mapped by AI for ${proposal.size} of ${courseTopics.length} topics. Check them: click a CO to add or remove it.` });
+    } catch (e) {
+      setStatusMsg({ type: "err", text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setMapBusy(false);
+    }
+  }
+
+  function handleUndoMap() {
+    if (!mapUndo) return;
+    onUpdateState({ ...state, topics: state.topics.map((t) => (mapUndo.has(t.id) ? { ...t, coIds: mapUndo.get(t.id)! } : t)) });
+    setMapUndo(null);
+    setStatusMsg({ type: "ok", text: "The earlier CO mapping is back." });
+  }
+
   function handleDeleteTopic(topicId: string) {
     onUpdateState({
       ...state,
@@ -600,7 +630,50 @@ export function SyllabusPanel({
 
       {/* Topics, grouped by module, with CO mapping */}
       <section aria-labelledby="syl-topics">
-        <h2 id="syl-topics" className="text-base font-bold">Topics</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="syl-topics" className="text-base font-bold">Topics</h2>
+          {courseTopics.length > 0 && courseCos.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {mapUndo && (
+                <button type="button" onClick={handleUndoMap} className="text-xs font-semibold text-muted underline underline-offset-4 hover:text-ink">
+                  Undo AI mapping
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMapOpen((o) => !o)}
+                aria-expanded={mapOpen}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Map COs with AI
+              </button>
+            </div>
+          )}
+        </div>
+        {mapOpen && (
+          <div className="mt-3 space-y-2 rounded-xl border border-line bg-white p-4 dark:bg-dark-card">
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Instruction for the AI (optional)
+              <textarea
+                value={mapInstruction}
+                onChange={(e) => setMapInstruction(e.target.value)}
+                rows={2}
+                maxLength={600}
+                className={inputCls}
+                placeholder="For example: Module 1 serves CO1 and CO2; use CO5 only for the design topics; give each topic one CO."
+              />
+            </label>
+            <p className="text-xs text-muted">The AI sees only the topic titles and the CO statements. You can change any mapping afterwards by clicking a CO.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={handleMapCosWithAI} disabled={mapBusy} className="inline-flex items-center gap-1.5 rounded-lg bg-slate px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                <Sparkles className="h-3.5 w-3.5" /> {mapBusy ? "Mapping…" : `Map ${courseTopics.length} topics`}
+              </button>
+              <button type="button" onClick={() => setMapOpen(false)} className="text-xs font-semibold text-muted">
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-xs text-muted">

@@ -165,6 +165,42 @@ export function parseModelJson(text: string): unknown {
 // ----------------------------------------------------------------------------------------------
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
 
+/** Map COs to topics (3.10.3): the AI proposes, the teacher checks and changes by clicking. */
+export const CO_MAP_PROMPT = `You map an engineering course's topics to its Course Outcomes (COs).
+For each topic choose the CO or COs (usually one, at most three) whose statement the topic directly serves.
+Use only the CO codes given. Every topic gets at least one CO. Follow the teacher's instruction if one is given.
+Reply with JSON only: {"map": [{"t": <topic number>, "co": ["CO1"]}]}`;
+
+export interface CoMapInput {
+  topics: { title: string; module?: string }[];
+  cos: { code: string; statement: string }[];
+  instruction?: string;
+}
+
+export function buildCoMapPrompt(i: CoMapInput): string {
+  const cos = i.cos.map((c) => `${clean(c.code, 10)}: ${clean(c.statement, 300)}`).join("\n");
+  const topics = i.topics.map((t, n) => `${n + 1}. ${t.module ? `[${clean(t.module, 80)}] ` : ""}${clean(t.title, 200)}`).join("\n");
+  return [`COURSE OUTCOMES\n${cos}`, `TOPICS\n${topics}`, i.instruction ? `TEACHER'S INSTRUCTION\n${clean(i.instruction, 600)}` : ""].filter(Boolean).join("\n\n");
+}
+
+/** Keep only valid topic numbers and known CO codes; at most three COs per topic. */
+export function normaliseCoMap(raw: unknown, topicCount: number, codes: string[]): Record<number, string[]> {
+  const known = new Map(codes.map((c) => [c.toUpperCase().replace(/\s+/g, ""), c]));
+  const out: Record<number, string[]> = {};
+  const list = (raw as { map?: unknown })?.map;
+  if (!Array.isArray(list)) return out;
+  for (const e of list) {
+    const t = Number((e as { t?: unknown })?.t);
+    if (!Number.isInteger(t) || t < 1 || t > topicCount) continue;
+    const cos = ((e as { co?: unknown })?.co ?? []) as unknown[];
+    const picked = (Array.isArray(cos) ? cos : [cos])
+      .map((c) => known.get(String(c).toUpperCase().replace(/\s+/g, "")))
+      .filter((c): c is string => Boolean(c));
+    if (picked.length) out[t - 1] = [...new Set(picked)].slice(0, 3);
+  }
+  return out;
+}
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -212,6 +248,55 @@ async function callGroq(key: string, model: string, user: string): Promise<unkno
   return parseModelJson(data?.choices?.[0]?.message?.content ?? "");
 }
 
+async function askJson(system: string, user: string): Promise<{ raw: unknown; provider: string }> {
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  const groqKey = Deno.env.get("GROQ_API_KEY");
+  if (!geminiKey && !groqKey) throw Object.assign(new Error("no keys"), { code: "ai_not_configured" });
+  const errors: string[] = [];
+  if (geminiKey) {
+    try {
+      const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json" },
+        }),
+      });
+      if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      const data = await res.json();
+      return { raw: parseModelJson(data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? ""), provider: "gemini" };
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (groqKey) {
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
+        body: JSON.stringify({
+          model: Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b",
+          temperature: 0,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+        }),
+      });
+      if (!res.ok) throw new Error(`Groq ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      const data = await res.json();
+      return { raw: parseModelJson(data?.choices?.[0]?.message?.content ?? ""), provider: "groq" };
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  throw Object.assign(new Error(errors.join(" | ").slice(0, 400)), { code: "ai_failed" });
+}
+
 async function handler(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -228,11 +313,24 @@ async function handler(req: Request): Promise<Response> {
   });
   if (!check.ok || (await check.json()) !== true) return json({ ok: false, error: "teachers_only" }, 403);
 
-  let body: { text?: string; courseCode?: string; courseTitle?: string };
+  let body: { text?: string; courseCode?: string; courseTitle?: string; task?: string; topics?: CoMapInput["topics"]; cos?: CoMapInput["cos"]; instruction?: string };
   try {
     body = await req.json();
   } catch {
     return json({ ok: false, error: "bad_request" }, 400);
+  }
+
+  if (body.task === "map-cos") {
+    const topics = (Array.isArray(body.topics) ? body.topics : []).slice(0, 120);
+    const cos = (Array.isArray(body.cos) ? body.cos : []).slice(0, 20);
+    if (!topics.length || !cos.length) return json({ ok: false, error: "bad_request" }, 400);
+    try {
+      const r = await askJson(CO_MAP_PROMPT, buildCoMapPrompt({ topics, cos, instruction: body.instruction }));
+      return json({ ok: true, provider: r.provider, map: normaliseCoMap(r.raw, topics.length, cos.map((c) => String(c.code))) });
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? "ai_failed";
+      return json({ ok: false, error: code, detail: e instanceof Error ? e.message : String(e) }, code === "ai_not_configured" ? 503 : 502);
+    }
   }
   const text = String(body.text ?? "").trim();
   if (text.length < 40) return json({ ok: false, error: "text_too_short" }, 400);

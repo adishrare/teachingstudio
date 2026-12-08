@@ -1,13 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { BarChart3, CheckSquare, Plus, Printer } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BarChart3, BookOpen, CheckSquare, Plus, Printer } from "lucide-react";
+import { coveredDates } from "@/lib/lesson-plan";
+import { materialCountByTopic } from "@/lib/materials";
+import { printReport } from "@/components/reports/print";
 import {
   cleanText,
   createId,
   type AttendanceEntry,
   type AttendanceSession,
   type Course,
+  type SyllabusTopic,
   type WorkspaceState,
 } from "@/lib/store";
 
@@ -26,10 +30,20 @@ export function AttendancePanel({
   const [labGroup, setLabGroup] = useState<string>("All");
 
   // New attendance column inputs
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("en-CA");
   const nowTime = new Date().toTimeString().slice(0, 5);
   const [newDate, setNewDate] = useState(today);
-  const [newTime, setNewTime] = useState(nowTime);
+  const [newTime, setNewTime] = useState(() => slotTimeFor(course, today) ?? nowTime);
+  const [newTopics, setNewTopics] = useState<string[]>([]);
+  const [editTopicsOf, setEditTopicsOf] = useState<string | null>(null);
+
+  // Topics that can be chosen: syllabus topics with study material uploaded (3.11, 3.19).
+  const materialCounts = materialCountByTopic(state, course.id);
+  const teachable = useMemo(
+    () => state.topics.filter((t) => t.courseId === course.id && (materialCounts[t.id] ?? 0) > 0).sort((a, b) => a.sortOrder - b.sortOrder),
+    [state.topics, course.id, materialCounts]
+  );
+  const topicTitle = (id: string) => state.topics.find((t) => t.id === id)?.title ?? "a removed topic";
 
   const courseStudents = state.students.filter((s) => s.courseId === course.id);
   const sessions = state.attendanceSessions
@@ -42,6 +56,17 @@ export function AttendancePanel({
     );
   }
 
+  /** Save sessions and keep each topic's "actual date covered" in step with them (3.11). */
+  function withCoverage(next: WorkspaceState): WorkspaceState {
+    const mine = next.attendanceSessions.filter((x) => x.courseId === course.id);
+    const updated = new Map(coveredDates(next.topics.filter((t) => t.courseId === course.id), mine, course.weeklySchedule).map((t) => [t.id, t]));
+    return { ...next, topics: next.topics.map((t) => updated.get(t.id) ?? t) };
+  }
+
+  function setSessionTopics(sessionId: string, topicIds: string[]) {
+    onUpdateState(withCoverage({ ...state, attendanceSessions: state.attendanceSessions.map((x) => (x.id === sessionId ? { ...x, topicIds } : x)) }));
+  }
+
   function handleAddSession() {
     const newSess: AttendanceSession = {
       id: createId(),
@@ -49,6 +74,7 @@ export function AttendancePanel({
       sessionDate: newDate || today,
       sessionTime: newTime || nowTime,
       labGroupLabel: labGroup === "All" ? undefined : labGroup,
+      ...(newTopics.length ? { topicIds: newTopics } : {}),
     };
     const newEntries: AttendanceEntry[] = courseStudents.map((st) => ({
       id: createId(),
@@ -59,11 +85,14 @@ export function AttendancePanel({
       remarkVisibleToStudent: false,
       remarkSource: "user",
     }));
-    onUpdateState({
-      ...state,
-      attendanceSessions: [...state.attendanceSessions, newSess],
-      attendanceEntries: [...state.attendanceEntries, ...newEntries],
-    });
+    onUpdateState(
+      withCoverage({
+        ...state,
+        attendanceSessions: [...state.attendanceSessions, newSess],
+        attendanceEntries: [...state.attendanceEntries, ...newEntries],
+      })
+    );
+    setNewTopics([]);
   }
 
   function upsertEntry(
@@ -193,16 +222,23 @@ export function AttendancePanel({
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="date"
+                aria-label="Class date"
                 value={newDate}
-                onChange={(e) => setNewDate(e.target.value)}
+                onChange={(e) => {
+                  setNewDate(e.target.value);
+                  const slot = slotTimeFor(course, e.target.value);
+                  if (slot) setNewTime(slot);
+                }}
                 className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
               />
               <input
                 type="time"
+                aria-label="Class time"
                 value={newTime}
                 onChange={(e) => setNewTime(e.target.value)}
                 className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
               />
+              <TopicPicker label="Topics taught" options={teachable} value={newTopics} onChange={setNewTopics} />
               <button
                 type="button"
                 onClick={handleAddSession}
@@ -225,19 +261,42 @@ export function AttendancePanel({
                       courseStudents.length > 0 &&
                       courseStudents.every((st) => getEntry(s.id, st.id)?.present);
                     return (
-                      <th key={s.id} className="px-3 py-2.5 min-w-[200px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span>
-                            {s.sessionDate} · {s.sessionTime}
-                          </span>
+                      <th key={s.id} scope="col" className="min-w-[132px] px-3 py-2 align-top normal-case">
+                        <label className="mb-1 inline-flex cursor-pointer items-center gap-1.5 text-[10px] font-bold text-slate">
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={allPresent}
+                            onChange={() => handleMarkAllPresent(s.id, !allPresent)}
+                            aria-label={`All present on ${s.sessionDate} at ${s.sessionTime}`}
+                            className="peer sr-only"
+                          />
+                          <span aria-hidden="true" className="relative h-3.5 w-6 rounded-full bg-stone transition-colors peer-checked:bg-slate after:absolute after:left-0.5 after:top-0.5 after:h-2.5 after:w-2.5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-2.5" />
+                          All present
+                        </label>
+                        <p className="text-[11px] font-bold text-ink dark:text-dark-text">
+                          {fmtShort(s.sessionDate)} · {s.sessionTime}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {(s.topicIds ?? []).map((id) => (
+                            <span key={id} className="max-w-[9rem] truncate rounded bg-sky-tint px-1.5 py-0.5 text-[10px] font-semibold text-ink" title={topicTitle(id)}>
+                              {topicTitle(id)}
+                            </span>
+                          ))}
                           <button
                             type="button"
-                            onClick={() => handleMarkAllPresent(s.id, !allPresent)}
-                            className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate dark:bg-dark-card"
+                            onClick={() => setEditTopicsOf(editTopicsOf === s.id ? null : s.id)}
+                            aria-label={`Topics taught on ${s.sessionDate} at ${s.sessionTime}`}
+                            className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold text-muted hover:bg-white hover:text-ink dark:hover:bg-dark-card"
                           >
-                            {allPresent ? "Unmark All" : "Mark All Present"}
+                            <BookOpen className="h-3 w-3" /> {s.topicIds?.length ? "Edit" : "Topics"}
                           </button>
                         </div>
+                        {editTopicsOf === s.id && (
+                          <div className="mt-1">
+                            <TopicList options={teachable} value={s.topicIds ?? []} onChange={(ids) => setSessionTopics(s.id, ids)} />
+                          </div>
+                        )}
                       </th>
                     );
                   })}
@@ -299,11 +358,11 @@ export function AttendancePanel({
           </div>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div id="attendance-report" className="space-y-6">
           {/* Class Report */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold">Class &amp; Individual Attendance Reports</h2>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2" data-print-hide>
               <button
                 type="button"
                 onClick={() => setReportView((v) => (v === "visual" ? "numeral" : "visual"))}
@@ -313,7 +372,7 @@ export function AttendancePanel({
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printReport("attendance-report", { title: "Attendance report", subtitle: `${course.code} · ${course.name}` })}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-3.5 py-1.5 text-xs font-bold text-white"
               >
                 <Printer className="h-3.5 w-3.5" /> Export / Print PDF
@@ -390,5 +449,57 @@ export function AttendancePanel({
         </div>
       )}
     </div>
+  );
+}
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** The start time of the course's class on that date (the first slot of the day), if any. */
+export function slotTimeFor(course: Course, date: string): string | null {
+  const d = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  const slots = course.weeklySchedule.filter((s) => s.day === DAYS[d.getDay()]).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  return slots[0]?.startTime ?? null;
+}
+
+const fmtShort = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+};
+
+/** Checkboxes of the topics that have study material. */
+function TopicList({ options, value, onChange }: { options: SyllabusTopic[]; value: string[]; onChange: (ids: string[]) => void }) {
+  if (!options.length) {
+    return <p className="max-w-[16rem] p-2 text-[11px] font-normal text-muted">Upload study material to a topic first; only those topics can be chosen.</p>;
+  }
+  return (
+    <ul className="max-h-56 min-w-[14rem] space-y-1 overflow-auto rounded-lg border border-line bg-white p-2 text-left text-[11px] font-normal normal-case shadow-lg dark:bg-dark-card">
+      {options.map((t) => (
+        <li key={t.id}>
+          <label className="flex cursor-pointer items-start gap-2 text-ink dark:text-dark-text">
+            <input type="checkbox" className="mt-0.5" checked={value.includes(t.id)} onChange={(e) => onChange(e.target.checked ? [...value, t.id] : value.filter((x) => x !== t.id))} />
+            <span>
+              {t.title}
+              <span className="block text-[10px] text-muted">
+                {t.moduleName} · {Math.max(1, t.lectureHours)} h
+              </span>
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TopicPicker({ label, options, value, onChange }: { label: string; options: SyllabusTopic[]; value: string[]; onChange: (ids: string[]) => void }) {
+  return (
+    <details className="relative">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold dark:bg-dark-card">
+        <BookOpen className="h-3.5 w-3.5" /> {value.length ? `${label}: ${value.length}` : label}
+      </summary>
+      <div className="absolute right-0 z-20 mt-1">
+        <TopicList options={options} value={value} onChange={onChange} />
+      </div>
+    </details>
   );
 }

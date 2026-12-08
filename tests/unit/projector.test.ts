@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { correctShare, projectorTick, remainingMs, revealSecondsLeft } from "../../src/lib/continuous-assessment";
+import { correctShare, projectorTick, remainingMs, REVEAL_MS, revealSecondsLeft } from "../../src/lib/continuous-assessment";
 import type { CAResponse } from "../../src/lib/store";
 
 const open = (index: number, endsAt: number) => ({ state: "question_open" as const, currentQuestionIndex: index, questionEndsAtMs: endsAt });
 const closed = (index: number) => ({ state: "question_closed" as const, currentQuestionIndex: index, questionEndsAtMs: 0 });
-const on = { autoNext: true, revealMs: 5000 };
+const on = { autoNext: true, revealMs: REVEAL_MS };
 
 describe("projector at time-up (CA-26)", () => {
   it("nothing happens before the time is up", () => {
     expect(projectorTick(open(0, 10_000), 3, 9_999, on)).toEqual({ type: "none" });
   });
-  it("at 0 the question closes; after 5 s of answer the next one opens", () => {
+  it("at 0 the question closes; after 2 s of answer the next one opens", () => {
+    expect(REVEAL_MS).toBe(2000);
     expect(projectorTick(open(0, 10_000), 3, 10_000, on)).toEqual({ type: "close" });
-    expect(projectorTick(closed(0), 3, 14_999, on, 10_000)).toEqual({ type: "none" });
-    expect(projectorTick(closed(0), 3, 15_000, on, 10_000)).toEqual({ type: "open", index: 1 });
+    expect(projectorTick(closed(0), 3, 11_999, on, 10_000)).toEqual({ type: "none" });
+    expect(projectorTick(closed(0), 3, 12_000, on, 10_000)).toEqual({ type: "open", index: 1 });
   });
   it("after the last question the session finishes", () => {
     expect(projectorTick(closed(2), 3, 15_000, on, 10_000)).toEqual({ type: "finish" });

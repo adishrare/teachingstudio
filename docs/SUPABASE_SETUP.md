@@ -175,3 +175,11 @@ part C). Run it after 011 the same way (GitHub, **Raw**, copy, **SQL Editor**, *
 
 Only the course's teacher sees recordings, transcripts and drafts. Students see a note only after the
 teacher approves it and it is published in Study Materials.
+
+# Applying migration 013 (Topics taught in each class)
+
+Migration `013_attendance_topics.sql` lets each attendance class record the topics taught in it. The
+lesson plan uses them to fill each lecture hour's actual date, and to show extra hours on a topic as
+"Extended / remedial". Run it after 012 the same way (GitHub, **Raw**, copy, **SQL Editor**, **Run**).
+It is safe to run again. Until it is run, attendance works as before, but choosing topics for a class
+cannot be saved (the app says so).

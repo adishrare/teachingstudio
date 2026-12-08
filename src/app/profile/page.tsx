@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Eye, X } from "lucide-react";
+import { CvDocument } from "@/components/cv/CvDocument";
+import { printReport } from "@/components/reports/print";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Printer, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -22,6 +25,7 @@ export default function ProfilePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState(false);
   const [pubMsg, setPubMsg] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
 
   useEffect(() => {
     async function init() {
@@ -117,6 +121,30 @@ export default function ProfilePage() {
 
   return (
     <AppShell title="Faculty Profile & CV" userName={p.fullName}>
+      <div className="hidden" aria-hidden="true">
+        <CvDocument id="cv-print-source" profile={p} courses={state.courses} />
+      </div>
+      {preview && (
+        <div role="dialog" aria-modal="true" aria-label="CV preview" className="fixed inset-0 z-50 overflow-auto bg-ink/60 p-3 sm:p-8">
+          <div className="mx-auto max-w-[860px]">
+            <div className="mb-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => printReport("cv-print-source", { watermark: false, header: false, title: `CV ${p.fullName}` })}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-ink"
+              >
+                <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+              </button>
+              <button type="button" onClick={() => setPreview(false)} aria-label="Close preview" className="rounded-xl bg-white p-2 text-ink">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-sm shadow-2xl">
+              <CvDocument profile={p} courses={state.courses} />
+            </div>
+          </div>
+        </div>
+      )}
       <div className="mx-auto max-w-5xl rounded-2xl border border-ink/10 bg-white p-6 shadow-xs dark:border-dark-card dark:bg-dark-card space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-mist pb-4 dark:border-dark-bg">
           <div>
@@ -128,7 +156,14 @@ export default function ProfilePage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => setPreview(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-mist bg-mist/60 px-3.5 py-2 text-xs font-bold text-ink hover:bg-mist dark:border-dark-bg dark:bg-dark-bg dark:text-dark-text"
+            >
+              <Eye className="h-3.5 w-3.5" /> Preview CV
+            </button>
+            <button
+              type="button"
+              onClick={() => printReport("cv-print-source", { watermark: false, header: false, title: `CV ${p.fullName}` })}
               className="inline-flex items-center gap-1.5 rounded-xl border border-mist bg-mist/60 px-3.5 py-2 text-xs font-bold text-ink hover:bg-mist dark:border-dark-bg dark:bg-dark-bg dark:text-dark-text"
             >
               <Printer className="h-3.5 w-3.5" /> Print / Save PDF CV

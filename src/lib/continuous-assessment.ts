@@ -441,7 +441,7 @@ export function deleteCode(label: string): string {
 export interface ProjectorOptions {
   /** Move on by itself when the time is up (default on). */
   autoNext: boolean;
-  /** How long the correct answer is shown before the next question (CA-26: 5 s, or 0 when switched off). */
+  /** How long the correct answer is shown before the next question (CA-26: 2 s, or 0 when switched off). */
   revealMs: number;
 }
 
@@ -475,6 +475,9 @@ export function projectorTick(
 }
 
 /** Seconds left of the answer reveal, for "Next question in 3 s". */
+/** CA-26: how long the projector shows the correct answer before the next question. */
+export const REVEAL_MS = 2000;
+
 export function revealSecondsLeft(nowMs: number, closedAtMs: number | undefined, revealMs: number): number {
   if (closedAtMs === undefined) return 0;
   return Math.max(0, Math.ceil((closedAtMs + revealMs - nowMs) / 1000));

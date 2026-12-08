@@ -13,6 +13,7 @@ import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
 import { getFile } from "@/lib/material-storage";
 import { ClassNoteView, type SlideSource } from "@/components/notes/ClassNoteView";
+import { printReport } from "@/components/reports/print";
 import { classNoteBody, isClassNoteText, materialLabel } from "@/lib/class-notes";
 import { youtubeId, youtubeThumbnail } from "@/lib/materials";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -173,12 +174,17 @@ function MaterialsInner() {
           <div className={`max-h-[90vh] w-full overflow-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-card ${isClassNoteText(note.noteText) ? "max-w-4xl" : "max-w-2xl"}`}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-lg font-bold">{note.title}</h2>
+              {isClassNoteText(note.noteText) && (
+                <button type="button" onClick={() => printReport("student-note-print", { title: "Class note", subtitle: note.title.replace(/^Class note:\s*/, "") })} className="ml-auto rounded-lg px-2 py-1 text-sm font-semibold text-muted hover:bg-mist">
+                  Print / PDF
+                </button>
+              )}
               <button type="button" onClick={() => setNote(null)} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-mist">
                 Close
               </button>
             </div>
             {isClassNoteText(note.noteText) ? (
-              <div className="mt-4 print-area">
+              <div id="student-note-print" className="mt-4 print-area">
                 <ClassNoteView md={classNoteBody(note.noteText!)} resolveSlide={resolveSlide} />
               </div>
             ) : (

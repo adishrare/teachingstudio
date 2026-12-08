@@ -38,6 +38,12 @@ answer, the free daily limit may have been reached; try later or use **Extract w
 
 ---
 
+## Map COs to topics with AI
+On the **Syllabus** screen, **Map COs with AI** proposes which COs each topic serves (you may add an
+instruction, for example "Module 1 serves CO1 and CO2"). The result is applied at once; click any CO to
+change it, or **Undo AI mapping**. It uses the same `syllabus-structure` function: if you deployed it
+before December 2026, paste the latest `supabase/functions/syllabus-structure/index.ts` and deploy again.
+
 # B. AI questions for Continuous Assessment (free)
 
 The same keys (step 2) also write Continuous Assessment questions from your Study Materials. It needs a

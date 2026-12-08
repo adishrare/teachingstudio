@@ -14,6 +14,7 @@ import { currentVersion } from "@/lib/materials";
 import { noteWords } from "@/lib/note-markdown";
 import type { WorkspaceState } from "@/lib/store";
 import { LecturePlayer, type PlayerHandle } from "./LecturePlayer";
+import { printReport } from "@/components/reports/print";
 import { downloadText, inputCls, primaryBtn, secondaryBtn } from "../ui";
 
 export function stageText(s: NoteStage | null): string {
@@ -134,14 +135,7 @@ export function NoteEditor({
   }
 
   function print() {
-    document.body.classList.add("printing-note");
-    const done = () => {
-      document.body.classList.remove("printing-note");
-      window.removeEventListener("afterprint", done);
-    };
-    window.addEventListener("afterprint", done);
-    window.print();
-    setTimeout(done, 1500);
+    printReport("note-print-area", { title: "Class note", subtitle: (md.match(/^#\s+(.+)$/m)?.[1] ?? "").trim() });
   }
 
   const title = (md.match(/^#\s+(.+)$/m)?.[1] ?? "Class note").trim();
@@ -219,7 +213,7 @@ export function NoteEditor({
         )}
         {view !== "edit" && (
           <div className="min-h-0 overflow-auto bg-white p-5 dark:bg-dark-card sm:p-8">
-            <div className="print-area">
+            <div id="note-print-area" className="print-area">
               <ClassNoteView md={md} resolveSlide={resolveSlide} onSeek={recording ? (t) => player.current?.seek(t) : undefined} />
             </div>
           </div>

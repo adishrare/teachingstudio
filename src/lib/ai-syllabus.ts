@@ -96,3 +96,45 @@ export function syllabusToDrafts(s: StructuredSyllabus): { topics: TopicDraft[];
   }));
   return { topics, cos };
 }
+
+/**
+ * AI proposes which COs each topic serves (3.10.3). Returns topic id → CO ids; the teacher checks the
+ * result and changes any of it by clicking the CO buttons.
+ */
+export async function mapCosWithAI(
+  topics: { id: string; title: string; moduleName: string }[],
+  cos: { id: string; code: string; statement: string }[],
+  instruction: string
+): Promise<Map<string, string[]>> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error("AI CO mapping needs the online system (Supabase is not configured).");
+  const { data, error } = await supabase.functions.invoke("syllabus-structure", {
+    body: { task: "map-cos", topics: topics.map((t) => ({ title: t.title, module: t.moduleName })), cos: cos.map((c) => ({ code: c.code, statement: c.statement })), instruction },
+  });
+  if (error) {
+    let code = "";
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === "function") code = ((await ctx.json()) as { error?: string }).error ?? "";
+    } catch {
+      /* ignore */
+    }
+    if (!code && /failed to send a request/i.test(error.message)) code = "function_unreachable";
+    if (code === "bad_request" || code === "text_too_short") code = "redeploy";
+    throw new Error(
+      code === "redeploy"
+        ? "The AI function is an older version. In Supabase, paste the latest supabase/functions/syllabus-structure/index.ts into the syllabus-structure function and deploy it again."
+        : (MESSAGES[code] ?? `AI CO mapping failed: ${error.message}`).replace("Use “Extract without AI” for now.", "Map the COs by clicking them.")
+    );
+  }
+  const r = data as { ok?: boolean; map?: Record<string, string[]> };
+  if (!r?.ok || !r.map) throw new Error("The old AI function does not know this task: deploy the latest syllabus-structure function (docs/AI_SETUP.md).");
+  const byCode = new Map(cos.map((c) => [c.code, c.id]));
+  const out = new Map<string, string[]>();
+  for (const [i, codes] of Object.entries(r.map)) {
+    const t = topics[Number(i)];
+    const ids = codes.map((c) => byCode.get(c)).filter((x): x is string => Boolean(x));
+    if (t && ids.length) out.set(t.id, ids);
+  }
+  return out;
+}
