@@ -91,17 +91,17 @@ export async function copyFile(from: string, to: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-export async function removeFiles(paths: string[]): Promise<void> {
+export async function removeFiles(paths: string[], bucket = BUCKET): Promise<void> {
   if (paths.length === 0) return;
   const client = getSupabaseClient();
   if (!client) {
     for (const p of paths) {
-      await idbDo("readwrite", (s) => s.delete(`${BUCKET}:${p}`));
-      await idbDo("readwrite", (s) => s.delete(p));
+      await idbDo("readwrite", (s) => s.delete(`${bucket}:${p}`));
+      if (bucket === BUCKET) await idbDo("readwrite", (s) => s.delete(p));
     }
     return;
   }
-  await client.storage.from(BUCKET).remove(paths);
+  await client.storage.from(bucket).remove(paths);
 }
 
 /** Save a Blob with its file name. */

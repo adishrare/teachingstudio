@@ -23,8 +23,9 @@ export default function PrivacyPage() {
           <h2 className="font-bold text-base">2. Data Residency &amp; Encryption</h2>
           <p>
             Structured records are stored in PostgreSQL (Supabase Mumbai region, India) with AES-256 encryption at rest,
-            TLS 1.2+ in transit, and row-level security on every table. Teaching materials and recordings stay in the
-            teacher’s own Google Drive.
+            TLS 1.2+ in transit, and row-level security on every table. Teaching materials and lecture recordings are kept
+            in private storage that only the course’s teacher can open; students see a class note only after the teacher
+            approves and publishes it.
           </p>
         </section>
 
@@ -33,6 +34,11 @@ export default function PrivacyPage() {
           <p>
             Student personal identifiers (names, roll numbers, emails) are never sent to AI providers.
             Student-written content is never sent to Google Gemini.
+          </p>
+          <p>
+            Lectures may be recorded by the teacher to prepare class notes. The audio is transcribed by Groq (Whisper);
+            student names heard in the recording are removed from the transcript before it is sent to Google Gemini to
+            draft the note, which the teacher then checks.
           </p>
         </section>
 
