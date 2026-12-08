@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Maximize2,
+  Minimize2,
   MonitorPlay,
   Pause,
   Pencil,
@@ -25,7 +27,11 @@ import {
   matchStudentsByRollList,
   matchStudentsByRollRange,
   caEditLevel,
+  correctShare,
   deleteCode,
+  projectorTick,
+  remainingMs,
+  revealSecondsLeft,
   removeCaSession,
   shuffleQuestionOptions,
 } from "@/lib/continuous-assessment";
@@ -118,12 +124,76 @@ export function ContinuousAssessmentPanel({
     [activeSession, state.questions]
   );
 
-  // Tick every second while projector is open
+  // Tick while the projector is open (4 times a second, so time-up is acted on promptly)
   useEffect(() => {
     if (viewMode !== "projector" || !activeSession) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    const timer = setInterval(() => setNowMs(Date.now()), 250);
     return () => clearInterval(timer);
   }, [viewMode, activeSession]);
+
+  // Projector settings (CA-26): move on by itself; show the answer for 5 s first. Remembered on this computer.
+  const [autoNext, setAutoNext] = useState(true);
+  const [revealOn, setRevealOn] = useState(true);
+  useEffect(() => {
+    try {
+      setAutoNext(localStorage.getItem("ts_ca_auto_next") !== "0");
+      setRevealOn(localStorage.getItem("ts_ca_reveal") !== "0");
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const saveSetting = (key: string, on: boolean) => {
+    try {
+      localStorage.setItem(key, on ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  // Full screen for the projector (UI-7)
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setIsFullScreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  function enterFullScreen() {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && typeof el.requestFullscreen === "function") el.requestFullscreen().catch(() => undefined);
+  }
+  function exitFullScreen() {
+    if (document.fullscreenElement && typeof document.exitFullscreen === "function") document.exitFullscreen().catch(() => undefined);
+  }
+
+  // When the current question closed (for the 5-second answer reveal), and time left when paused.
+  const closedAt = useRef<{ key: string; at: number } | null>(null);
+  const lastAction = useRef("");
+  const pausedLeft = useRef<Record<string, number>>({});
+
+  // CA-26: when the countdown ends the question closes, the answer shows for 5 s, then the next question
+  // opens by itself; after the last one the session finishes and the report opens.
+  useEffect(() => {
+    if (viewMode !== "projector" || !activeSession) return;
+    const sess = activeSession;
+    const key = `${sess.id}:${sess.currentQuestionIndex}`;
+    if (sess.state === "question_closed" && closedAt.current?.key !== key) closedAt.current = { key, at: nowMs };
+    const action = projectorTick(
+      sess,
+      activeQuestions.length,
+      nowMs,
+      { autoNext, revealMs: revealOn ? 5000 : 0 },
+      closedAt.current?.key === key ? closedAt.current.at : undefined
+    );
+    if (action.type === "none") return;
+    const actionKey = `${key}:${sess.state}:${action.type}`;
+    if (lastAction.current === actionKey) return; // already done; waiting for the state to update
+    lastAction.current = actionKey;
+    if (action.type === "close") {
+      closedAt.current = { key, at: nowMs };
+      updateSessionState(sess.id, { state: "question_closed" });
+    } else if (action.type === "open") openQuestion(sess, action.index);
+    else finishSession(sess);
+  }, [nowMs, viewMode, activeSession?.id, activeSession?.state, activeSession?.currentQuestionIndex, autoNext, revealOn]);
 
   // Rotate signed QR token every qrRotationSec (CA-25, SEC-20)
   useEffect(() => {
@@ -264,6 +334,29 @@ export function ContinuousAssessmentPanel({
       ...state,
       caSessions: state.caSessions.map((s) => (s.id === sessId ? { ...s, ...patch } : s)),
     });
+  }
+
+  /** Open the projector in full screen (called from the click, as browsers require). */
+  function openProjector(sess: CASession) {
+    enterFullScreen();
+    setActiveSessionId(sess.id);
+    if (sess.state === "approved") updateSessionState(sess.id, { state: "waiting_room", currentQuestionIndex: 0 });
+    setViewMode("projector");
+  }
+
+  function openQuestion(sess: CASession, index: number) {
+    const q = activeQuestions[index];
+    setNowMs(Date.now()); // the countdown starts from the full time, not from the last tick
+    updateSessionState(sess.id, {
+      state: "question_open",
+      currentQuestionIndex: index,
+      questionEndsAtMs: Date.now() + (q?.timeSec ?? sess.defaultTimeSec) * 1000,
+    });
+  }
+
+  function finishSession(sess: CASession) {
+    exitFullScreen();
+    completeSessionAndSync(sess);
   }
 
   function completeSessionAndSync(sess: CASession) {
@@ -668,13 +761,7 @@ export function ContinuousAssessmentPanel({
                       s.state === "paused") && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setActiveSessionId(s.id);
-                          if (s.state === "approved") {
-                            updateSessionState(s.id, { state: "waiting_room", currentQuestionIndex: 0 });
-                          }
-                          setViewMode("projector");
-                        }}
+                        onClick={() => openProjector(s)}
                         className="inline-flex items-center gap-1 rounded-lg bg-sage px-3 py-1.5 text-xs font-bold text-white"
                       >
                         <MonitorPlay className="h-3.5 w-3.5" /> Start / Projector
@@ -730,34 +817,46 @@ export function ContinuousAssessmentPanel({
           onUpdateState={onUpdateState}
           onApply={onApply}
           onApprove={() => handleApproveSession(activeSession)}
-          onLaunch={() => {
-            updateSessionState(activeSession.id, { state: "waiting_room", currentQuestionIndex: 0 });
-            setViewMode("projector");
-          }}
+          onLaunch={() => openProjector(activeSession)}
           onBanner={setBanner}
         />
       )}
 
-      {/* LIVE PROJECTOR SCREEN (CA-23 to CA-37, UI-7) */}
+      {/* LIVE PROJECTOR SCREEN (CA-23 to CA-37, UI-7): fills the screen, full screen when the browser allows */}
       {viewMode === "projector" && activeSession && (
-        <div className="space-y-4">
+        <div className="fixed inset-0 z-50 flex flex-col gap-3 overflow-auto bg-white p-3 text-ink sm:p-5" role="region" aria-label="Projector">
           {/* Teacher controls bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-cocoa p-3 text-linen">
-            <div className="text-xs font-bold">
-              Projector Mode · {activeSession.state.replace("_", " ").toUpperCase()}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-cocoa p-2.5 text-linen">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+              <span>Projector · {activeSession.state.replace(/_/g, " ")}</span>
+              <label className="inline-flex items-center gap-1.5 font-semibold">
+                <input
+                  type="checkbox"
+                  checked={autoNext}
+                  onChange={(e) => {
+                    setAutoNext(e.target.checked);
+                    saveSetting("ts_ca_auto_next", e.target.checked);
+                  }}
+                />
+                Auto next
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold">
+                <input
+                  type="checkbox"
+                  checked={revealOn}
+                  onChange={(e) => {
+                    setRevealOn(e.target.checked);
+                    saveSetting("ts_ca_reveal", e.target.checked);
+                  }}
+                />
+                Show answer 5 s
+              </label>
             </div>
             <div className="flex flex-wrap gap-2">
               {activeSession.state === "waiting_room" && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const q0 = activeQuestions[0];
-                    updateSessionState(activeSession.id, {
-                      state: "question_open",
-                      currentQuestionIndex: 0,
-                      questionEndsAtMs: Date.now() + (q0?.timeSec ?? activeSession.defaultTimeSec) * 1000,
-                    });
-                  }}
+                  onClick={() => openQuestion(activeSession, 0)}
                   className="inline-flex items-center gap-1 rounded-lg bg-sage px-3 py-1.5 text-xs font-bold text-white"
                 >
                   <Play className="h-3.5 w-3.5" /> Start Question 1
@@ -768,14 +867,20 @@ export function ContinuousAssessmentPanel({
                 <>
                   <button
                     type="button"
-                    onClick={() => updateSessionState(activeSession.id, { state: "paused" })}
+                    onClick={() => {
+                      pausedLeft.current[activeSession.id] = remainingMs(activeSession.questionEndsAtMs, Date.now());
+                      updateSessionState(activeSession.id, { state: "paused" });
+                    }}
                     className="inline-flex items-center gap-1 rounded-lg bg-peach px-3 py-1.5 text-xs font-bold text-ink"
                   >
                     <Pause className="h-3.5 w-3.5" /> Pause
                   </button>
                   <button
                     type="button"
-                    onClick={() => updateSessionState(activeSession.id, { state: "question_closed" })}
+                    onClick={() => {
+                      closedAt.current = { key: `${activeSession.id}:${activeSession.currentQuestionIndex}`, at: Date.now() };
+                      updateSessionState(activeSession.id, { state: "question_closed" });
+                    }}
                     className="inline-flex items-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white"
                   >
                     Close Question
@@ -786,12 +891,13 @@ export function ContinuousAssessmentPanel({
               {activeSession.state === "paused" && currentQ && (
                 <button
                   type="button"
-                  onClick={() =>
-                    updateSessionState(activeSession.id, {
-                      state: "question_open",
-                      questionEndsAtMs: Date.now() + currentQ.timeSec * 1000,
-                    })
-                  }
+                  onClick={() => {
+                    // Continue from where it stopped (3.15 state table), not from the full time
+                    const left = pausedLeft.current[activeSession.id] ?? currentQ.timeSec * 1000;
+                    delete pausedLeft.current[activeSession.id];
+                    setNowMs(Date.now());
+                    updateSessionState(activeSession.id, { state: "question_open", questionEndsAtMs: Date.now() + Math.max(1000, left) });
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg bg-sage px-3 py-1.5 text-xs font-bold text-white"
                 >
                   <Play className="h-3.5 w-3.5" /> Resume
@@ -803,38 +909,47 @@ export function ContinuousAssessmentPanel({
                   type="button"
                   onClick={() => {
                     const nextIdx = activeSession.currentQuestionIndex + 1;
-                    if (nextIdx >= activeQuestions.length) {
-                      completeSessionAndSync(activeSession);
-                    } else {
-                      const nextQ = activeQuestions[nextIdx];
-                      updateSessionState(activeSession.id, {
-                        state: "question_open",
-                        currentQuestionIndex: nextIdx,
-                        questionEndsAtMs: Date.now() + (nextQ?.timeSec ?? activeSession.defaultTimeSec) * 1000,
-                      });
-                    }
+                    if (nextIdx >= activeQuestions.length) finishSession(activeSession);
+                    else openQuestion(activeSession, nextIdx);
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-sage px-3 py-1.5 text-xs font-bold text-white"
                 >
                   <SkipForward className="h-3.5 w-3.5" />
-                  {activeSession.currentQuestionIndex + 1 >= activeQuestions.length
-                    ? "Finish & View Report"
-                    : "Next Question"}
+                  {activeSession.currentQuestionIndex + 1 >= activeQuestions.length ? "Finish & View Report" : "Next Question"}
                 </button>
               )}
 
               <button
                 type="button"
-                onClick={() => completeSessionAndSync(activeSession)}
+                onClick={() => finishSession(activeSession)}
                 className="inline-flex items-center gap-1 rounded-lg bg-rose px-3 py-1.5 text-xs font-bold text-white"
               >
                 <StopCircle className="h-3.5 w-3.5" /> End Early
+              </button>
+              <button
+                type="button"
+                onClick={() => (isFullScreen ? exitFullScreen() : enterFullScreen())}
+                className="inline-flex items-center gap-1 rounded-lg bg-linen/15 px-3 py-1.5 text-xs font-bold text-linen hover:bg-linen/25"
+              >
+                {isFullScreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                {isFullScreen ? "Exit full screen" : "Full screen"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  exitFullScreen();
+                  setViewMode("list");
+                }}
+                title="The assessment keeps running; open it again with Start / Projector"
+                className="inline-flex items-center gap-1 rounded-lg bg-linen/15 px-3 py-1.5 text-xs font-bold text-linen hover:bg-linen/25"
+              >
+                Leave projector
               </button>
             </div>
           </div>
 
           {/* UI-7: Projector screen with large type on white */}
-          <div className="rounded-2xl border-2 border-ink/10 bg-white p-8 text-ink shadow-sm">
+          <div className="flex-1 rounded-2xl border-2 border-ink/10 bg-white p-6 text-ink sm:p-10">
             {activeSession.state === "waiting_room" ? (
               <div className="grid items-center gap-8 md:grid-cols-2">
                 <div className="space-y-4">
@@ -870,22 +985,26 @@ export function ContinuousAssessmentPanel({
               <div className="grid items-start gap-8 md:grid-cols-12">
                 <div className="md:col-span-8 space-y-5">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-black text-slate">
+                    <span className="text-base font-black text-slate lg:text-xl">
                       QUESTION {activeSession.currentQuestionIndex + 1} OF {activeQuestions.length}
                     </span>
-                    <span className="rounded-xl bg-sky-tint px-4 py-1.5 text-2xl font-black text-slate tabular-nums">
-                      {remainingSec}s
+                    <span
+                      className="rounded-xl bg-sky-tint px-5 py-2 text-3xl font-black text-slate tabular-nums lg:text-5xl"
+                      aria-label="Time left"
+                      role="timer"
+                    >
+                      {activeSession.state === "question_closed" ? "Time’s up" : activeSession.state === "paused" ? "Paused" : `${remainingSec}s`}
                     </span>
                   </div>
-                  <h2 className="text-2xl font-bold leading-snug sm:text-3xl">{currentQ.text}</h2>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <h2 className="text-3xl font-bold leading-snug lg:text-5xl">{currentQ.text}</h2>
+                  <div className="grid gap-4 sm:grid-cols-2">
                     {currentQ.options.map((opt, idx) => {
                       const revealCorrect =
                         activeSession.state === "question_closed" && idx === currentQ.correctIndex;
                       return (
                         <div
                           key={idx}
-                          className={`rounded-xl border p-4 text-lg font-semibold ${
+                          className={`rounded-xl border p-5 text-xl font-semibold lg:text-3xl ${
                             revealCorrect
                               ? "border-sage bg-sage-tint text-deep-sage"
                               : "border-mist bg-mist/40"
@@ -895,11 +1014,31 @@ export function ContinuousAssessmentPanel({
                             {String.fromCharCode(65 + idx)}.
                           </span>
                           {opt}
+                          {revealCorrect && <CheckCircle2 className="ml-2 inline h-6 w-6 align-[-4px] lg:h-8 lg:w-8" aria-label="correct" />}
                         </div>
                       );
                     })}
                   </div>
-                  <p className="text-sm font-bold text-muted">
+                  {activeSession.state === "question_closed" &&
+                    (() => {
+                      const share = correctShare(state.caResponses, activeSession.id, currentQ.id, currentQ.correctIndex);
+                      const left = revealSecondsLeft(nowMs, closedAt.current?.at, revealOn ? 5000 : 0);
+                      const last = activeSession.currentQuestionIndex + 1 >= activeQuestions.length;
+                      return (
+                        <p className="text-xl font-bold text-deep-sage lg:text-2xl" role="status">
+                          Correct answer: {String.fromCharCode(65 + currentQ.correctIndex)}
+                          {share.answered > 0
+                            ? ` · ${share.pct}% of those who answered chose it (${share.correct} of ${share.answered})`
+                            : " · no answers"}
+                          {autoNext && (
+                            <span className="ml-3 text-base font-semibold text-muted">
+                              {last ? "Results" : "Next question"} in {left} s
+                            </span>
+                          )}
+                        </p>
+                      );
+                    })()}
+                  <p className="text-base font-bold text-muted">
                     Responses received:{" "}
                     {
                       state.caResponses.filter(
@@ -909,12 +1048,13 @@ export function ContinuousAssessmentPanel({
                   </p>
                 </div>
 
+                {activeSession.state !== "question_closed" && (
                 <div className="md:col-span-4 flex flex-col items-center gap-3 rounded-2xl bg-mist/50 p-4">
                   <QRCodeSVG
                     value={`${originUrl}/ca/join/?sessionId=${encodeURIComponent(
                       activeSession.id
                     )}&token=${rotatingToken}`}
-                    size={200}
+                    size={260}
                   />
                   <p className="text-[11px] font-bold text-muted text-center">
                     Rotating signed QR (every {activeSession.qrRotationSec}s)
@@ -923,6 +1063,7 @@ export function ContinuousAssessmentPanel({
                     Token: {rotatingToken}
                   </code>
                 </div>
+                )}
               </div>
             ) : null}
           </div>
