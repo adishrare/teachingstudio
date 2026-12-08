@@ -84,3 +84,26 @@ What it enforces in the database, whatever the app sends:
 - Only the course's teacher can create or change its rubrics, marks, POs, matrix, settings and actions; admins can read them.
 - A mark can never be above its rubric's full marks, and marks can be entered only for students enrolled in the course.
 - A student can read only their own rubric marks, and only after the teacher ticks "Students can see their totals" for that tab.
+
+---
+
+# Applying migration 007 (Study Materials)
+
+Migration `007_phase6_study_materials.sql` adds study materials and creates a private storage
+bucket, `materials`, in Supabase Storage (free plan: 1 GB in total, 50 MB per file). Run it after 006,
+the same way: open the file in GitHub, click **Raw**, copy all of it, paste it into **SQL Editor**,
+and click **Run**. It is safe to run again.
+
+What it enforces, whatever the app sends:
+
+- Files go into a folder per course; only that course's teacher can upload, replace or delete them.
+- Students see an item, and can open its file, only when it is visible (or its scheduled time has
+  passed) and they are enrolled in the course. They get only the current version of a file.
+- Extracted text (used for search and, later, AI questions) is never readable by students.
+- Opening an item is recorded, so the teacher sees who has and has not opened it.
+
+To check after running it: in Supabase open **Storage**. A bucket named `materials` should be listed
+and marked private.
+
+Performance Tracking needs no migration: it is calculated in the teacher's browser from data the
+teacher can already read.

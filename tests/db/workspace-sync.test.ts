@@ -31,6 +31,7 @@ function buildWorkspace(): WorkspaceState {
   const ay = id(), sem = id(), course = id(), s1 = id(), s2 = id(), co1 = id(), co2 = id();
   const topic = id(), attSess = id(), grp = id(), q1 = id(), ca = id(), test = id(), asg = id(), doc = id();
   const po1 = id(), pso1 = id(), rDirect = id(), rLinked = id(), rExt = id(), act = id();
+  const mt = id(), m1 = id(), m2 = id(), m3 = id();
   return {
     ...structuredClone(EMPTY_WORKSPACE),
     academicYears: [{ id: ay, label: "2026-2027" }],
@@ -119,6 +120,17 @@ function buildWorkspace(): WorkspaceState {
     attainmentActions: [
       { id: act, courseId: course, coId: co2, finding: "CO2 below target", action: "Extra design tutorial", owner: "Dr Teacher", result: "", status: "open", createdAt: "2026-12-01T05:00:00.000Z" },
     ],
+    materialTopics: [{ id: mt, courseId: course, title: "Tutorials", sortOrder: 1 }],
+    materials: [
+      {
+        id: m1, courseId: course, kind: "file", title: "Z-transform slides", topicIds: [topic, mt],
+        versions: [{ version: 1, storagePath: `${course}/${m1}/v1-z.pdf`, fileName: "z.pdf", mimeType: "application/pdf", size: 1234, uploadedAt: "2026-07-20T04:30:00.000Z", scanned: false, pageCount: 2 }],
+        currentVersion: 1, visibility: "scheduled", visibleFrom: "2026-07-21T09:30", allowDownload: false, sortOrder: 1, createdAt: "2026-07-20T04:30:00.000Z",
+      },
+      { id: m2, courseId: course, kind: "link", title: "NPTEL lecture", topicIds: [], url: "https://nptel.ac.in/courses/117", versions: [], currentVersion: 0, visibility: "visible", allowDownload: true, sortOrder: 2, createdAt: "2026-07-20T04:31:00.000Z" },
+      { id: m3, courseId: course, kind: "note", title: "ROC summary", topicIds: [topic], noteText: "ROC excludes poles; $|z|>r$.", versions: [], currentVersion: 0, visibility: "hidden", allowDownload: true, sortOrder: 3, createdAt: "2026-07-20T04:32:00.000Z" },
+    ],
+    materialTexts: [{ materialId: m1, version: 1, pages: ["Slide 1: Z-transform", "Slide 2: ROC"] }],
     profile: { ...structuredClone(EMPTY_WORKSPACE.profile), fullName: "Dr Teacher", email: "t1@heritageit.edu.in", department: "ECE", patents: "Patent A\nPatent B", guidingPhd: true, phdGuidanceDetails: "2 scholars", orcid: "0000-0001" },
   };
 }
@@ -150,6 +162,9 @@ function normalise(ws: WorkspaceState) {
     rubricMarks: sortBy(ws.rubricMarks, (x) => x.rubricId + x.itemId),
     attainmentSettings: ws.attainmentSettings,
     attainmentActions: ws.attainmentActions.map(({ createdAt: _c, ...r }) => r),
+    materialTopics: ws.materialTopics,
+    materials: sortBy(ws.materials.map(({ createdAt: _c, ...r }) => ({ ...r, topicIds: [...r.topicIds].sort() })), (x) => x.title),
+    materialTexts: ws.materialTexts,
     profile: ws.profile,
   };
 }

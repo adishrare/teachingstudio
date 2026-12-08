@@ -23,6 +23,8 @@ export const COMPONENT_LABEL: Record<Component, string> = {
 export interface Evidence {
   component: Component;
   sourceId: string;
+  /** The question or item the mark belongs to (unique within the course). */
+  itemId: string;
   studentId: string;
   coId: string;
   bloomLevel?: BloomLevel;
@@ -94,6 +96,7 @@ export function collectEvidence(state: WorkspaceState, course: Course): { eviden
         evidence.push({
           component: "ca",
           sourceId: s.id,
+          itemId: `${s.id}:${qid}`,
           studentId,
           coId: q.coId,
           bloomLevel: q.bloomLevel,
@@ -121,6 +124,7 @@ export function collectEvidence(state: WorkspaceState, course: Course): { eviden
         evidence.push({
           component: "tests",
           sourceId: t.id,
+          itemId: `${t.id}:${it.id}`,
           studentId,
           coId: it.coId,
           bloomLevel: it.bloomLevel,
@@ -150,6 +154,7 @@ export function collectEvidence(state: WorkspaceState, course: Course): { eviden
         evidence.push({
           component: "assignments",
           sourceId: a.id,
+          itemId: `${a.id}:${q.id}`,
           studentId,
           coId: q.coId,
           bloomLevel: q.bloomLevel,
@@ -173,6 +178,7 @@ export function collectEvidence(state: WorkspaceState, course: Course): { eviden
         evidence.push({
           component: "rubrics",
           sourceId: r.id,
+          itemId: r.id,
           studentId: m.studentId,
           coId: r.coId,
           bloomLevel: r.bloomLevel,
@@ -197,6 +203,7 @@ export function collectEvidence(state: WorkspaceState, course: Course): { eviden
           evidence.push({
             component: "external",
             sourceId: r.id,
+            itemId: `${r.id}:${it.id}`,
             studentId,
             coId: it.coId,
             bloomLevel: it.bloomLevel,

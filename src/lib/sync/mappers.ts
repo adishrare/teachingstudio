@@ -13,6 +13,10 @@ import type {
   AttendanceEntry,
   AttendanceSession,
   CAParticipant,
+  MaterialItem,
+  MaterialText,
+  MaterialTopic,
+  MaterialView,
   CAResponse,
   CASession,
   CoPoMapping,
@@ -733,6 +737,83 @@ export const attainmentActions: TableSpec<AttainmentAction> = {
   deleteMatch: (x) => ({ id: x.id }),
 };
 
+// ---------------------------------------------------------------------------
+// Phase 6: Study Materials (3.19)
+// ---------------------------------------------------------------------------
+export const materialTopics: TableSpec<MaterialTopic> = {
+  table: "material_topics",
+  collection: "materialTopics",
+  key: (x) => x.id,
+  toRow: (x) => ({ id: x.id, course_id: x.courseId, title: x.title, sort_order: x.sortOrder ?? 0 }),
+  fromRow: (r) => ({ id: str(r.id), courseId: str(r.course_id), title: str(r.title), sortOrder: num(r.sort_order) }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const materials: TableSpec<MaterialItem> = {
+  table: "materials",
+  collection: "materials",
+  key: (x) => x.id,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    kind: x.kind,
+    title: x.title,
+    topic_ids: x.topicIds ?? [],
+    url: x.kind === "link" ? nul(x.url) : null,
+    note_text: x.kind === "note" ? (x.noteText ?? "") : null,
+    versions: x.versions ?? [],
+    current_version: x.currentVersion ?? 0,
+    visibility: x.visibility,
+    visible_from: x.visibility === "scheduled" ? localToIso(x.visibleFrom) : null,
+    allow_download: x.allowDownload,
+    sort_order: x.sortOrder ?? 0,
+    created_at: nul(x.createdAt),
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    kind: r.kind as MaterialItem["kind"],
+    title: str(r.title),
+    topicIds: ((r.topic_ids as string[] | null) ?? []).map(String),
+    url: optStr(r.url),
+    noteText: r.note_text === null || r.note_text === undefined ? undefined : String(r.note_text),
+    versions: (r.versions as MaterialItem["versions"]) ?? [],
+    currentVersion: num(r.current_version),
+    visibility: (r.visibility as MaterialItem["visibility"]) ?? "hidden",
+    visibleFrom: isoToLocal(r.visible_from) || undefined,
+    allowDownload: r.allow_download !== false,
+    sortOrder: num(r.sort_order),
+    createdAt: str(r.created_at),
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const materialTexts: TableSpec<MaterialText> = {
+  table: "material_texts",
+  collection: "materialTexts",
+  key: (x) => `${x.materialId}|${x.version}`,
+  onConflict: "material_id,version",
+  toRow: (x) => ({ material_id: x.materialId, version: x.version, pages: x.pages ?? [] }),
+  fromRow: (r) => ({ materialId: str(r.material_id), version: num(r.version), pages: ((r.pages as string[]) ?? []).map(String) }),
+  deleteMatch: (x) => ({ material_id: x.materialId, version: x.version }),
+};
+
+export const materialViews: TableSpec<MaterialView> = {
+  table: "material_views",
+  collection: "materialViews",
+  key: (x) => `${x.materialId}|${x.studentId}`,
+  readOnly: true,
+  toRow: (x) => ({ material_id: x.materialId, student_id: x.studentId }),
+  fromRow: (r) => ({
+    materialId: str(r.material_id),
+    studentId: str(r.student_id),
+    firstOpenedAt: str(r.first_opened_at),
+    lastOpenedAt: str(r.last_opened_at),
+    openCount: num(r.open_count, 1),
+  }),
+  deleteMatch: (x) => ({ material_id: x.materialId, student_id: x.studentId }),
+};
+
 /** Save order: parents before children. Deletes run in reverse order. */
 export const SPECS_IN_ORDER: TableSpec<any>[] = [
   academicYears,
@@ -760,6 +841,10 @@ export const SPECS_IN_ORDER: TableSpec<any>[] = [
   rubricMarks,
   attainmentSettings,
   attainmentActions,
+  materialTopics,
+  materials,
+  materialTexts,
+  materialViews,
 ];
 
 // ---------------------------------------------------------------------------
