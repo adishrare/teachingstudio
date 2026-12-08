@@ -264,8 +264,88 @@ export function materialLabel(id: string): string {
   return `m${id.replace(/[^0-9a-f]/gi, "").slice(0, 5).toLowerCase()}`;
 }
 
-/** Page ids as written in the notes: [m3fa2c] or [m3fa2c-p4]. */
-export const PAGE_ID = /\[(m[0-9a-f]{5}(?:-p\d{1,4})?)\]/g;
+/** Page ids as written in the notes: [m3fa2c], [m3fa2c-p4] (page 4) or [m3fa2c-t15] (video, from minute 15). */
+export const PAGE_ID = /\[(m[0-9a-f]{5}(?:-[pt]\d{1,4})?)\]/g;
+
+/** Notes for one part of a lecture video (3.15.5): a part at a time keeps each call inside the free limits. */
+export function videoNotesRules(label: string, title: string, startMin: number, endMin: number | null): string {
+  const span = endMin === null ? `from minute ${startMin} to the end` : `minutes ${startMin} to ${endMin}`;
+  return `You condense one part of a teacher's lecture video into compact notes that will later be used to set
+multiple-choice questions. This is ${span} of the video "${clean(title, 200)}"; use only what is said, written or
+shown in that part. Keep: definitions, laws, formulas with symbols and units, conditions, worked examples with their
+values and results, comparisons, typical mistakes. Drop: greetings, attendance, administrative talk, repetition.
+Write terse lines, no prose. Start every line with [${label}-t${startMin}]. At most 320 words. Output the notes only.
+If this part has no teaching content, output only: NONE`;
+}
+
+export type NotesJob =
+  | { kind: "text" }
+  | { kind: "video"; materialId: string; title: string; url: string; label: string; start: number; end: number | null };
+
+/** Most video parts read for one topic: keeps the stored notes within their size limit. */
+export const MAX_VIDEO_PARTS = 7;
+
+/**
+ * The calls needed to make a topic's notes: one for all its text (files, notes, web pages), then each video
+ * in parts of at least 15 minutes (longer parts when the topic has many hours of video). A video whose length
+ * is unknown is read whole, at a low frame rate.
+ */
+export function planNotesJobs(
+  hasText: boolean,
+  videos: { materialId: string; title: string; url: string; seconds: number | null }[]
+): { jobs: NotesJob[]; skipped: string[] } {
+  const jobs: NotesJob[] = hasText ? [{ kind: "text" }] : [];
+  const skipped: string[] = [];
+  const known = videos.reduce((a, v) => a + (v.seconds ?? 900), 0);
+  const seg = Math.max(900, Math.ceil(known / MAX_VIDEO_PARTS / 60) * 60);
+  let parts = 0;
+  for (const v of videos) {
+    const label = materialLabel(v.materialId);
+    const n = v.seconds ? Math.max(1, Math.ceil(v.seconds / seg)) : 1;
+    if (parts + n > MAX_VIDEO_PARTS) {
+      skipped.push(v.title);
+      continue;
+    }
+    for (let i = 0; i < n; i++) {
+      const start = i * seg;
+      const end = v.seconds ? Math.min(v.seconds, start + seg) : null;
+      jobs.push({ kind: "video", materialId: v.materialId, title: v.title, url: v.url, label, start, end });
+    }
+    parts += n;
+  }
+  return { jobs, skipped };
+}
+
+/** A video's length from its public YouTube page, or null. */
+export function youtubeSecondsFromHtml(html: string): number | null {
+  const m = /"lengthSeconds":"(\d{1,6})"/.exec(html) ?? /"approxDurationMs":"(\d{4,9})"/.exec(html);
+  if (!m) {
+    const iso = /itemprop="duration" content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/.exec(html);
+    if (!iso) return null;
+    const sec = Number(iso[1] ?? 0) * 3600 + Number(iso[2] ?? 0) * 60 + Number(iso[3] ?? 0);
+    return sec > 0 ? sec : null;
+  }
+  const n = Number(m[1]);
+  return m[0].includes("Ms") ? Math.round(n / 1000) : n;
+}
+
+/** Seconds to wait after a Gemini 429, from its RetryInfo; null when it is a daily limit. */
+export function geminiRetry(body: string): { daily: boolean; seconds: number } {
+  const daily = /per.?day|PerDay|RequestsPerDay|daily/i.test(body);
+  const m = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(body);
+  const seconds = m ? Math.ceil(Number(m[1])) : 30;
+  return { daily, seconds: Math.min(65, Math.max(5, seconds)) };
+}
+
+/** Progress of a topic's notes while its parts are read: "<fingerprint>~<done>/<total>". */
+export function progressKey(fingerprint: string, done: number, total: number): string {
+  return `${fingerprint}~${done}/${total}`;
+}
+export function readProgress(key: string | undefined, fingerprint: string): { done: number; total: number } | null {
+  if (!key?.startsWith(`${fingerprint}~`)) return null;
+  const m = /~(\d+)\/(\d+)$/.exec(key);
+  return m ? { done: Number(m[1]), total: Number(m[2]) } : null;
+}
 
 /** Fingerprint of a topic's material: changes when an item is added, removed, replaced or edited. */
 export function materialFingerprint(items: { id: string; version?: number; url?: string; text?: string }[]): string {
@@ -409,12 +489,29 @@ interface Prompt {
   /** Ordered fixed → variable; joined in this order so the provider can cache the prefix. */
   parts: string[];
   json: boolean;
-  video?: string;
+  video?: { url: string; start: number; end: number | null };
+}
+
+class AiError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public retryAfter?: number
+  ) {
+    super(message);
+  }
 }
 
 async function callGemini(key: string, model: string, p: Prompt): Promise<{ text: string; usage: Usage }> {
   const parts: unknown[] = [];
-  if (p.video) parts.push({ fileData: { fileUri: p.video } });
+  if (p.video) {
+    // Low resolution and one frame every 5 s: a lecture is mostly speech and slides, so this keeps a
+    // 15-minute part near 40,000 tokens instead of about 90,000.
+    parts.push({
+      fileData: { fileUri: p.video.url },
+      videoMetadata: { startOffset: `${p.video.start}s`, ...(p.video.end !== null ? { endOffset: `${p.video.end}s` } : {}), fps: 0.2 },
+    });
+  }
   for (const t of p.parts) parts.push({ text: t });
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
@@ -429,7 +526,17 @@ async function callGemini(key: string, model: string, p: Prompt): Promise<{ text
       },
     }),
   });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const body = await res.text();
+    if (res.status === 429) {
+      const r = geminiRetry(body);
+      throw new AiError(r.daily ? "daily_limit" : "rate_limited", `Gemini 429: ${body.slice(0, 300)}`, r.seconds);
+    }
+    if (p.video && (res.status === 400 || res.status === 403 || res.status === 404)) {
+      throw new AiError("video_unreadable", `Gemini ${res.status}: ${body.slice(0, 300)}`);
+    }
+    throw new AiError("ai_failed", `Gemini ${res.status}: ${body.slice(0, 300)}`);
+  }
   const d = await res.json();
   const text = d?.candidates?.[0]?.content?.parts?.map((x: { text?: string }) => x.text ?? "").join("") ?? "";
   const m = d?.usageMetadata ?? {};
@@ -459,7 +566,11 @@ async function callGroq(key: string, model: string, p: Prompt): Promise<{ text: 
       ],
     }),
   });
-  if (!res.ok) throw new Error(`Groq ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const body = await res.text();
+    if (res.status === 429) throw new AiError("rate_limited", `Groq 429: ${body.slice(0, 300)}`, Math.min(65, Number(res.headers.get("retry-after")) || 30));
+    throw new AiError("ai_failed", `Groq ${res.status}: ${body.slice(0, 300)}`);
+  }
   const d = await res.json();
   const u = d?.usage ?? {};
   return {
@@ -478,9 +589,9 @@ async function callGroq(key: string, model: string, p: Prompt): Promise<{ text: 
 async function ask(c: Ctx, task: string, p: Prompt): Promise<string> {
   const gk = Deno.env.get("GEMINI_API_KEY");
   const qk = Deno.env.get("GROQ_API_KEY");
-  if (!gk && !qk) throw Object.assign(new Error("ai_not_configured"), { code: "ai_not_configured" });
-  if (p.video && !gk) throw Object.assign(new Error("video_needs_gemini"), { code: "video_needs_gemini" });
-  const errors: string[] = [];
+  if (!gk && !qk) throw new AiError("ai_not_configured", "No GEMINI_API_KEY or GROQ_API_KEY secret.");
+  if (p.video && !gk) throw new AiError("video_needs_gemini", "YouTube videos need GEMINI_API_KEY.");
+  const errors: AiError[] = [];
   if (gk) {
     try {
       const r = await callGemini(gk, Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest", p);
@@ -488,7 +599,7 @@ async function ask(c: Ctx, task: string, p: Prompt): Promise<string> {
       await logUsage(c, task, r.usage, false);
       return r.text;
     } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e));
+      errors.push(e instanceof AiError ? e : new AiError("ai_failed", e instanceof Error ? e.message : String(e)));
     }
   }
   if (qk && !p.video) {
@@ -498,10 +609,16 @@ async function ask(c: Ctx, task: string, p: Prompt): Promise<string> {
       await logUsage(c, task, r.usage, false);
       return r.text;
     } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e));
+      errors.push(e instanceof AiError ? e : new AiError("ai_failed", e instanceof Error ? e.message : String(e)));
     }
   }
-  throw Object.assign(new Error(errors.join(" | ").slice(0, 400)), { code: "ai_failed" });
+  // Report the clearest reason: a video that cannot be opened, then a limit (with when to retry), then the rest.
+  const pick =
+    errors.find((e) => e.code === "video_unreadable") ??
+    errors.find((e) => e.code === "rate_limited") ??
+    errors.find((e) => e.code === "daily_limit") ??
+    errors[0];
+  throw new AiError(pick?.code ?? "ai_failed", errors.map((e) => e.message).join(" | ").slice(0, 600), pick?.retryAfter);
 }
 
 interface MaterialRow {
@@ -548,6 +665,35 @@ async function fetchPage(url: string): Promise<string> {
   }
 }
 
+async function youtubeSeconds(id: string): Promise<number | null> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(`https://www.youtube.com/watch?v=${id}`, { signal: ctrl.signal, headers: { "Accept-Language": "en" } });
+    if (!res.ok) return null;
+    return youtubeSecondsFromHtml((await res.text()).slice(0, 3_000_000));
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+const SKIP = "#SKIPPED: ";
+
+async function saveNotes(c: Ctx, topicId: string, sourceKey: string, notes: string) {
+  await rest(c, "topic_notes?on_conflict=course_id,topic_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({ course_id: c.courseId, topic_id: topicId, source_key: sourceKey, notes, edited: false, updated_at: new Date().toISOString() }),
+  });
+}
+
+/**
+ * Topic notes, one step per call (3.15.5 "Condense once"). Text material is condensed in one call; each
+ * lecture video is read in parts. Progress is saved after every part, so the app calls again until done,
+ * and a part interrupted by a limit is simply retried. Finished notes are reused until the material changes.
+ */
 async function notesTask(c: Ctx, topicId: string, topicTitle: string, force: boolean) {
   const { rows, texts } = await topicMaterial(c, topicId);
   const usable: { row: MaterialRow; pages?: string[]; video?: string }[] = [];
@@ -567,49 +713,99 @@ async function notesTask(c: Ctx, topicId: string, topicTitle: string, force: boo
     usable.map((u) => ({ id: u.row.id, version: u.row.current_version, url: u.row.url ?? undefined, text: u.row.note_text ?? undefined }))
   );
 
-  const existing = await rest<{ source_key: string; notes: string }[]>(
-    c,
-    `topic_notes?course_id=eq.${c.courseId}&topic_id=eq.${encodeURIComponent(topicId)}&select=source_key,notes`
-  );
-  if (!force && existing[0]?.source_key === fingerprint && existing[0].notes.trim()) {
+  const existing = (
+    await rest<{ source_key: string; notes: string }[]>(
+      c,
+      `topic_notes?course_id=eq.${c.courseId}&topic_id=eq.${encodeURIComponent(topicId)}&select=source_key,notes`
+    )
+  )[0];
+  if (!force && existing?.source_key === fingerprint && existing.notes.trim()) {
     await logUsage(c, "notes", null, true);
-    return { ok: true as const, notes: existing[0].notes, cached: true, fingerprint, skipped: [] as string[] };
+    return { ok: true as const, notes: existing.notes, cached: true, fingerprint, skipped: [] as string[] };
   }
 
-  // Web pages are read here; a YouTube video is given to Gemini directly (one per call: one is enough
-  // for notes, and it keeps each call well inside the free limits).
+  // Plan the calls: all text in one, then the videos in parts.
+  const hasGemini = Boolean(Deno.env.get("GEMINI_API_KEY"));
+  const textItems = usable.filter((u) => !u.video);
+  const videoItems = usable.filter((u) => u.video);
   const skipped: string[] = [];
-  const items: SourceMaterial[] = [];
-  let video: string | undefined;
-  const label = (id: string) => materialLabel(id);
-  for (const u of usable) {
-    if (u.row.kind === "link") {
-      if (u.video) {
-        if (!video && Deno.env.get("GEMINI_API_KEY")) {
-          video = u.video;
-          items.push({ label: label(u.row.id), title: u.row.title, kind: "youtube", url: u.video });
-        } else skipped.push(u.row.title);
+  const videos: { materialId: string; title: string; url: string; seconds: number | null }[] = [];
+  if (hasGemini) {
+    for (const v of videoItems) {
+      videos.push({ materialId: v.row.id, title: v.row.title, url: v.video!, seconds: await youtubeSeconds(youtubeIdOf(v.video)!) });
+    }
+  } else skipped.push(...videoItems.map((v) => `${v.row.title} (YouTube needs a Gemini key)`));
+  const plan = planNotesJobs(textItems.length > 0, videos);
+  skipped.push(...plan.skipped.map((t) => `${t} (too much video for one topic)`));
+  if (!plan.jobs.length) return { ok: false as const, error: "no_readable_material", skipped };
+
+  const progress = force ? null : readProgress(existing?.source_key, fingerprint);
+  const resume = progress && progress.total === plan.jobs.length && progress.done < plan.jobs.length;
+  const done = resume ? progress!.done : 0;
+  let acc = resume ? existing!.notes : "";
+  const job = plan.jobs[done]!;
+
+  if (job.kind === "text") {
+    const items: SourceMaterial[] = [];
+    for (const u of textItems) {
+      if (u.row.kind === "link") {
+        const text = await fetchPage(u.row.url!);
+        if (text.length > 200) items.push({ label: materialLabel(u.row.id), title: u.row.title, kind: "web", text });
+        else acc += `\n${SKIP}${u.row.title} (the page gave no readable text)`;
         continue;
       }
-      const text = await fetchPage(u.row.url!);
-      if (text.length > 200) items.push({ label: label(u.row.id), title: u.row.title, kind: "web", text });
-      else skipped.push(u.row.title);
-      continue;
+      items.push({ label: materialLabel(u.row.id), title: u.row.title, kind: u.row.kind === "note" ? "note" : "file", pages: u.pages });
     }
-    items.push({ label: label(u.row.id), title: u.row.title, kind: u.row.kind === "note" ? "note" : "file", pages: u.pages });
+    if (items.length) {
+      const src = notesSource(topicTitle, items, hasGemini ? 120000 : 24000); // Groq free: small per-minute token budget
+      const out = (await ask(c, "notes", { system: NOTES_RULES, parts: [`MATERIAL:\n${src.text}`], json: false })).trim();
+      acc += `\n${out.slice(0, 6000)}`;
+    }
+  } else {
+    try {
+      const out = (
+        await ask(c, "notes", {
+          system: videoNotesRules(job.label, job.title, Math.round(job.start / 60), job.end === null ? null : Math.round(job.end / 60)),
+          parts: [`TOPIC: ${clean(topicTitle, 200)}`],
+          json: false,
+          video: { url: job.url, start: job.start, end: job.end },
+        })
+      ).trim();
+      if (out && !/^NONE\.?$/i.test(out)) acc += `\n${out.slice(0, 2200)}`;
+    } catch (e) {
+      // A video Gemini cannot open (private, unlisted, removed, age-restricted) is skipped, not fatal.
+      if (e instanceof AiError && e.code === "video_unreadable") {
+        const remaining = plan.jobs.filter((j, i) => i > done && j.kind === "video" && j.materialId === job.materialId).length;
+        acc += `\n${SKIP}${job.title} (Gemini could not open it: it must be a Public video)`;
+        const next = done + 1 + remaining;
+        return finishOrContinue(c, topicId, fingerprint, acc, next, plan.jobs.length, skipped);
+      }
+      throw e;
+    }
   }
-  if (!items.length) return { ok: false as const, error: "no_readable_material", skipped };
+  return finishOrContinue(c, topicId, fingerprint, acc, done + 1, plan.jobs.length, skipped);
+}
 
-  const maxChars = Deno.env.get("GEMINI_API_KEY") ? 120000 : 24000; // Groq free: small per-minute token budget
-  const src = notesSource(topicTitle, items, maxChars);
-  const notes = (await ask(c, "notes", { system: NOTES_RULES, parts: [`MATERIAL:\n${src.text}`], json: false, video })).trim().slice(0, 12000);
-  if (notes.length < 40) return { ok: false as const, error: "ai_failed", skipped };
-
-  await rest(c, "topic_notes?on_conflict=course_id,topic_id", {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({ course_id: c.courseId, topic_id: topicId, source_key: fingerprint, notes, edited: false, updated_at: new Date().toISOString() }),
-  });
+async function finishOrContinue(c: Ctx, topicId: string, fingerprint: string, acc: string, next: number, total: number, skipped: string[]) {
+  acc = acc.trim().slice(0, 19500);
+  if (next < total) {
+    await saveNotes(c, topicId, progressKey(fingerprint, next, total), acc || "(in progress)");
+    return { ok: true as const, partial: true, done: next, total, fingerprint, skipped };
+  }
+  const lines = acc.split("\n");
+  skipped.push(...lines.filter((l) => l.startsWith(SKIP)).map((l) => l.slice(SKIP.length)));
+  let notes = lines.filter((l) => !l.startsWith(SKIP) && l !== "(in progress)").join("\n").trim();
+  if (notes.length < 40) {
+    await saveNotes(c, topicId, progressKey(fingerprint, 0, total), "(nothing readable)");
+    return { ok: false as const, error: "no_readable_material", skipped };
+  }
+  // Several parts make long notes: condense them once more, so every question request stays small.
+  if (notes.length > 9000) {
+    const short = (await ask(c, "notes", { system: NOTES_RULES, parts: [`MATERIAL (notes from the parts of this topic's material):\n${notes}`], json: false })).trim();
+    if (short.length > 200) notes = short;
+  }
+  notes = notes.slice(0, 12000);
+  await saveNotes(c, topicId, fingerprint, notes);
   return { ok: true as const, notes, cached: false, fingerprint, skipped };
 }
 
@@ -694,7 +890,7 @@ async function questionsTask(c: Ctx, b: QuestionsBody) {
 
   // B.6 — repair single items (same prefix, so the provider's cache covers rules, course and material).
   let repairs = 0;
-  while (pending.length && repairs < 8) {
+  while (pending.length && repairs < 4) {
     const p = pending.shift()!;
     repairs++;
     try {
@@ -808,8 +1004,12 @@ async function handler(req: Request): Promise<Response> {
     }
     return json({ ok: false, error: "bad_request" }, 400);
   } catch (e) {
-    const code = (e as { code?: string }).code ?? "ai_failed";
-    return json({ ok: false, error: code, detail: (e instanceof Error ? e.message : String(e)).slice(0, 300), usage: summarise(c.usage) }, code === "ai_not_configured" ? 503 : 502);
+    const code = e instanceof AiError ? e.code : "ai_failed";
+    const status = code === "ai_not_configured" ? 503 : code === "rate_limited" || code === "daily_limit" ? 429 : 502;
+    return json(
+      { ok: false, error: code, retryAfter: e instanceof AiError ? e.retryAfter : undefined, detail: (e instanceof Error ? e.message : String(e)).slice(0, 600), usage: summarise(c.usage) },
+      status
+    );
   }
 }
 

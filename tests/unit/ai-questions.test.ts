@@ -4,6 +4,12 @@ import {
   PAGE_ID,
   QUESTION_RULES,
   checkItem,
+  geminiRetry,
+  planNotesJobs,
+  progressKey,
+  readProgress,
+  videoNotesRules,
+  youtubeSecondsFromHtml,
   courseBlock,
   htmlToText,
   isFetchableUrl,
@@ -216,5 +222,61 @@ describe("app side", () => {
     expect(label("m3fa2c-p4")).toBe("Z slides, p. 4");
     expect(label("m3fa2c")).toBe("Z slides");
     expect(label("other")).toBe("other");
+  });
+});
+
+describe("lecture videos are read in parts", () => {
+  const v = (id: string, seconds: number | null) => ({ materialId: `${id}0000-0000`, title: `Lecture ${id}`, url: `https://www.youtube.com/watch?v=${id}`, seconds });
+  it("a 50-minute lecture becomes four parts of 15 minutes, after the text", () => {
+    const { jobs, skipped } = planNotesJobs(true, [v("abcde", 3000)]);
+    expect(jobs[0]).toEqual({ kind: "text" });
+    expect(jobs.slice(1).map((j) => (j.kind === "video" ? [j.start, j.end] : null))).toEqual([
+      [0, 900],
+      [900, 1800],
+      [1800, 2700],
+      [2700, 3000],
+    ]);
+    expect(skipped).toEqual([]);
+  });
+  it("many hours of video use longer parts, never more than 7", () => {
+    const { jobs } = planNotesJobs(false, [v("aaaaa", 3 * 3600), v("bbbbb", 2 * 3600)]);
+    expect(jobs.length).toBeLessThanOrEqual(7);
+    expect(jobs.every((j) => j.kind === "video" && (j.end ?? 0) - j.start <= 2580)).toBe(true);
+  });
+  it("a video of unknown length is read whole; a topic with only text needs one call", () => {
+    expect(planNotesJobs(false, [v("ccccc", null)]).jobs).toEqual([
+      { kind: "video", materialId: "ccccc0000-0000", title: "Lecture ccccc", url: "https://www.youtube.com/watch?v=ccccc", label: "mccccc", start: 0, end: null },
+    ]);
+    expect(planNotesJobs(true, []).jobs).toEqual([{ kind: "text" }]);
+  });
+  it("each part's prompt names its minutes and the line id", () => {
+    const r = videoNotesRules("m3fa2c", "Lecture 5", 15, 30);
+    expect(r).toContain("minutes 15 to 30");
+    expect(r).toContain("[m3fa2c-t15]");
+    expect(r).toContain("At most 320 words");
+    expect(videoNotesRules("m3fa2c", "L", 45, null)).toContain("from minute 45 to the end");
+  });
+  it("reads a video's length from its YouTube page", () => {
+    expect(youtubeSecondsFromHtml('..."lengthSeconds":"2763",...')).toBe(2763);
+    expect(youtubeSecondsFromHtml('<meta itemprop="duration" content="PT46M3S">')).toBe(2763);
+    expect(youtubeSecondsFromHtml("<html>consent page</html>")).toBeNull();
+  });
+  it("Gemini 429: waits as asked; a daily limit is not retried", () => {
+    expect(geminiRetry('{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"37s"}]}}')).toEqual({ daily: false, seconds: 37 });
+    expect(geminiRetry('{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}').daily).toBe(true);
+    expect(geminiRetry("{}").seconds).toBe(30);
+  });
+  it("progress is saved after every part and resumes", () => {
+    expect(readProgress(progressKey("fp1", 2, 5), "fp1")).toEqual({ done: 2, total: 5 });
+    expect(readProgress("fp1", "fp1")).toBeNull();
+    expect(readProgress(progressKey("old", 2, 5), "fp1")).toBeNull();
+    expect(progressKey("abcdef0123456789ab", 7, 8).length).toBeLessThanOrEqual(64);
+  });
+  it("video sources are shown with their minute", () => {
+    const s = structuredClone(INITIAL_STATE);
+    const course = s.courses[0]!;
+    s.materials = [{ id: "3fa2c9d1-0000-4000-8000-000000000000", courseId: course.id, kind: "link", url: "https://youtu.be/dQw4w9WgXcQ", title: "Lecture 5", topicIds: [], versions: [], currentVersion: 0, visibility: "hidden", allowDownload: true, sortOrder: 1, createdAt: "" }];
+    expect(sourceLabeller(s, course.id)("m3fa2c-t15")).toBe("Lecture 5, from 15 min");
+    expect("[m3fa2c-t15] x".match(PAGE_ID)).toEqual(["[m3fa2c-t15]"]);
   });
 });

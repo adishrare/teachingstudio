@@ -81,10 +81,14 @@ export const MESSAGES = {
   unauthorised: "Please sign in again.",
   no_material: "This topic has no material yet. Add a file, note or link to it in Study Materials.",
   no_readable_material:
-    "The material of this topic could not be read (scanned files, or links whose pages have no text). Add a text PDF, the slides or a note.",
+    "Nothing in this topic could be read. YouTube videos must be Public (Unlisted and Private videos cannot be read by the AI); scanned files and pages that need sign-in have no text. Add a Public video, a text PDF, the slides or a note.",
   no_cos: "Add the course's COs (Syllabus) before generating questions.",
   video_needs_gemini: "YouTube videos can only be read with a Gemini key.",
-  ai_failed: "The free AI service did not answer (it may be busy or its daily limit reached). Try again later, or add questions by hand.",
+  video_unreadable: "Gemini could not open the YouTube video. It must be Public (not Unlisted or Private) and not age-restricted.",
+  rate_limited: "The free AI allows only a few requests a minute.",
+  daily_limit: "The free AI's daily limit has been reached. Try again after 1:30 pm IST (midnight Pacific time), or add questions by hand.",
+  ai_failed: "The free AI service did not answer. Try again later, or add questions by hand.",
+  timeout: "The AI took too long to answer (Supabase stops a function after about 150 seconds). Try again; work already done is kept.",
   function_unreachable:
     'Could not reach the AI function. In Supabase, open Edge Functions and check that a function named exactly "ca-questions" is deployed (see docs/AI_SETUP.md). Meanwhile, add questions by hand.',
   missing_tables: "Run migration 010 in the Supabase SQL Editor first (docs/SUPABASE_SETUP.md).",
@@ -93,24 +97,42 @@ export const MESSAGES = {
 
 const message = (code: string | undefined): string | undefined => (MESSAGES as Record<string, string>)[code ?? ""];
 
+/** An AI failure with its code, the provider's own words, and (for limits) when to try again. */
+export class AiError extends Error {
+  constructor(
+    public code: string,
+    public detail: string,
+    public retryAfter?: number
+  ) {
+    super(
+      [message(code) ?? "AI question generation failed.", detail && !["rate_limited", "offline", "function_unreachable", "missing_tables"].includes(code) ? `Details: ${detail}` : ""]
+        .filter(Boolean)
+        .join(" ")
+    );
+  }
+}
+
 async function invoke<T>(body: Record<string, unknown>): Promise<T & { usage?: Usage }> {
   const supabase = getSupabaseClient();
-  if (!supabase) throw new Error(MESSAGES.offline);
+  if (!supabase) throw new AiError("offline", "");
   const { data, error } = await supabase.functions.invoke("ca-questions", { body });
   if (error) {
-    let payload: { error?: string; detail?: string } = {};
+    let payload: { error?: string; detail?: string; retryAfter?: number } = {};
+    let status = 0;
     try {
       const ctx = (error as { context?: Response }).context;
+      status = ctx?.status ?? 0;
       if (ctx && typeof ctx.json === "function") payload = await ctx.json();
     } catch {
       /* not JSON */
     }
     let code = payload.error ?? "";
-    if (!code && /failed to send a request/i.test(error.message)) code = "function_unreachable";
+    if (!code && (status === 404 || /failed to send a request/i.test(error.message))) code = "function_unreachable";
+    if (!code && (status === 504 || status === 546 || status === 502)) code = "timeout";
     if (/relation .*(topic_notes|ai_result_cache|ai_usage)|42P01/i.test(payload.detail ?? "")) code = "missing_tables";
     // A 422 carries a useful answer (for example which topics still need notes): hand it back.
-    if (payload.error === "notes_needed") return payload as unknown as T & { usage?: Usage };
-    throw new Error(message(code) ?? `AI question generation failed: ${payload.detail ?? error.message}`);
+    if (code === "notes_needed" || code === "no_material" || code === "no_readable_material") return payload as unknown as T & { usage?: Usage };
+    throw new AiError(code || "ai_failed", (payload.detail ?? (code ? "" : error.message)).slice(0, 400), payload.retryAfter);
   }
   return data as T & { usage?: Usage };
 }
@@ -119,12 +141,16 @@ export interface NotesResult {
   ok: boolean;
   notes?: string;
   cached?: boolean;
+  /** More parts (lecture video) remain: call again. */
+  partial?: boolean;
+  done?: number;
+  total?: number;
   fingerprint?: string;
   skipped?: string[];
   error?: string;
 }
 
-/** Topic notes: written by AI the first time, then served from the saved copy (3.15.5). */
+/** One step of a topic's notes: written by AI the first time, then served from the saved copy (3.15.5). */
 export async function prepareNotes(courseId: string, topicId: string, topicTitle: string, force = false) {
   return invoke<NotesResult>({ task: "notes", courseId, topicId, topicTitle, force });
 }
@@ -155,11 +181,35 @@ export async function requestQuestions(r: QuestionsRequest) {
   return invoke<QuestionsResult>({ task: "questions", ...r });
 }
 
-export type Stage = { step: "notes"; topic: string; index: number; of: number } | { step: "questions" };
+export type Stage =
+  | { step: "notes"; topic: string; index: number; of: number; part?: number; parts?: number }
+  | { step: "wait"; seconds: number }
+  | { step: "questions" };
+
+/** Waits used between retries; replaced in tests. */
+export const timing = { sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), maxWaits: 6 };
+
+/** Run a call; when the free AI's per-minute limit is hit, wait as it asks and try again (a few times). */
+async function withRetry<T>(fn: () => Promise<T>, onStage: (s: Stage) => void, resume: () => void): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const retryable = e instanceof AiError && (e.code === "rate_limited" || e.code === "timeout");
+      if (!retryable || attempt >= timing.maxWaits) throw e;
+      const seconds = Math.min(65, Math.max(5, (e as AiError).retryAfter ?? 30));
+      for (let left = seconds; left > 0; left--) {
+        onStage({ step: "wait", seconds: left });
+        await timing.sleep(1000);
+      }
+      resume();
+    }
+  }
+}
 
 /**
- * Whole flow: notes for each chosen topic (reused when ready), then the questions.
- * Returns the generated items, the notes now on the server, and the tokens used.
+ * Whole flow: notes for each chosen topic (reused when ready; lecture videos read part by part), then
+ * the questions. Returns the generated items, the notes now on the server, and the tokens used.
  */
 export async function generateSet(
   req: QuestionsRequest,
@@ -178,24 +228,32 @@ export async function generateSet(
   const skipped: string[] = [];
   let i = 0;
   for (const topicId of req.topicIds) {
-    onStage({ step: "notes", topic: titles.get(topicId) ?? "topic", index: ++i, of: req.topicIds.length });
-    const n = await prepareNotes(req.courseId, topicId, titles.get(topicId) ?? "");
-    add(n.usage);
-    if (!n.ok || !n.notes) throw new Error(`${titles.get(topicId) ?? "A topic"}: ${message(n.error) ?? MESSAGES.ai_failed}`);
-    skipped.push(...(n.skipped ?? []));
-    notes.push({
-      courseId: req.courseId,
-      topicId,
-      sourceKey: n.fingerprint ?? "",
-      notes: n.notes,
-      edited: false,
-      updatedAt: new Date().toISOString(),
-    });
+    const topic = titles.get(topicId) ?? "topic";
+    const index = ++i;
+    let stage: Stage = { step: "notes", topic, index, of: req.topicIds.length };
+    onStage(stage);
+    for (let guard = 0; guard < 20; guard++) {
+      const n = await withRetry(() => prepareNotes(req.courseId, topicId, topic), onStage, () => onStage(stage));
+      add(n.usage);
+      if (n.partial) {
+        stage = { step: "notes", topic, index, of: req.topicIds.length, part: (n.done ?? 0) + 1, parts: n.total };
+        onStage(stage);
+        continue;
+      }
+      if (!n.ok || !n.notes) {
+        const why = message(n.error) ?? MESSAGES.ai_failed;
+        throw new Error(`${topic}: ${why}${n.skipped?.length ? ` Not read: ${n.skipped.join("; ")}.` : ""}`);
+      }
+      skipped.push(...(n.skipped ?? []));
+      notes.push({ courseId: req.courseId, topicId, sourceKey: n.fingerprint ?? "", notes: n.notes, edited: false, updatedAt: new Date().toISOString() });
+      break;
+    }
+    if (notes.length < index) throw new Error(`${topic}: the notes did not finish. Try again; finished parts are kept.`);
   }
   onStage({ step: "questions" });
-  const q = await requestQuestions(req);
+  const q = await withRetry(() => requestQuestions(req), onStage, () => onStage({ step: "questions" }));
   add(q.usage);
-  if (!q.ok || !q.items) throw new Error(message(q.error) ?? MESSAGES.ai_failed);
+  if (!q.ok || !q.items) throw new AiError(q.error ?? "ai_failed", "");
   return { items: q.items, notes, usage, shortBy: q.shortBy ?? 0, failed: q.failed ?? [], skipped, cached: Boolean(q.cached) };
 }
 
@@ -258,11 +316,12 @@ export function existingStems(state: WorkspaceState, courseId: string, topicIds:
 /** Readable source for a page id: "m3fa2c-p4" → "Z-transform slides, p. 4". */
 export function sourceLabeller(state: WorkspaceState, courseId: string) {
   return (s: string) => {
-    const m = /^m([0-9a-f]{5})(?:-p(\d+))?$/.exec(s);
+    const m = /^m([0-9a-f]{5})(?:-([pt])(\d+))?$/.exec(s);
     if (!m) return s;
     const item = state.materials.find((x) => x.courseId === courseId && x.id.replace(/[^0-9a-f]/gi, "").toLowerCase().startsWith(m[1]!));
     if (!item) return s;
-    return m[2] ? `${item.title}, p. ${m[2]}` : item.title;
+    if (!m[2]) return item.title;
+    return m[2] === "t" ? `${item.title}, from ${m[3]} min` : `${item.title}, p. ${m[3]}`;
   };
 }
 
