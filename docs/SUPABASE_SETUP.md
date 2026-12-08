@@ -65,3 +65,22 @@ scanned assessment page.
   in that browser.
 - Students sign in with their institute email. A teacher enrols them by adding that email to the course.
 - In class, students scan the projector QR with the phone camera; each question has its own code.
+
+---
+
+# Applying migration 006 (Evaluation Rubrics and Attainment)
+
+Migration `006_phase5_rubrics_attainment.sql` adds the tables for Phase 5: rubrics, rubric marks,
+attainment settings and the action register. It also lets a teacher keep the POs and PSOs and the
+CO–PO matrix with each course. Run it after 005.
+
+1. Open `supabase/migrations/006_phase5_rubrics_attainment.sql` in GitHub, click **Raw**, and copy all of it.
+   (Copy the SQL file itself, not this guide: Markdown such as `#` headings is not SQL.)
+2. In Supabase, open **SQL Editor**, choose **New query**, paste, and click **Run**.
+3. "Success. No rows returned" means it worked. The migration is safe to run again.
+
+What it enforces in the database, whatever the app sends:
+
+- Only the course's teacher can create or change its rubrics, marks, POs, matrix, settings and actions; admins can read them.
+- A mark can never be above its rubric's full marks, and marks can be entered only for students enrolled in the course.
+- A student can read only their own rubric marks, and only after the teacher ticks "Students can see their totals" for that tab.

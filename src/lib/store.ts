@@ -320,6 +320,105 @@ export interface AssignmentEvaluation {
   acceptedAt?: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5: Evaluation Rubrics (3.17) and Attainments (3.18)
+// ---------------------------------------------------------------------------
+
+/** A programme outcome or programme-specific outcome used in this course's CO–PO mapping. */
+export interface ProgramOutcome {
+  id: string;
+  courseId: string;
+  kind: "PO" | "PSO";
+  code: string; // PO1 … PO12, PSO1 …
+  statement: string;
+  sortOrder: number;
+}
+
+/** One cell of the course articulation matrix: CO × PO/PSO with strength 1–3 (3.10.3). */
+export interface CoPoMapping {
+  courseId: string;
+  coId: string;
+  poId: string;
+  strength: 1 | 2 | 3;
+}
+
+export type RubricTab = "theory" | "lab";
+export type RubricKind = "internal" | "external";
+export type RubricSource = "direct" | "linked" | "uploaded";
+export type RubricLinkType = "assignment" | "ca" | "test";
+
+export interface RubricLink {
+  type: RubricLinkType;
+  id: string;
+}
+
+/** A question of the CO-tagged end-semester paper (RB-15). */
+export interface ExamItem {
+  id: string;
+  label: string;
+  coId: string;
+  bloomLevel: BloomLevel;
+  marks: number;
+}
+
+export interface Rubric {
+  id: string;
+  courseId: string;
+  tab: RubricTab;
+  kind: RubricKind;
+  name: string;
+  fullMarks: number;
+  source: RubricSource;
+  /** Direct-entry rubrics: chosen by the teacher. Linked/external rubrics take tags from their items. */
+  coId?: string;
+  bloomLevel?: BloomLevel;
+  links: RubricLink[];
+  /** External rubrics: the CO-tagged end-semester question paper. */
+  examItems: ExamItem[];
+  /** RB-11: absences the teacher has excused, per student and linked item ("type:id"). */
+  excused: { studentId: string; linkKey: string }[];
+  sortOrder: number;
+}
+
+/** Marks entered or uploaded for a rubric. itemId is "total" or an exam item id. */
+export interface RubricMark {
+  rubricId: string;
+  studentId: string;
+  itemId: string;
+  marks: number;
+}
+
+export interface AttainmentSettings {
+  courseId: string;
+  /** RB-2: full marks of each sub-category, e.g. theory internal 40. */
+  sectionFullMarks: Record<string, number>; // key `${tab}:${kind}`
+  /** RB-20: tabs whose rubric totals students can see. */
+  publishedTabs: RubricTab[];
+  /** 3.18.2 step 1: a student attains a CO when their score reaches this percentage. */
+  thresholdPct: number;
+  /** 3.18.2 step 2: minimum share of students for levels 1, 2 and 3. */
+  levelCutsPct: [number, number, number];
+  /** 3.18.1: weights of the internal components (percent). */
+  weights: { ca: number; tests: number; assignments: number; rubrics: number };
+  /** 3.18.2 step 4: weight of direct attainment (the rest is indirect). */
+  directWeightPct: number;
+  /** Course exit survey: mean rating 1–3 for each CO, and the number of respondents. */
+  exitSurvey: { ratings: Record<string, number>; respondents: number };
+}
+
+/** 3.18.3 action register: one entry for each CO below its target. */
+export interface AttainmentAction {
+  id: string;
+  courseId: string;
+  coId: string;
+  finding: string;
+  action: string;
+  owner: string;
+  result: string;
+  status: "open" | "in_progress" | "closed";
+  createdAt: string;
+}
+
 export interface WorkspaceState {
   academicYears: AcademicYear[];
   semesters: Semester[];
@@ -340,6 +439,12 @@ export interface WorkspaceState {
   assignments: AssignmentRecord[];
   assignmentSubmissions: AssignmentSubmission[];
   assignmentEvaluations: AssignmentEvaluation[];
+  programOutcomes: ProgramOutcome[];
+  coPoMappings: CoPoMapping[];
+  rubrics: Rubric[];
+  rubricMarks: RubricMark[];
+  attainmentSettings: AttainmentSettings[];
+  attainmentActions: AttainmentAction[];
   profile: TeacherProfile;
 }
 
@@ -593,6 +698,12 @@ const INITIAL_STATE: WorkspaceState = {
   ],
   assignmentSubmissions: [],
   assignmentEvaluations: [],
+  programOutcomes: [],
+  coPoMappings: [],
+  rubrics: [],
+  rubricMarks: [],
+  attainmentSettings: [],
+  attainmentActions: [],
   profile: {
     fullName: "Dr. Pilot Faculty",
     email: "faculty.pilot@heritageit.edu.in",
@@ -690,6 +801,12 @@ export function loadWorkspaceState(): WorkspaceState {
       assignments: parsed.assignments ?? INITIAL_STATE.assignments,
       assignmentSubmissions: parsed.assignmentSubmissions ?? INITIAL_STATE.assignmentSubmissions,
       assignmentEvaluations: parsed.assignmentEvaluations ?? INITIAL_STATE.assignmentEvaluations,
+      programOutcomes: parsed.programOutcomes ?? [],
+      coPoMappings: parsed.coPoMappings ?? [],
+      rubrics: parsed.rubrics ?? [],
+      rubricMarks: parsed.rubricMarks ?? [],
+      attainmentSettings: parsed.attainmentSettings ?? [],
+      attainmentActions: parsed.attainmentActions ?? [],
     };
   } catch {
     return INITIAL_STATE;

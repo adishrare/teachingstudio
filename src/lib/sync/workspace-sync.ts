@@ -47,6 +47,12 @@ export const EMPTY_WORKSPACE: WorkspaceState = {
   assignments: [],
   assignmentSubmissions: [],
   assignmentEvaluations: [],
+  programOutcomes: [],
+  coPoMappings: [],
+  rubrics: [],
+  rubricMarks: [],
+  attainmentSettings: [],
+  attainmentActions: [],
   profile: {
     fullName: "",
     email: "",
@@ -129,8 +135,10 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
   if (profileRes.error) throw new Error(profileRes.error.message);
   const courseIds = ids(courseRows);
 
-  const [enrolRows, coRows, docRows, topicRows, attSessRows, groupRows, qRows, caSessRows, testRows, asgRows] =
-    await Promise.all([
+  const [
+    enrolRows, coRows, docRows, topicRows, attSessRows, groupRows, qRows, caSessRows, testRows, asgRows,
+    poRows, mapRows, rubricRows, settingsRows, actionRows,
+  ] = await Promise.all([
       fetchIn(client, "course_enrollments", "course_id", courseIds),
       fetchIn(client, "course_outcomes", "course_id", courseIds),
       fetchIn(client, "syllabus_documents", "course_id", courseIds),
@@ -141,6 +149,11 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
       fetchIn(client, "ca_sessions", "course_id", courseIds),
       fetchIn(client, "tests", "course_id", courseIds),
       fetchIn(client, "assignments", "course_id", courseIds),
+      fetchIn(client, "program_outcomes", "course_id", courseIds),
+      fetchIn(client, "co_po_maps", "course_id", courseIds),
+      fetchIn(client, "rubrics", "course_id", courseIds),
+      fetchIn(client, "attainment_settings", "course_id", courseIds),
+      fetchIn(client, "attainment_actions", "course_id", courseIds),
     ]);
 
   const [studentRows, entryRows, partRows, respRows, markRows, subRows] = await Promise.all([
@@ -151,7 +164,10 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     fetchIn(client, "test_marks", "test_id", ids(testRows)),
     fetchIn(client, "assignment_submissions", "assignment_id", ids(asgRows)),
   ]);
-  const evalRows = await fetchIn(client, "assignment_evaluations", "submission_id", ids(subRows));
+  const [evalRows, rubricMarkRows] = await Promise.all([
+    fetchIn(client, "assignment_evaluations", "submission_id", ids(subRows)),
+    fetchIn(client, "rubric_marks", "rubric_id", ids(rubricRows)),
+  ]);
 
   const rowsByTable: Record<string, Row[]> = {
     academic_years: yearRows,
@@ -172,6 +188,12 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     assignments: asgRows,
     assignment_submissions: subRows,
     assignment_evaluations: evalRows,
+    program_outcomes: poRows,
+    co_po_maps: mapRows,
+    rubrics: rubricRows,
+    rubric_marks: rubricMarkRows,
+    attainment_settings: settingsRows,
+    attainment_actions: actionRows,
   };
 
   const state: WorkspaceState = { ...EMPTY_WORKSPACE };

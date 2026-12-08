@@ -30,6 +30,7 @@ let otherTeacherId: string;
 function buildWorkspace(): WorkspaceState {
   const ay = id(), sem = id(), course = id(), s1 = id(), s2 = id(), co1 = id(), co2 = id();
   const topic = id(), attSess = id(), grp = id(), q1 = id(), ca = id(), test = id(), asg = id(), doc = id();
+  const po1 = id(), pso1 = id(), rDirect = id(), rLinked = id(), rExt = id(), act = id();
   return {
     ...structuredClone(EMPTY_WORKSPACE),
     academicYears: [{ id: ay, label: "2026-2027" }],
@@ -90,6 +91,34 @@ function buildWorkspace(): WorkspaceState {
     ],
     assignmentSubmissions: [],
     assignmentEvaluations: [],
+    programOutcomes: [
+      { id: po1, courseId: course, kind: "PO", code: "PO1", statement: "Engineering knowledge", sortOrder: 1 },
+      { id: pso1, courseId: course, kind: "PSO", code: "PSO1", statement: "Signal processing systems", sortOrder: 1 },
+    ],
+    coPoMappings: [
+      { courseId: course, coId: co1, poId: po1, strength: 3 },
+      { courseId: course, coId: co2, poId: pso1, strength: 2 },
+    ],
+    rubrics: [
+      { id: rDirect, courseId: course, tab: "theory", kind: "internal", name: "Viva", fullMarks: 5, source: "direct", coId: co1, bloomLevel: 3, links: [], examItems: [], excused: [], sortOrder: 0 },
+      { id: rLinked, courseId: course, tab: "theory", kind: "internal", name: "Class work", fullMarks: 10, source: "linked", links: [{ type: "ca", id: ca }, { type: "test", id: test }], examItems: [], excused: [{ studentId: s2, linkKey: `ca:${ca}` }], sortOrder: 1 },
+      { id: rExt, courseId: course, tab: "theory", kind: "external", name: "End-semester exam", fullMarks: 70, source: "uploaded", links: [], examItems: [{ id: "e1", label: "Q1", coId: co1, bloomLevel: 3, marks: 35 }, { id: "e2", label: "Q2", coId: co2, bloomLevel: 6, marks: 35 }], excused: [], sortOrder: 2 },
+    ],
+    rubricMarks: [
+      { rubricId: rDirect, studentId: s1, itemId: "total", marks: 4.5 },
+      { rubricId: rExt, studentId: s1, itemId: "e1", marks: 30 },
+      { rubricId: rExt, studentId: s1, itemId: "e2", marks: 22.5 },
+    ],
+    attainmentSettings: [
+      {
+        courseId: course, sectionFullMarks: { "theory:internal": 30, "theory:external": 70 }, publishedTabs: [], thresholdPct: 60,
+        levelCutsPct: [60, 70, 80], weights: { ca: 25, tests: 40, assignments: 25, rubrics: 10 }, directWeightPct: 90,
+        exitSurvey: { ratings: { [co1]: 2.4 }, respondents: 41 },
+      },
+    ],
+    attainmentActions: [
+      { id: act, courseId: course, coId: co2, finding: "CO2 below target", action: "Extra design tutorial", owner: "Dr Teacher", result: "", status: "open", createdAt: "2026-12-01T05:00:00.000Z" },
+    ],
     profile: { ...structuredClone(EMPTY_WORKSPACE.profile), fullName: "Dr Teacher", email: "t1@heritageit.edu.in", department: "ECE", patents: "Patent A\nPatent B", guidingPhd: true, phdGuidanceDetails: "2 scholars", orcid: "0000-0001" },
   };
 }
@@ -115,6 +144,12 @@ function normalise(ws: WorkspaceState) {
     assignmentSubmissions: ws.assignmentSubmissions.map(({ savedAt: _s, ...r }) => r),
     assignmentEvaluations: ws.assignmentEvaluations,
     syllabusDocs: ws.syllabusDocs.map(({ uploadedAt: _u, ...r }) => r),
+    programOutcomes: sortBy(ws.programOutcomes, (x) => x.code),
+    coPoMappings: sortBy(ws.coPoMappings, (x) => x.coId + x.poId),
+    rubrics: sortBy(ws.rubrics, (x) => x.name),
+    rubricMarks: sortBy(ws.rubricMarks, (x) => x.rubricId + x.itemId),
+    attainmentSettings: ws.attainmentSettings,
+    attainmentActions: ws.attainmentActions.map(({ createdAt: _c, ...r }) => r),
     profile: ws.profile,
   };
 }
