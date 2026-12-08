@@ -357,7 +357,7 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
                         <AddItem
                           kind={adding.kind}
                           onCancel={() => setAdding(null)}
-                          onSave={(p) => {
+                          onSave={(p, again) => {
                             const order = Math.max(0, ...items.map((m) => m.sortOrder)) + 1;
                             onUpdateState({
                               ...state,
@@ -378,7 +378,7 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
                                 },
                               ],
                             });
-                            setAdding(null);
+                            if (!again) setAdding(null);
                           }}
                         />
                       ) : null
@@ -479,17 +479,23 @@ function TopicRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-sm">
           <span className="font-semibold">{topic.title}</span>
+          {items.length > 0 && (
+            <span className="ml-2 text-xs text-muted">
+              {items.length} item{items.length === 1 ? "" : "s"}
+            </span>
+          )}
           {topic.taughtOn && <span className="ml-2 text-xs text-muted">taught {fmtDate(topic.taughtOn)}</span>}
         </p>
-        <span className="flex items-center gap-0.5">
-          <button type="button" className={quietBtn} onClick={onUpload} aria-label={`Upload files to ${topic.title}`}>
-            <FileUp className="h-3.5 w-3.5" /> File
+        {/* Each button adds one more item; a topic can hold any number of files, links and notes. */}
+        <span className="flex items-center gap-0.5" role="group" aria-label={`Add to ${topic.title}`}>
+          <button type="button" className={quietBtn} onClick={onUpload} aria-label={`Upload files to ${topic.title}`} title="Add files (you can pick several at once)">
+            <Plus className="h-3.5 w-3.5" /> File
           </button>
-          <button type="button" className={quietBtn} onClick={() => onAdd("link")} aria-label={`Add a link to ${topic.title}`} disabled={adding !== null}>
-            <Link2 className="h-3.5 w-3.5" /> Link
+          <button type="button" className={quietBtn} onClick={() => onAdd("link")} aria-label={`Add a link to ${topic.title}`} title="Add a link" disabled={adding !== null}>
+            <Plus className="h-3.5 w-3.5" /> Link
           </button>
-          <button type="button" className={quietBtn} onClick={() => onAdd("note")} aria-label={`Write a note for ${topic.title}`} disabled={adding !== null}>
-            <NotebookPen className="h-3.5 w-3.5" /> Note
+          <button type="button" className={quietBtn} onClick={() => onAdd("note")} aria-label={`Write a note for ${topic.title}`} title="Add a note" disabled={adding !== null}>
+            <Plus className="h-3.5 w-3.5" /> Note
           </button>
           {onRemoveTopic && (
             <button type="button" className={dangerQuietBtn} onClick={onRemoveTopic} aria-label={`Remove topic ${topic.title}`}>
@@ -765,10 +771,12 @@ function AddItem({
   onCancel,
 }: {
   kind: "link" | "note";
-  onSave: (p: { title: string; url?: string; noteText?: string }) => void;
+  /** `again`: keep the form open for the next item of the same topic. */
+  onSave: (p: { title: string; url?: string; noteText?: string }, again: boolean) => void;
   onCancel: () => void;
 }) {
   const [title, setTitle] = useState("");
+  const [saved, setSaved] = useState(0);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   // YouTube: show the thumbnail and fill the title with the video's own title, unless the
@@ -796,16 +804,28 @@ function AddItem({
       className="mt-2 space-y-3 rounded-xl border border-line p-4 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
+        const again = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "again";
+        const done = () => {
+          if (!again) return;
+          setTitle("");
+          setValue("");
+          setError("");
+          setYtTitle(null);
+          typedTitle.current = false;
+          setSaved((n) => n + 1);
+        };
         const t = cleanText(title).slice(0, 300);
         if (kind === "link") {
           const u = safeUrl(value);
           if (!u) return setError("Enter a web address starting with https://");
           // Keep a video's exact title (e.g. "x < y"): titles are only ever shown as escaped text.
           const exact = plainText(title).trim().slice(0, 300);
-          onSave({ title: exact || safeHost(u), url: u });
+          onSave({ title: exact || safeHost(u), url: u }, again);
+          done();
         } else {
           if (!t) return setError("Give the note a title.");
-          onSave({ title: t, noteText: value.slice(0, 100000) });
+          onSave({ title: t, noteText: value.slice(0, 100000) }, again);
+          done();
         }
       }}
     >
@@ -861,9 +881,17 @@ function AddItem({
         />
       )}
       {error && <p className="text-xs text-rose">{error}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {saved > 0 && (
+          <span className="mr-auto text-xs text-muted" role="status">
+            {saved} added. Add the next one.
+          </span>
+        )}
         <button type="button" className={secondaryBtn} onClick={onCancel}>
-          Cancel
+          {saved > 0 ? "Done" : "Cancel"}
+        </button>
+        <button type="submit" name="again" className={secondaryBtn}>
+          <Plus className="h-3.5 w-3.5" /> Add and add another
         </button>
         <button type="submit" className={primaryBtn}>
           Add

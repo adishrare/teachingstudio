@@ -6,6 +6,7 @@ import type {
   CourseOutcome,
   QuestionItem,
   StudentRecord,
+  WorkspaceState,
 } from "./store";
 
 /**
@@ -372,4 +373,63 @@ export function computeSessionAnalytics(
     learners,
     remedialNeeded,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Editing and deleting an assessment
+// ---------------------------------------------------------------------------
+
+const LIVE = new Set<CASession["state"]>(["lecture_running", "waiting_room", "question_open", "question_closed", "paused"]);
+
+/**
+ * What may be changed in an assessment:
+ * - "full": settings and questions (Draft, Approved, Cancelled);
+ * - "title": only title and date, so the results of a held assessment stay exactly as they were;
+ * - "none": while it is running.
+ */
+export function caEditLevel(s: CASession): "full" | "title" | "none" {
+  if (LIVE.has(s.state)) return "none";
+  if (s.state === "completed") return "title";
+  return "full";
+}
+
+/** Editing a question of an approved set sends the set back to Draft: it must be approved again (3.15.9). */
+export function afterQuestionEdit(s: CASession): CASession {
+  return s.state === "approved" || s.state === "cancelled" ? { ...s, state: "draft" } : s;
+}
+
+/**
+ * Remove an assessment with its participants and answers. Its questions go too, unless another
+ * assessment also uses them (CA-15: questions can be reused).
+ */
+export function removeCaSession(state: WorkspaceState, sessionId: string): WorkspaceState {
+  const sess = state.caSessions.find((s) => s.id === sessionId);
+  if (!sess) return state;
+  const usedElsewhere = new Set(state.caSessions.filter((s) => s.id !== sessionId).flatMap((s) => s.questionIds));
+  const drop = new Set(sess.questionIds.filter((id) => !usedElsewhere.has(id)));
+  return {
+    ...state,
+    caSessions: state.caSessions.filter((s) => s.id !== sessionId),
+    questions: state.questions.filter((q) => !drop.has(q.id)),
+    caParticipants: state.caParticipants.filter((p) => p.sessionId !== sessionId),
+    caResponses: state.caResponses.filter((r) => r.sessionId !== sessionId),
+  };
+}
+
+/** Remove one question from an assessment (and from the bank if nothing else uses it). */
+export function removeCaQuestion(state: WorkspaceState, sessionId: string, questionId: string): WorkspaceState {
+  const usedElsewhere = state.caSessions.some((s) => s.id !== sessionId && s.questionIds.includes(questionId));
+  return {
+    ...state,
+    questions: usedElsewhere ? state.questions : state.questions.filter((q) => q.id !== questionId),
+    caSessions: state.caSessions.map((s) =>
+      s.id === sessionId ? afterQuestionEdit({ ...s, questionIds: s.questionIds.filter((id) => id !== questionId) }) : s
+    ),
+  };
+}
+
+/** A short code the teacher types to confirm a delete (same pattern as semesters and courses). */
+export function deleteCode(label: string): string {
+  const stem = label.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 10) || "CA";
+  return `DEL-${stem}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 }

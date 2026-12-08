@@ -13,7 +13,7 @@
     "test:db": "vitest run tests/db",
     "postinstall": "node scripts/copy-browser-assets.mjs",
     "prebuild": "node scripts/copy-browser-assets.mjs",
-    "test:e2e": "node tests/e2e/syllabus-upload.mjs && node tests/e2e/rubrics-attainment.mjs && node tests/e2e/materials.mjs && node tests/e2e/performance.mjs && node tests/e2e/forum.mjs && node tests/e2e/courses.mjs && node tests/e2e/password.mjs"
+    "test:e2e": "node tests/e2e/syllabus-upload.mjs && node tests/e2e/rubrics-attainment.mjs && node tests/e2e/materials.mjs && node tests/e2e/performance.mjs && node tests/e2e/forum.mjs && node tests/e2e/courses.mjs && node tests/e2e/password.mjs && node tests/e2e/ca-edit.mjs && node tests/e2e/ca-ai.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",

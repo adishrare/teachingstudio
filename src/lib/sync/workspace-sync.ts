@@ -56,6 +56,7 @@ export const EMPTY_WORKSPACE: WorkspaceState = {
   materialTopics: [],
   materials: [],
   materialTexts: [],
+  topicNotes: [],
   materialViews: [],
   profile: {
     fullName: "",
@@ -170,11 +171,13 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     fetchIn(client, "test_marks", "test_id", ids(testRows)),
     fetchIn(client, "assignment_submissions", "assignment_id", ids(asgRows)),
   ]);
-  const [evalRows, rubricMarkRows, matTextRows, matViewRows] = await Promise.all([
+  const [evalRows, rubricMarkRows, matTextRows, matViewRows, noteRows] = await Promise.all([
     fetchIn(client, "assignment_evaluations", "submission_id", ids(subRows)),
     fetchIn(client, "rubric_marks", "rubric_id", ids(rubricRows)),
     fetchIn(client, "material_texts", "material_id", ids(materialRows)),
     fetchIn(client, "material_views", "material_id", ids(materialRows)),
+    // Added by migration 010: a project that has not run it yet still loads.
+    fetchIn(client, "topic_notes", "course_id", courseIds).catch(() => [] as Row[]),
   ]);
 
   const rowsByTable: Record<string, Row[]> = {
@@ -206,6 +209,7 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     materials: materialRows,
     material_texts: matTextRows,
     material_views: matViewRows,
+    topic_notes: noteRows,
   };
 
   const state: WorkspaceState = { ...EMPTY_WORKSPACE };

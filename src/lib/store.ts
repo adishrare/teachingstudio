@@ -491,6 +491,20 @@ export interface MaterialText {
   pages: string[];
 }
 
+/**
+ * Compact AI notes for one topic, written once from its material and reused for every question
+ * request until the material changes (3.15.5, SM-8). Teacher only; never shown to students.
+ */
+export interface TopicNote {
+  courseId: string;
+  topicId: string;
+  /** Fingerprint of the material the notes were written from. */
+  sourceKey: string;
+  notes: string;
+  edited: boolean;
+  updatedAt: string;
+}
+
 /** First and last time a student opened an item (SM-14). Written by the student's app. */
 export interface MaterialView {
   materialId: string;
@@ -529,6 +543,7 @@ export interface WorkspaceState {
   materialTopics: MaterialTopic[];
   materials: MaterialItem[];
   materialTexts: MaterialText[];
+  topicNotes: TopicNote[];
   materialViews: MaterialView[];
   profile: TeacherProfile;
 }
@@ -580,6 +595,7 @@ export function removeCourses(state: WorkspaceState, courseIds: Set<string>): Wo
     materialTopics: keep(state.materialTopics),
     materials: keep(state.materials),
     materialTexts: state.materialTexts.filter((t) => !materials.has(t.materialId)),
+    topicNotes: keep(state.topicNotes),
     materialViews: state.materialViews.filter((v) => !materials.has(v.materialId)),
   };
 }
@@ -844,6 +860,7 @@ export const INITIAL_STATE: WorkspaceState = {
   materialTopics: [],
   materials: [],
   materialTexts: [],
+  topicNotes: [],
   materialViews: [],
   profile: {
     fullName: "Dr. Pilot Faculty",
@@ -951,6 +968,7 @@ export function loadWorkspaceState(): WorkspaceState {
       materialTopics: parsed.materialTopics ?? [],
       materials: parsed.materials ?? [],
       materialTexts: parsed.materialTexts ?? [],
+      topicNotes: parsed.topicNotes ?? [],
       materialViews: parsed.materialViews ?? [],
     };
   } catch {
