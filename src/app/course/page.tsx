@@ -41,6 +41,7 @@ import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
 import { RubricsPanel } from "@/components/course/RubricsPanel";
 import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
 import { MaterialsPanel } from "@/components/course/MaterialsPanel";
+import { PerformancePanel } from "@/components/course/PerformancePanel";
 
 // Sections still being built are listed under "Coming soon" and cannot be opened.
 const SIDE_PANEL_SECTIONS = [
@@ -56,7 +57,7 @@ const SIDE_PANEL_SECTIONS = [
   { id: "rubrics", label: "Evaluation rubrics", ready: true },
   { id: "attainments", label: "Attainment", ready: true },
   { id: "materials", label: "Study materials", ready: true },
-  { id: "performance", label: "Performance tracking", ready: false },
+  { id: "performance", label: "Performance tracking", ready: true },
   { id: "forum", label: "Forum discussion", ready: false },
 ];
 
@@ -283,7 +284,7 @@ function CourseWorkspaceInner() {
 
   return (
     <AppShell title={`${course.code} — ${course.name}`} userName={state.profile.fullName}>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between print:hidden">
         <Link href="/dashboard/" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Academic Workspace
         </Link>
@@ -304,7 +305,7 @@ function CourseWorkspaceInner() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Course side panel (Section 3.8): quiet navigation, so the work area leads */}
-        <nav aria-label="Course sections" className="min-w-0 lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
+        <nav aria-label="Course sections" className="min-w-0 print:hidden lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
           <ul className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
             {SIDE_PANEL_SECTIONS.filter((sec) => sec.ready).map((sec) => {
               const active = activeSection === sec.id;
@@ -339,7 +340,7 @@ function CourseWorkspaceInner() {
         </nav>
 
         {/* Main Course Panel */}
-        <section className="min-w-0 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card sm:p-8 lg:col-span-9">
+        <section className="min-w-0 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card sm:p-8 lg:col-span-9 print:col-span-12 print:border-0 print:p-0">
           {activeSection === "dashboard" && (
             <div className="space-y-6">
               <h1 className="text-xl font-black">Course Dashboard</h1>
@@ -689,6 +690,8 @@ function CourseWorkspaceInner() {
           {activeSection === "materials" && (
             <MaterialsPanel course={course} state={state} onUpdateState={updateState} onApply={applyUpdate} />
           )}
+
+          {activeSection === "performance" && <PerformancePanel course={course} state={state} />}
         </section>
       </div>
     </AppShell>
