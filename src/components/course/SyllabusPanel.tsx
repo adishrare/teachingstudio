@@ -379,7 +379,7 @@ export function SyllabusPanel({
 
       {scannedWarning && !ocrFile && (
         <div className="flex items-start gap-2 rounded-xl bg-butter-tint px-4 py-3 text-xs font-bold text-ink">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-peach" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-clay" />
           <span>This text was read by OCR. Check it carefully before extracting topics.</span>
         </div>
       )}

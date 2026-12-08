@@ -332,7 +332,7 @@ export function AttendancePanel({
             </div>
             <div className="rounded-xl bg-peach-tint p-4 dark:bg-dark-bg">
               <p className="text-xs font-bold text-muted">Recorded Remarks</p>
-              <p className="mt-1 text-2xl font-black text-peach">{totalRemarks}</p>
+              <p className="mt-1 text-2xl font-black text-sky">{totalRemarks}</p>
             </div>
           </div>
 

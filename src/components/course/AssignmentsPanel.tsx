@@ -407,7 +407,7 @@ export function AssignmentsPanel({
                       setEvalComment("AI proposed: Key concepts addressed; verify boundary conditions.");
                       handleSaveEvaluation(sub.id, proposed, "AI proposed: Key concepts addressed.", "ai", false);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-lavender px-3 py-1 font-bold text-white"
+                    className="inline-flex items-center gap-1 rounded-lg bg-sage px-3 py-1 font-bold text-white"
                   >
                     <Sparkles className="h-3.5 w-3.5" /> Propose Marks (AI)
                   </button>
@@ -471,7 +471,7 @@ export function AssignmentsPanel({
               </div>
               <div className="rounded-xl bg-lavender-tint p-4 dark:bg-dark-bg">
                 <p className="text-xs font-bold text-muted">Std Dev / Variance</p>
-                <p className="mt-1 text-lg font-black text-lavender">
+                <p className="mt-1 text-lg font-black text-sky">
                   {stats.stdDevPct} / {stats.variancePct}
                 </p>
               </div>

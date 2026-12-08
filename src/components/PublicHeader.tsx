@@ -13,7 +13,7 @@ export function PublicHeader() {
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-white/95 backdrop-blur dark:border-dark-card dark:bg-dark-bg/95">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate rounded-lg">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white font-bold text-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cocoa text-linen font-bold text-sm">
             TS
           </div>
           <div className="leading-tight">

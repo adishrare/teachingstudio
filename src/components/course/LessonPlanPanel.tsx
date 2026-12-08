@@ -140,7 +140,7 @@ export function LessonPlanPanel({
                           mappedCos.map((co) => (
                             <span
                               key={co.id}
-                              className="rounded-md bg-lavender-tint px-2 py-0.5 text-[10px] font-bold text-lavender"
+                              className="rounded-md bg-lavender-tint px-2 py-0.5 text-[10px] font-bold text-ink"
                             >
                               {co.code}
                             </span>
