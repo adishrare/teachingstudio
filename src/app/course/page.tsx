@@ -42,6 +42,8 @@ import { RubricsPanel } from "@/components/course/RubricsPanel";
 import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
 import { MaterialsPanel } from "@/components/course/MaterialsPanel";
 import { PerformancePanel } from "@/components/course/PerformancePanel";
+import { ForumView } from "@/components/ForumView";
+import { forumBackend } from "@/lib/forum-backend";
 
 // Sections still being built are listed under "Coming soon" and cannot be opened.
 const SIDE_PANEL_SECTIONS = [
@@ -58,7 +60,7 @@ const SIDE_PANEL_SECTIONS = [
   { id: "attainments", label: "Attainment", ready: true },
   { id: "materials", label: "Study materials", ready: true },
   { id: "performance", label: "Performance tracking", ready: true },
-  { id: "forum", label: "Forum discussion", ready: false },
+  { id: "forum", label: "Forum discussion", ready: true },
 ];
 
 function CourseWorkspaceInner() {
@@ -344,6 +346,7 @@ function CourseWorkspaceInner() {
           {activeSection === "dashboard" && (
             <div className="space-y-6">
               <h1 className="text-xl font-black">Course Dashboard</h1>
+              <ForumWaiting courseId={course.id} onOpen={() => setActiveSection("forum")} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="rounded-xl bg-sky-tint p-4 dark:bg-dark-bg">
                   <p className="text-xs font-bold text-muted">Enrolled Students</p>
@@ -692,9 +695,52 @@ function CourseWorkspaceInner() {
           )}
 
           {activeSection === "performance" && <PerformancePanel course={course} state={state} />}
+
+          {activeSection === "forum" && (
+            <ForumView
+              ctx={{ channel: "COURSE", courseId: course.id }}
+              title="Forum discussion"
+              backend={forumBackend()}
+              archiveName={course.code}
+              rubricTools={{
+                rubrics: state.rubrics
+                  .filter((r) => r.courseId === course.id && r.source === "direct" && r.kind === "internal")
+                  .map((r) => ({ id: r.id, name: r.name, fullMarks: r.fullMarks })),
+                apply: (rubricId, marks) =>
+                  applyUpdate((prev) => ({
+                    ...prev,
+                    rubricMarks: [
+                      ...prev.rubricMarks.filter((m) => !(m.rubricId === rubricId && m.itemId === "total")),
+                      ...marks.map((m) => ({ rubricId, studentId: m.studentId, itemId: "total", marks: m.marks })),
+                    ],
+                  })),
+              }}
+            />
+          )}
         </section>
       </div>
     </AppShell>
+  );
+}
+
+/** FD-17: unanswered student posts and how long the oldest has waited. */
+function ForumWaiting({ courseId, onOpen }: { courseId: string; onOpen: () => void }) {
+  const [stats, setStats] = useState<{ unanswered: number; oldest: string | null } | null>(null);
+  useEffect(() => {
+    forumBackend()
+      .stats(courseId)
+      .then(setStats)
+      .catch(() => setStats(null));
+  }, [courseId]);
+  if (!stats || stats.unanswered === 0) return null;
+  const hours = stats.oldest ? Math.round((Date.now() - new Date(stats.oldest).getTime()) / 3600000) : 0;
+  return (
+    <button type="button" onClick={onOpen} className="w-full rounded-xl border border-line px-4 py-3 text-left text-sm hover:border-clay">
+      <span className="font-semibold">
+        {stats.unanswered} student post{stats.unanswered === 1 ? "" : "s"} waiting for an answer
+      </span>
+      <span className="text-muted">, the oldest for {hours < 24 ? `${hours} hour${hours === 1 ? "" : "s"}` : `${Math.round(hours / 24)} days`}.</span>
+    </button>
   );
 }
 
