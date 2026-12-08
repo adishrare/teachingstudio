@@ -35,3 +35,56 @@ answer, the free daily limit may have been reached; try later or use **Extract w
 
 ## Optional settings
 - `GEMINI_MODEL` (default `gemini-flash-latest`) and `GROQ_MODEL` (default `openai/gpt-oss-120b`), if Google or Groq rename their models.
+
+---
+
+# B. AI questions for Continuous Assessment (free)
+
+The same keys (step 2) also write Continuous Assessment questions from your Study Materials. It needs a
+second function, because each Supabase function is one file.
+
+## 1. Run migration 010
+See docs/SUPABASE_SETUP.md, "Applying migration 010".
+
+## 2. Create the function
+1. Supabase dashboard → **Edge Functions → Deploy a new function → Via Editor**.
+2. Name it exactly: `ca-questions` (the web address must end in `/functions/v1/ca-questions`).
+3. Delete the sample code, and paste the whole file `supabase/functions/ca-questions/index.ts`
+   from GitHub (open it, click **Raw**, Ctrl+A, Ctrl+C).
+4. Keep **Verify JWT** switched **on**, and click **Deploy**.
+
+## 3. Use it
+1. In **Study materials**, put files (text PDFs or slides), notes or links under the syllabus topics.
+2. In **Continuous assessment**, click **Add Assessment**, tick the topics (topics with no material are
+   greyed out), set the number of questions, the share of BL1–2 questions and the COs, and click
+   **Generate questions with AI**.
+3. Review each question: **Edit**, **Regenerate** (one new question of the same CO and level),
+   **Delete**, or **Write a question** yourself. Then **Approve**. Students see nothing until you start
+   the assessment from the projector.
+
+## What is sent, and how tokens are saved
+- Only teaching material goes to the AI: the topic's file text, notes and links. No student names,
+  rolls or answers. Gemini is used first; Groq if Gemini is busy or at its limit.
+- **Notes once:** the first time a topic is used, the AI writes short notes (about 1,500 tokens) from all
+  its material. Later sets for that topic send these notes, not the whole slides, until a file in the
+  topic is added, replaced or removed.
+- **Same beginning every time:** each prompt starts with the fixed rules, then the course and its COs,
+  then the notes, and only then the request. Gemini and Groq automatically reuse ("cache") a repeated
+  beginning at no cost, so it is not processed again. (Gemini does this only when the beginning is long,
+  over about 2,000–4,000 tokens depending on the model, so a short single-topic prompt may not qualify.)
+  Gemini's paid "explicit" caching is not used, under the zero-cost rules.
+- **Short answers:** the AI replies in compact JSON with one-letter keys.
+- **Saved results:** an identical request (same notes, number, mix and COs) is answered from the saved set
+  without calling the AI, as long as those questions are not already in use.
+- **No repeats:** questions already in the bank for these topics are skipped, and their first few words
+  are sent so the AI writes different ones.
+- **Repairs only:** a question that fails the checks (four options, one CO, level not above its CO's
+  level, and so on) is sent back alone, at most twice, instead of regenerating the whole set.
+- After each generation the screen shows how many tokens were read, how many were reused from the
+  cache, and how many were written.
+
+## Links
+- Web pages are read by the function (public https pages only; pages that need sign-in or JavaScript
+  may give no text, and are then listed as "Not read").
+- YouTube videos are read by Gemini directly (public videos only; the free tier allows about 8 hours of
+  video a day). One video per topic is used for the notes. Without a Gemini key, videos are skipped.

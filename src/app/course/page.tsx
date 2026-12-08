@@ -683,7 +683,7 @@ function CourseWorkspaceInner() {
           )}
 
           {activeSection === "ca" && (
-            <ContinuousAssessmentPanel course={course} state={state} onUpdateState={updateState} onRemoteUpdate={mergeRemote} />
+            <ContinuousAssessmentPanel course={course} state={state} onUpdateState={updateState} onRemoteUpdate={mergeRemote} onApply={applyUpdate} />
           )}
 
           {activeSection === "tests" && (

@@ -10,6 +10,8 @@ import {
   ExternalLink,
   MonitorPlay,
   Pause,
+  Pencil,
+  Trash2,
   Play,
   Plus,
   SkipForward,
@@ -17,20 +19,19 @@ import {
   Users,
 } from "lucide-react";
 import {
-  BLOOM_LEVELS,
-  DEFAULT_VERB_BANK,
-  deriveBand,
-  validateAssessableItem,
-  type BloomLevel,
-} from "@/lib/assessment-framework";
-import {
   computeQrTimeSlot,
   computeSessionAnalytics,
   generateCaQrToken,
   matchStudentsByRollList,
   matchStudentsByRollRange,
+  caEditLevel,
+  deleteCode,
+  removeCaSession,
   shuffleQuestionOptions,
 } from "@/lib/continuous-assessment";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import { CaQuestionReview } from "./ca/CaQuestionReview";
+import { CaSetupForm } from "./ca/CaSetupForm";
 import { sanitizeCsvCell } from "@/lib/sanitize";
 import {
   cleanText,
@@ -56,44 +57,30 @@ export function ContinuousAssessmentPanel({
   state,
   onUpdateState,
   onRemoteUpdate,
+  onApply,
 }: {
   course: Course;
   state: WorkspaceState;
   onUpdateState: (next: WorkspaceState) => void;
   /** Applies live participants/answers fetched from the server without saving them back */
   onRemoteUpdate?: (update: (prev: WorkspaceState) => WorkspaceState) => void;
+  /** Saves a change computed from the latest workspace (for results that arrive later, such as AI questions). */
+  onApply?: (fn: (prev: WorkspaceState) => WorkspaceState) => void;
 }) {
   const showTheory = course.courseType === "theory" || course.courseType === "integrated";
   const showLab = course.courseType === "sessional" || course.courseType === "integrated";
 
   const [modeTab, setModeTab] = useState<"theory" | "lab">(showTheory ? "theory" : "lab");
   const [selectedGroupId, setSelectedGroupId] = useState<string>("");
-  const [viewMode, setViewMode] = useState<"list" | "create" | "review" | "projector" | "report">("list");
+  const [viewMode, setViewMode] = useState<"list" | "create" | "edit" | "review" | "projector" | "report">("list");
   const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Create Assessment form (CA-1 to CA-4)
-  const [sessTitle, setSessTitle] = useState("Lecture Quick Check");
-  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
-  const [defaultTimeSec, setDefaultTimeSec] = useState(30);
-  const [qrRotationSec, setQrRotationSec] = useState(10);
-  const [labStage, setLabStage] = useState<"pre" | "post">("pre");
-  const [autoAttendance, setAutoAttendance] = useState(true);
-  const [negativeMarking, setNegativeMarking] = useState(false);
+  // Edit and delete (an assessment can be edited; deleting needs the typed code, as for courses)
+  const [editingSessionId, setEditingSessionId] = useState("");
+  const [deleting, setDeleting] = useState<{ session: CASession; code: string } | null>(null);
 
-  // Add MCQ form (CA-6 to CA-12)
-  const [qText, setQText] = useState("");
-  const [optA, setOptA] = useState("");
-  const [optB, setOptB] = useState("");
-  const [optC, setOptC] = useState("");
-  const [optD, setOptD] = useState("");
-  const [correctIdx, setCorrectIdx] = useState(0);
-  const [qExplanation, setQExplanation] = useState("");
-  const [qCoId, setQCoId] = useState("");
-  const [qBl, setQBl] = useState<BloomLevel>(3);
-  const [qVerb, setQVerb] = useState("calculate");
-
-  // Lab group modal (LG-3 to LG-5)
+  // Laboratory group form (LG-3, LG-4)
   const [showGroupForm, setShowGroupForm] = useState(false);
   const [grpName, setGrpName] = useState("Batch A");
   const [grpDay, setGrpDay] = useState("Fri");
@@ -252,92 +239,6 @@ export function ContinuousAssessmentPanel({
     setShowGroupForm(false);
     setGrpSelectedIds([]);
     setBanner({ type: "ok", text: `Created lab group "${newGroup.name}" with ${ids.length} student(s).` });
-  }
-
-  function handleCreateSession(e: React.FormEvent) {
-    e.preventDefault();
-    setBanner(null);
-    const newSess: CASession = {
-      id: createId(),
-      courseId: course.id,
-      title: cleanText(sessTitle) || "Continuous Assessment",
-      date: new Date().toISOString().slice(0, 10),
-      mode: modeTab,
-      groupId: modeTab === "lab" ? selectedGroupId || undefined : undefined,
-      labStage: modeTab === "lab" ? labStage : undefined,
-      topicIds: selectedTopicIds.length > 0 ? selectedTopicIds : courseTopics.slice(0, 1).map((t) => t.id),
-      questionIds: [],
-      state: "draft",
-      defaultTimeSec,
-      qrRotationSec,
-      negativeMarking,
-      autoAttendance,
-      currentQuestionIndex: 0,
-    };
-
-    onUpdateState({ ...state, caSessions: [...state.caSessions, newSess] });
-    setActiveSessionId(newSess.id);
-    if (courseCos[0]) setQCoId(courseCos[0].id);
-    setViewMode("review");
-  }
-
-  function handleAddQuestion(e: React.FormEvent) {
-    e.preventDefault();
-    if (!activeSession) return;
-    setBanner(null);
-    const targetCo = courseCos.find((c) => c.id === qCoId) ?? courseCos[0];
-    if (!targetCo) {
-      setBanner({ type: "err", text: "Add at least one Course Outcome (CO) before adding questions." });
-      return;
-    }
-
-    // Validate against Section 3.13 Assessment Framework (CA-7, CA-8, AF-1 to AF-3)
-    const issues = validateAssessableItem({
-      coId: targetCo.id,
-      coMaxBloomLevel: targetCo.bloomLevel,
-      bloomLevel: qBl,
-      verb: qVerb,
-      marks: 1,
-      component: "continuous_assessment",
-      questionType: "mcq",
-    });
-    const blocking = issues.find((i) => i.severity === "error");
-    if (blocking) {
-      setBanner({ type: "err", text: `${blocking.ruleId}: ${blocking.message}` });
-      return;
-    }
-
-    const q: QuestionItem = {
-      id: createId(),
-      courseId: course.id,
-      topicId: activeSession.topicIds[0],
-      coId: targetCo.id,
-      text: cleanText(qText),
-      options: [cleanText(optA), cleanText(optB), cleanText(optC), cleanText(optD)],
-      correctIndex: correctIdx,
-      explanation: cleanText(qExplanation),
-      bloomLevel: qBl,
-      verb: cleanText(qVerb),
-      marks: 1,
-      timeSec: activeSession.defaultTimeSec,
-      status: "draft",
-      createdBy: "teacher",
-    };
-
-    onUpdateState({
-      ...state,
-      questions: [...state.questions, q],
-      caSessions: state.caSessions.map((s) =>
-        s.id === activeSession.id ? { ...s, questionIds: [...s.questionIds, q.id] } : s
-      ),
-    });
-
-    setQText("");
-    setOptA("");
-    setOptB("");
-    setOptC("");
-    setOptD("");
-    setQExplanation("");
   }
 
   function handleApproveSession(sess: CASession) {
@@ -690,7 +591,10 @@ export function ContinuousAssessmentPanel({
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setViewMode("create")}
+              onClick={() => {
+                setBanner(null);
+                setViewMode("create");
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white"
             >
               <Plus className="h-4 w-4" /> Add Assessment
@@ -729,8 +633,33 @@ export function ContinuousAssessmentPanel({
                       }}
                       className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text"
                     >
-                      Review / Edit Questions
+                      {caEditLevel(s) === "full" ? "Review questions" : "View questions"}
                     </button>
+
+                    {caEditLevel(s) !== "none" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBanner(null);
+                          setEditingSessionId(s.id);
+                          setViewMode("edit");
+                        }}
+                        aria-label={`Edit ${s.title}`}
+                        className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-muted hover:bg-white hover:text-ink dark:hover:bg-dark-card"
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </button>
+                    )}
+                    {caEditLevel(s) !== "none" && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleting({ session: s, code: deleteCode(s.title) })}
+                        aria-label={`Delete ${s.title}`}
+                        className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-muted hover:bg-peach-tint hover:text-rose"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    )}
 
                     {(s.state === "approved" ||
                       s.state === "waiting_room" ||
@@ -772,228 +701,41 @@ export function ContinuousAssessmentPanel({
         </div>
       )}
 
-      {/* CREATE VIEW */}
-      {viewMode === "create" && (
-        <form onSubmit={handleCreateSession} className="rounded-xl border border-mist p-5 dark:border-dark-bg space-y-4">
-          <h2 className="text-base font-bold">Create Continuous Assessment</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold mb-1">Session Title</label>
-              <input
-                type="text"
-                required
-                value={sessTitle}
-                onChange={(e) => setSessTitle(e.target.value)}
-                className="w-full rounded-lg border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold mb-1">Time per Question (15–120s)</label>
-              <input
-                type="number"
-                min={15}
-                max={120}
-                value={defaultTimeSec}
-                onChange={(e) => setDefaultTimeSec(Number(e.target.value))}
-                className="w-full rounded-lg border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold mb-1">Choose Syllabus Topics (CA-2)</label>
-            <div className="flex flex-wrap gap-2">
-              {courseTopics.map((t) => {
-                const picked = selectedTopicIds.includes(t.id);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedTopicIds((prev) =>
-                        picked ? prev.filter((id) => id !== t.id) : [...prev, t.id]
-                      )
-                    }
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                      picked ? "bg-slate text-white" : "bg-mist text-ink dark:bg-dark-bg dark:text-dark-text"
-                    }`}
-                  >
-                    {t.title}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-4 text-xs">
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={autoAttendance}
-                onChange={(e) => setAutoAttendance(e.target.checked)}
-              />
-              Mark attendance automatically (CA-51)
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={negativeMarking}
-                onChange={(e) => setNegativeMarking(e.target.checked)}
-              />
-              Negative marking (−0.25)
-            </label>
-            {modeTab === "lab" && (
-              <select
-                value={labStage}
-                onChange={(e) => setLabStage(e.target.value as "pre" | "post")}
-                className="rounded-lg border border-mist px-2 py-1 dark:border-dark-bg dark:bg-dark-bg"
-              >
-                <option value="pre">Pre-lab</option>
-                <option value="post">Post-lab</option>
-              </select>
-            )}
-            <label className="inline-flex items-center gap-2">
-              QR rotation (s):
-              <input
-                type="number"
-                min={5}
-                max={15}
-                value={qrRotationSec}
-                onChange={(e) => setQrRotationSec(Number(e.target.value))}
-                className="w-14 rounded border border-mist px-2 py-1 dark:border-dark-bg dark:bg-dark-bg"
-              />
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setViewMode("list")} className="px-4 py-2 text-xs font-bold text-muted">
-              Cancel
-            </button>
-            <button type="submit" className="rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white">
-              Create &amp; Add Questions
-            </button>
-          </div>
-        </form>
+      {/* CREATE / EDIT (CA-1 to CA-10) */}
+      {(viewMode === "create" || viewMode === "edit") && (
+        <CaSetupForm
+          key={viewMode === "edit" ? editingSessionId : "new"}
+          course={course}
+          state={state}
+          mode={modeTab}
+          groupId={modeTab === "lab" ? selectedGroupId || undefined : undefined}
+          editing={viewMode === "edit" ? state.caSessions.find((s) => s.id === editingSessionId) : undefined}
+          onCancel={() => setViewMode("list")}
+          onDone={(id, text, openReview) => {
+            setBanner({ type: "ok", text });
+            setActiveSessionId(id);
+            setViewMode(openReview ? "review" : "list");
+          }}
+          onUpdateState={onUpdateState}
+          onApply={onApply}
+        />
       )}
 
-      {/* REVIEW & QUESTION BUILDER (CA-11 to CA-15) */}
+      {/* REVIEW (CA-11 to CA-15) */}
       {viewMode === "review" && activeSession && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/50 p-4 dark:bg-dark-bg">
-            <div>
-              <h2 className="text-base font-bold">{activeSession.title}</h2>
-              <p className="text-xs text-muted">
-                {activeQuestions.length} question(s) · Status: <strong>{activeSession.state}</strong>
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleApproveSession(activeSession)}
-                className="rounded-xl bg-sage px-4 py-2 text-xs font-bold text-white"
-              >
-                Approve &amp; Shuffle Options
-              </button>
-              {activeSession.state === "approved" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateSessionState(activeSession.id, { state: "waiting_room", currentQuestionIndex: 0 });
-                    setViewMode("projector");
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white"
-                >
-                  <MonitorPlay className="h-4 w-4" /> Launch Projector
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Add Question Form */}
-          <form onSubmit={handleAddQuestion} className="rounded-xl border border-mist p-4 dark:border-dark-bg space-y-3">
-            <h3 className="text-xs font-black uppercase text-muted">Add Tagged MCQ (BL1–BL4)</h3>
-            <textarea
-              rows={2}
-              required
-              placeholder="Question stem..."
-              value={qText}
-              onChange={(e) => setQText(e.target.value)}
-              className="w-full rounded-lg border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-            />
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input type="text" required placeholder="Option A" value={optA} onChange={(e) => setOptA(e.target.value)} className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              <input type="text" required placeholder="Option B" value={optB} onChange={(e) => setOptB(e.target.value)} className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              <input type="text" required placeholder="Option C" value={optC} onChange={(e) => setOptC(e.target.value)} className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              <input type="text" required placeholder="Option D" value={optD} onChange={(e) => setOptD(e.target.value)} className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-            </div>
-            <div className="grid gap-2 sm:grid-cols-4">
-              <select value={correctIdx} onChange={(e) => setCorrectIdx(Number(e.target.value))} className="rounded-lg border border-mist px-2 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg">
-                <option value={0}>Correct: A</option>
-                <option value={1}>Correct: B</option>
-                <option value={2}>Correct: C</option>
-                <option value={3}>Correct: D</option>
-              </select>
-              <select value={qCoId || courseCos[0]?.id || ""} onChange={(e) => setQCoId(e.target.value)} className="rounded-lg border border-mist px-2 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg">
-                {courseCos.map((co) => (
-                  <option key={co.id} value={co.id}>
-                    {co.code} (max BL{co.bloomLevel})
-                  </option>
-                ))}
-              </select>
-              <select
-                value={qBl}
-                onChange={(e) => {
-                  const bl = Number(e.target.value) as BloomLevel;
-                  setQBl(bl);
-                  setQVerb(DEFAULT_VERB_BANK[bl][0] ?? "");
-                }}
-                className="rounded-lg border border-mist px-2 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-              >
-                {([1, 2, 3, 4] as BloomLevel[]).map((lvl) => (
-                  <option key={lvl} value={lvl}>
-                    BL{lvl} {BLOOM_LEVELS[lvl].name} ({deriveBand(lvl)})
-                  </option>
-                ))}
-              </select>
-              <input type="text" placeholder="Action verb" value={qVerb} onChange={(e) => setQVerb(e.target.value)} className="rounded-lg border border-mist px-2 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-            </div>
-            <div className="flex gap-2">
-              <input type="text" placeholder="One-line explanation..." value={qExplanation} onChange={(e) => setQExplanation(e.target.value)} className="flex-1 rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              <button type="submit" className="rounded-lg bg-slate px-4 py-1.5 text-xs font-bold text-white">
-                Add MCQ
-              </button>
-            </div>
-          </form>
-
-          <div className="space-y-2">
-            {activeQuestions.map((q, idx) => {
-              const coCode = courseCos.find((c) => c.id === q.coId)?.code ?? "CO";
-              return (
-                <div key={q.id} className="rounded-xl border border-mist p-4 text-xs dark:border-dark-bg">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate dark:text-sky">
-                      Q{idx + 1} · {coCode} · BL{q.bloomLevel} ({deriveBand(q.bloomLevel)}) · {q.timeSec}s
-                    </span>
-                    <span className="rounded-full bg-mist px-2 py-0.5 text-[10px] font-bold uppercase">{q.status}</span>
-                  </div>
-                  <p className="mt-1.5 font-semibold text-sm">{q.text}</p>
-                  <div className="mt-2 grid gap-1 sm:grid-cols-2">
-                    {q.options.map((opt, oi) => (
-                      <div
-                        key={oi}
-                        className={`rounded-lg px-2.5 py-1 ${
-                          oi === q.correctIndex ? "bg-sage-tint font-bold text-deep-sage" : "bg-mist/50 dark:bg-dark-bg"
-                        }`}
-                      >
-                        {String.fromCharCode(65 + oi)}. {opt}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <CaQuestionReview
+          course={course}
+          state={state}
+          session={activeSession}
+          onUpdateState={onUpdateState}
+          onApply={onApply}
+          onApprove={() => handleApproveSession(activeSession)}
+          onLaunch={() => {
+            updateSessionState(activeSession.id, { state: "waiting_room", currentQuestionIndex: 0 });
+            setViewMode("projector");
+          }}
+          onBanner={setBanner}
+        />
       )}
 
       {/* LIVE PROJECTOR SCREEN (CA-23 to CA-37, UI-7) */}
@@ -1318,6 +1060,37 @@ export function ContinuousAssessmentPanel({
           </div>
         );
       })()}
+
+      {deleting && (
+        <ConfirmDeleteDialog
+          title={`Delete ${deleting.session.title}?`}
+          code={deleting.code}
+          confirmLabel="OK, Delete Assessment"
+          message={
+            deleting.session.state === "completed" ? (
+              <>
+                Do you really want to permanently delete <strong>{deleting.session.title}</strong> ({deleting.session.date})? Its{" "}
+                {deleting.session.questionIds.length} questions and every student’s answers and score will be removed, and CO
+                attainment, learner tracking and reports will be recalculated without it. This cannot be undone.
+              </>
+            ) : (
+              <>
+                Do you really want to permanently delete <strong>{deleting.session.title}</strong> and its{" "}
+                {deleting.session.questionIds.length} questions? Questions also used by another assessment are kept. This cannot be undone.
+              </>
+            )
+          }
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            const gone = deleting.session;
+            onUpdateState(removeCaSession(state, gone.id));
+            setDeleting(null);
+            if (activeSessionId === gone.id) setActiveSessionId("");
+            setViewMode("list");
+            setBanner({ type: "ok", text: `Deleted “${gone.title}”.` });
+          }}
+        />
+      )}
     </div>
   );
 }

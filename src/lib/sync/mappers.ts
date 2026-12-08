@@ -15,6 +15,7 @@ import type {
   CAParticipant,
   MaterialItem,
   MaterialText,
+  TopicNote,
   MaterialTopic,
   MaterialView,
   CAResponse,
@@ -792,6 +793,30 @@ export const materials: TableSpec<MaterialItem> = {
   deleteMatch: (x) => ({ id: x.id }),
 };
 
+export const topicNotes: TableSpec<TopicNote> = {
+  table: "topic_notes",
+  collection: "topicNotes",
+  key: (x) => `${x.courseId}|${x.topicId}`,
+  onConflict: "course_id,topic_id",
+  toRow: (x) => ({
+    course_id: x.courseId,
+    topic_id: x.topicId,
+    source_key: x.sourceKey,
+    notes: x.notes,
+    edited: x.edited,
+    updated_at: nul(x.updatedAt),
+  }),
+  fromRow: (r) => ({
+    courseId: str(r.course_id),
+    topicId: str(r.topic_id),
+    sourceKey: str(r.source_key),
+    notes: str(r.notes),
+    edited: Boolean(r.edited),
+    updatedAt: str(r.updated_at),
+  }),
+  deleteMatch: (x) => ({ course_id: x.courseId, topic_id: x.topicId }),
+};
+
 export const materialTexts: TableSpec<MaterialText> = {
   table: "material_texts",
   collection: "materialTexts",
@@ -849,6 +874,7 @@ export const SPECS_IN_ORDER: TableSpec<any>[] = [
   materials,
   materialTexts,
   materialViews,
+  topicNotes,
 ];
 
 // ---------------------------------------------------------------------------

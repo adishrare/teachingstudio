@@ -137,3 +137,16 @@ Migration `009_course_credits.sql` adds the theory and lab (sessional) credit of
 after 008 the same way (GitHub, **Raw**, copy, **SQL Editor**, **Run**). It is safe to run again.
 It refuses credits outside 0.5 to 20 or not in steps of 0.5, a lab credit on a theory course, and a
 theory credit on a sessional course.
+
+# Applying migration 010 (AI questions for Continuous Assessment)
+
+Migration `010_ai_questions.sql` adds three tables used by the `ca-questions` function
+(see docs/AI_SETUP.md, part B). Run it after 009 the same way (GitHub, **Raw**, copy, **SQL Editor**,
+**Run**). It is safe to run again.
+
+- `topic_notes`: the short AI notes of each topic, written once and reused until the topic's material changes.
+- `ai_result_cache`: question sets already generated, so an identical request needs no AI call.
+- `ai_usage`: one row per AI call (tokens only, never content), for the usage meter.
+
+Only the course's teacher can read or write the notes and the cache; students never see them. A teacher
+sees only their own usage rows; the institute admin sees all of them. Usage rows cannot be changed.
