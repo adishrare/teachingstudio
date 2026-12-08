@@ -46,6 +46,8 @@ const T2 = "33333333-3333-4333-8333-333333333332";
 const CO1 = "44444444-4444-4444-8444-444444444441";
 const CO2 = "44444444-4444-4444-8444-444444444442";
 const MAT = "3fa2c9d1-5555-4555-8555-555555555555";
+const T3 = "33333333-3333-4333-8333-333333333333";
+const VID = "7b1d0e2a-6666-4666-8666-666666666666";
 
 const db = {
   academic_years: [{ id: "a1", teacher_id: USER_ID, label: "2026-2027", created_at: "2026-07-01" }],
@@ -58,6 +60,7 @@ const db = {
   topics: [
     { id: T1, course_id: COURSE, module_name: "Module 1", title: "Z-transform and ROC", lecture_hours: 3, sort_order: 1, co_ids: [CO2] },
     { id: T2, course_id: COURSE, module_name: "Module 1", title: "FIR filters", lecture_hours: 3, sort_order: 2, co_ids: [CO1] },
+    { id: T3, course_id: COURSE, module_name: "Module 2", title: "Lecture videos", lecture_hours: 3, sort_order: 3, co_ids: [CO2] },
   ],
   materials: [
     {
@@ -66,12 +69,21 @@ const db = {
       current_version: 1, visibility: "hidden", visible_from: null, allow_download: true, sort_order: 1, created_at: "2026-07-20",
     },
   ],
+  _video: [
+    {
+      id: VID, course_id: COURSE, kind: "link", title: "Lecture 7 (YouTube)", topic_ids: [T3], url: "https://youtu.be/dQw4w9WgXcQ", note_text: null,
+      versions: [], current_version: 0, visibility: "hidden", visible_from: null, allow_download: true, sort_order: 2, created_at: "2026-07-21",
+    },
+  ],
   material_texts: [{ material_id: MAT, version: 1, pages: ["Z-transform definition", "ROC of causal sequences: |z| > r"] }],
 };
 
 const calls = [];
 const writes = [];
 let notesMade = false;
+// The video topic: two parts, a per-minute limit in between, then done. Set "unreadable" to refuse it.
+let videoCalls = 0;
+let videoMode = "parts";
 
 function item(i, co, bl) {
   return {
@@ -97,6 +109,15 @@ const page = await (async () => {
       const body = JSON.parse(req.postData() ?? "{}");
       calls.push(body);
       assert.equal(req.headers()["authorization"], `Bearer ${jwt}`);
+      if (body.task === "notes" && body.topicId === T3) {
+        videoCalls++;
+        await new Promise((r) => setTimeout(r, 1500)); // a real part takes far longer
+        if (videoMode === "unreadable") return send({ ok: false, error: "no_readable_material", skipped: ["Lecture 7 (YouTube) (Gemini could not open it: it must be a Public video)"] }, 422);
+        if (videoCalls === 1) return send({ ok: true, partial: true, done: 1, total: 3, fingerprint: "fv", skipped: [], usage: { calls: 1, input: 41000, cached: 0, output: 400 } });
+        if (videoCalls === 2) return send({ ok: false, error: "rate_limited", retryAfter: 5, detail: "Gemini 429" }, 429);
+        if (videoCalls === 3) return send({ ok: true, partial: true, done: 2, total: 3, fingerprint: "fv", skipped: [], usage: { calls: 1, input: 40000, cached: 0, output: 380 } });
+        return send({ ok: true, notes: "[m7b1d0-t0] FIR: finite impulse response\n[m7b1d0-t15] Linear phase when h[n] is symmetric", cached: false, fingerprint: "fv", skipped: [], usage: { calls: 1, input: 30000, cached: 0, output: 300 } });
+      }
       if (body.task === "notes") {
         const cached = notesMade;
         notesMade = true;
@@ -117,6 +138,7 @@ const page = await (async () => {
         writes.push({ table, method: req.method(), body: req.postData() ? JSON.parse(req.postData()) : null });
         return route.fulfill({ status: 201, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: "[]" });
       }
+      if (table === "materials") return send([...db.materials, ...db._video]);
       return send(db[table] ?? []);
     }
     return send({});
@@ -218,8 +240,36 @@ await step("approve: the set is ready to start and stays hidden until then", asy
   await page.getByRole("button", { name: "Start / Projector" }).waitFor();
 });
 
-await step("an AI failure is explained and nothing is created", async () => {
+await step("a lecture video is read part by part; a per-minute limit waits and continues", async () => {
   await page.getByRole("button", { name: "Back to Sessions" }).click();
+  await page.getByRole("button", { name: "Add Assessment" }).click();
+  await page.getByLabel("Title").fill("Video check");
+  await page.getByRole("checkbox", { name: "Lecture videos" }).check({ force: true });
+  await page.getByLabel("Number of questions (5–50)").fill("5");
+  calls.length = 0;
+  await page.getByRole("button", { name: "Generate questions with AI" }).click();
+  await page.getByText(/Reading the material of “Lecture videos”: part 2 of 3/).waitFor();
+  await page.getByText(/Continuing in \d s/).waitFor();
+  await page.getByText(/5 questions drafted/).waitFor({ timeout: 20000 });
+  assert.equal(videoCalls, 4);
+  assert.deepEqual(calls.map((c) => c.task), ["notes", "notes", "notes", "notes", "questions"]);
+  const q1 = page.getByRole("listitem", { name: "Question 1", exact: true });
+  await q1.waitFor();
+});
+
+await step("a video the AI cannot open is explained (Public videos only)", async () => {
+  videoMode = "unreadable";
+  await page.getByRole("button", { name: "Back to Sessions" }).click();
+  await page.getByRole("button", { name: "Add Assessment" }).click();
+  await page.getByRole("checkbox", { name: "Lecture videos" }).check({ force: true });
+  await page.getByRole("button", { name: "Generate questions with AI" }).click();
+  await page.getByRole("alert").getByText(/Lecture videos: Nothing in this topic could be read\. YouTube videos must be Public/).waitFor();
+  await page.getByRole("alert").getByText(/Not read: Lecture 7 \(YouTube\)/).waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ca-ai-video-error.png` });
+  await page.getByRole("button", { name: "Cancel" }).click();
+});
+
+await step("an AI failure is explained and nothing is created", async () => {
   const count = await page.getByRole("heading", { level: 3 }).count();
   await page.unroute(`${SB}/functions/v1/ca-questions`).catch(() => undefined);
   await page.route(`${SB}/functions/v1/ca-questions`, (route) =>

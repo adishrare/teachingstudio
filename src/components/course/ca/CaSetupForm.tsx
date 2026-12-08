@@ -327,8 +327,12 @@ export function CaSetupForm({
         <p role="status" className="flex items-center gap-2 text-sm text-ink">
           <Loader2 className="h-4 w-4 animate-spin" />
           {stage.step === "notes"
-            ? `Preparing notes for “${stage.topic}” (${stage.index} of ${stage.of}). Notes already made are reused.`
-            : `Writing ${count} questions…`}
+            ? stage.parts
+              ? `Reading the material of “${stage.topic}”: part ${stage.part} of ${stage.parts} (lecture videos are read about 15 minutes at a time). Finished parts are kept.`
+              : `Preparing notes for “${stage.topic}” (topic ${stage.index} of ${stage.of}). Notes already made are reused.`
+            : stage.step === "wait"
+              ? `The free AI allows only a few requests a minute. Continuing in ${stage.seconds} s…`
+              : `Writing ${count} questions…`}
         </p>
       )}
       {error && (

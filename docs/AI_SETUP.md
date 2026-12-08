@@ -86,5 +86,13 @@ See docs/SUPABASE_SETUP.md, "Applying migration 010".
 ## Links
 - Web pages are read by the function (public https pages only; pages that need sign-in or JavaScript
   may give no text, and are then listed as "Not read").
-- YouTube videos are read by Gemini directly (public videos only; the free tier allows about 8 hours of
-  video a day). One video per topic is used for the notes. Without a Gemini key, videos are skipped.
+- YouTube videos are read by Gemini directly. Only **Public** videos can be read: Gemini refuses Unlisted and
+  Private videos (change the video's visibility to Public in YouTube Studio, or add the slides or a note instead).
+- A lecture is read about 15 minutes at a time, at low resolution and one frame every 5 seconds, so each part
+  stays well inside the free limits. The screen shows "part 2 of 4" and so on; finished parts are saved, so if
+  anything stops, generating again continues where it left off. Up to 7 parts are read per topic (longer parts
+  when a topic has many hours of video). The parts' notes are then condensed once more and reused.
+- The free Gemini tier allows only a few requests a minute and has a daily limit (it resets at 1:30 pm IST).
+  When the per-minute limit is reached, the app waits and continues by itself; when the daily limit is
+  reached, it says so. The free tier also allows about 8 hours of YouTube video a day.
+- Without a Gemini key, videos are skipped (Groq cannot watch videos).
