@@ -261,7 +261,11 @@ export default function DashboardPage() {
 
   /** Study material files live in storage, outside the workspace: remove them too (best effort). */
   function removeMaterialFiles(courseIds: Set<string>) {
-    const paths = state!.materials.filter((m) => courseIds.has(m.courseId)).flatMap((m) => m.versions.map((v) => v.storagePath));
+    const paths = [
+      ...state!.materials.filter((m) => courseIds.has(m.courseId)).flatMap((m) => m.versions.map((v) => v.storagePath)),
+      // Files of deleted materials still waiting in the Trash
+      ...state!.trash.filter((t) => courseIds.has(t.courseId)).flatMap((t) => t.files),
+    ];
     if (paths.length) void removeFiles(paths).catch(() => undefined);
   }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useState } from "react";
 import { AlertTriangle, Check, Download, Plus, Trash2 } from "lucide-react";
 import {
@@ -359,13 +360,17 @@ function Outcomes({ course, state, onUpdateState }: Props) {
   }
 
   function remove(p: ProgramOutcome) {
-    const mapped = state.coPoMappings.some((m) => m.poId === p.id);
-    if (mapped && !window.confirm(`Remove ${p.code} and its column in the articulation matrix?`)) return;
-    onUpdateState({
-      ...state,
-      programOutcomes: state.programOutcomes.filter((x) => x.id !== p.id),
-      coPoMappings: state.coPoMappings.filter((m) => m.poId !== p.id),
+    const { state: next, item } = moveToTrash(state, {
+      kind: "program_outcome",
+      label: `${p.code}: ${p.statement.slice(0, 120)}`,
+      courseId: course.id,
+      take: {
+        programOutcomes: (x: ProgramOutcome) => x.id === p.id,
+        coPoMappings: (m: CoPoMapping) => m.poId === p.id,
+      },
     });
+    onUpdateState(next);
+    announceTrashed(item);
   }
 
   function edit(p: ProgramOutcome, text: string) {
@@ -684,7 +689,16 @@ function Actions({ course, state, results, onUpdateState }: Props & { results: C
                       type="button"
                       className={dangerQuietBtn}
                       aria-label="Delete action"
-                      onClick={() => window.confirm("Delete this action?") && onUpdateState({ ...state, attainmentActions: state.attainmentActions.filter((x) => x.id !== a.id) })}
+                      onClick={() => {
+                        const { state: next, item } = moveToTrash(state, {
+                          kind: "attainment_action",
+                          label: `Action: ${(a.action || a.finding || "untitled").slice(0, 120)}`,
+                          courseId: course.id,
+                          take: { attainmentActions: (x: AttainmentAction) => x.id === a.id },
+                        });
+                        onUpdateState(next);
+                        announceTrashed(item);
+                      }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

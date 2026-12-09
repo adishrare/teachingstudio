@@ -28,6 +28,7 @@ export type SaveStatus =
   | { kind: "error"; message: string };
 
 export const EMPTY_WORKSPACE: WorkspaceState = {
+  trash: [],
   academicYears: [],
   semesters: [],
   courses: [],
@@ -179,6 +180,8 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     // Added by migration 010: a project that has not run it yet still loads.
     fetchIn(client, "topic_notes", "course_id", courseIds).catch(() => [] as Row[]),
   ]);
+  // Added by migration 014: without it the Trash simply starts empty.
+  const trashRows = await fetchIn(client, "trash_items", "course_id", courseIds).catch(() => [] as Row[]);
 
   const rowsByTable: Record<string, Row[]> = {
     academic_years: yearRows,
@@ -210,6 +213,7 @@ export async function loadWorkspaceFromSupabase(client: SupabaseClient, userId: 
     material_texts: matTextRows,
     material_views: matViewRows,
     topic_notes: noteRows,
+    trash_items: trashRows.sort((a, b) => String(b.deleted_at).localeCompare(String(a.deleted_at))),
   };
 
   const state: WorkspaceState = { ...EMPTY_WORKSPACE };
@@ -302,6 +306,20 @@ async function upsertRows(client: SupabaseClient, table: string, rows: Row[], on
   }
 }
 
+/** A table from a later migration that has not been run yet: skip it so the rest still saves. */
+async function optional(spec: { table: string; optionalTable?: boolean }, write: () => Promise<void>) {
+  try {
+    await write();
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (spec.optionalTable && /does not exist|schema cache|PGRST205|42P01/i.test(msg)) {
+      console.warn(`${spec.table} is not in the database yet (run the latest migration); skipped.`);
+      return;
+    }
+    throw e;
+  }
+}
+
 async function deleteRows(client: SupabaseClient, table: string, matches: Row[]) {
   const byId = matches.filter((m) => Object.keys(m).length === 1 && "id" in m).map((m) => String(m.id));
   for (let i = 0; i < byId.length; i += IN_CHUNK) {
@@ -356,11 +374,11 @@ export async function saveWorkspaceDiff(
   if (studentUpserts.length) await upsertRows(client, "students", studentUpserts);
   if (enrolUpserts.length) await upsertRows(client, "course_enrollments", enrolUpserts, "course_id,student_id");
   for (const c of rest) {
-    if (c.upserts.length) await upsertRows(client, c.spec.table, c.upserts, c.spec.onConflict);
+    if (c.upserts.length) await optional(c.spec, () => upsertRows(client, c.spec.table, c.upserts, c.spec.onConflict));
   }
 
   for (const c of [...changes].reverse()) {
-    if (c.deletes.length) await deleteRows(client, c.spec.table, c.deletes);
+    if (c.deletes.length) await optional(c.spec, () => deleteRows(client, c.spec.table, c.deletes));
   }
   for (const m of enrolDeletes) {
     const { error } = await client.from("course_enrollments").delete().match(m as Record<string, string>);

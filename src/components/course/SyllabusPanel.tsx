@@ -1,5 +1,6 @@
 "use client";
 
+import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useState } from "react";
 import { AlertTriangle, Check, CheckCircle2, FileUp, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BLOOM_LEVELS, deriveBand, type BloomLevel } from "@/lib/assessment-framework";
@@ -243,9 +244,15 @@ export function SyllabusPanel({
 
   function handleClearAllTopics() {
     if (courseTopics.length === 0) return;
-    if (!window.confirm(`Delete all ${courseTopics.length} topics of ${course.code}? Course Outcomes are kept.`)) return;
-    onUpdateState({ ...state, topics: state.topics.filter((t) => t.courseId !== course.id) });
-    setStatusMsg({ type: "ok", text: "All topics of this course were deleted." });
+    const { state: next, item } = moveToTrash(state, {
+      kind: "all_topics",
+      label: `All ${courseTopics.length} syllabus topics`,
+      courseId: course.id,
+      take: { topics: (t: SyllabusTopic) => t.courseId === course.id },
+    });
+    onUpdateState(next);
+    setStatusMsg({ type: "ok", text: "All topics of this course were moved to the Trash. Course Outcomes are kept." });
+    announceTrashed(item);
   }
 
   function applyParsedSyllabus(
@@ -380,10 +387,15 @@ export function SyllabusPanel({
   }
 
   function handleDeleteTopic(topicId: string) {
-    onUpdateState({
-      ...state,
-      topics: state.topics.filter((t) => t.id !== topicId),
+    const topic = state.topics.find((t) => t.id === topicId);
+    const { state: next, item } = moveToTrash(state, {
+      kind: "topic",
+      label: topic?.title ?? "Topic",
+      courseId: course.id,
+      take: { topics: (t: SyllabusTopic) => t.id === topicId },
     });
+    onUpdateState(next);
+    announceTrashed(item);
   }
 
   // Group topics by module, keeping the syllabus order.

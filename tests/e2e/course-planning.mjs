@@ -148,7 +148,7 @@ await step("the lesson plan has one row per lecture hour, actual dates from Atte
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/lesson-plan.png`, fullPage: true });
 });
 
-await step("a class day can be deleted (two-step confirmation) and coverage dates follow", async () => {
+await step("a class day goes to the Trash (no code), comes back with Undo or from the Trash page", async () => {
   await page.getByRole("button", { name: "Attendance" }).click();
   await page.getByLabel("Class date").fill("2026-07-27");
   await page.locator("summary", { hasText: "Topics taught" }).click();
@@ -157,22 +157,56 @@ await step("a class day can be deleted (two-step confirmation) and coverage date
   await page.getByRole("button", { name: "Add Class Column" }).click();
   let s = await state();
   const extra = s.attendanceSessions.find((x) => x.sessionDate === "2026-07-27");
-  assert.ok(extra);
+  const entries = s.attendanceEntries.filter((e) => e.sessionId === extra.id).length;
+  assert.ok(entries > 0);
   assert.equal(s.topics.find((t) => t.id === "top-1").actualDate, "2026-07-27");
-  await page.getByRole("button", { name: /^Delete class on 2026-07-27 at / }).click();
-  const dlg = page.getByRole("dialog");
-  await dlg.getByText(/Every student’s attendance and remarks for that class will be removed/).waitFor();
-  await dlg.getByRole("button", { name: "OK, Continue" }).click();
-  const confirm = dlg.getByRole("button", { name: "OK, Delete Class Day" });
-  assert.equal(await confirm.isDisabled(), true);
-  await dlg.getByLabel("Confirmation code").fill((await dlg.locator(".select-all").innerText()).trim());
-  await confirm.click();
-  await dlg.waitFor({ state: "detached" });
+  const bin = () => page.getByRole("button", { name: /^Delete class on 2026-07-27 at / });
+
+  // 1. Delete: no dialog, straight to the Trash; Undo brings it back
+  await bin().click();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  const toast = page.getByRole("status").filter({ hasText: "moved to the Trash" });
+  await toast.waitFor();
   s = await state();
+  assert.equal(s.attendanceSessions.some((x) => x.id === extra.id), false);
+  assert.equal(s.trash.length, 1);
+  assert.equal(s.trash[0].kind, "attendance_day");
+  assert.equal(s.topics.find((t) => t.id === "top-1").actualDate, "2026-07-24");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await bin().waitFor();
+  s = await state();
+  assert.equal(s.trash.length, 0);
+  assert.equal(s.attendanceEntries.filter((e) => e.sessionId === extra.id).length, entries);
+  assert.equal(s.topics.find((t) => t.id === "top-1").actualDate, "2026-07-27");
+
+  // 2. Delete again and restore it from the Trash page
+  await bin().click();
+  await page.getByRole("status").filter({ hasText: "moved to the Trash" }).getByRole("link", { name: "Open Trash" }).click();
+  await page.waitForURL(/\/trash\/?$/);
+  const list = page.getByRole("list", { name: "Deleted items" });
+  await list.getByText(/^Class on .* at /).waitFor();
+  await list.getByText("7 days left").waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/trash.png` });
+  await list.getByRole("button", { name: /^Restore Class on / }).click();
+  await page.getByText(/is back\.$/).waitFor();
+  await page.getByText("The Trash is empty").waitFor();
+  s = await state();
+  assert.equal(s.attendanceEntries.filter((e) => e.sessionId === extra.id).length, entries);
+
+  // 3. Delete again and remove it for good
+  await page.goto(`${BASE}/course/?id=${COURSE}`);
+  await page.getByRole("button", { name: "Attendance" }).click();
+  await bin().click();
+  await page.goto(`${BASE}/trash/`);
+  await page.getByRole("button", { name: /^Delete Class on .* for good$/ }).click();
+  await page.getByRole("button", { name: "Confirm delete for good" }).click();
+  await page.getByText("The Trash is empty").waitFor();
+  s = await state();
+  assert.equal(s.trash.length, 0);
   assert.equal(s.attendanceSessions.filter((x) => x.courseId === COURSE).length, 3);
   assert.equal(s.attendanceEntries.filter((e) => e.sessionId === extra.id).length, 0);
-  assert.equal(s.topics.find((t) => t.id === "top-1").actualDate, "2026-07-24");
-  assert.equal(await page.getByRole("button", { name: /^Delete class on 2026-07-27/ }).count(), 0);
+
+  await page.goto(`${BASE}/course/?id=${COURSE}`);
   await page.getByRole("button", { name: "Lesson plan" }).click();
 });
 

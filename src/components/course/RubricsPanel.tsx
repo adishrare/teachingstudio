@@ -1,5 +1,6 @@
 "use client";
 
+import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronDown, Download, Plus, Trash2, Upload, X } from "lucide-react";
 import { BLOOM_LEVELS, type BloomLevel } from "@/lib/assessment-framework";
@@ -185,13 +186,17 @@ function SubCategory({
   }
 
   function remove(r: Rubric) {
-    const marked = hasMarks(state, r);
-    if (!window.confirm(marked ? `Delete "${r.name}" and the marks entered for it?` : `Delete "${r.name}"?`)) return;
-    onUpdateState({
-      ...state,
-      rubrics: state.rubrics.filter((x) => x.id !== r.id),
-      rubricMarks: state.rubricMarks.filter((m) => m.rubricId !== r.id),
+    const { state: next, item } = moveToTrash(state, {
+      kind: "rubric",
+      label: `Rubric: ${r.name}`,
+      courseId: course.id,
+      take: {
+        rubrics: (x: Rubric) => x.id === r.id,
+        rubricMarks: (m: RubricMark) => m.rubricId === r.id,
+      },
     });
+    onUpdateState(next);
+    announceTrashed(item);
     if (openId === r.id) setOpenId(null);
   }
 

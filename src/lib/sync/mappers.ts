@@ -4,6 +4,7 @@
  */
 import { deriveBand, type BloomLevel } from "../assessment-framework";
 import type {
+  TrashItem,
   AcademicYear,
   AssignmentEvaluation,
   AssignmentRecord,
@@ -60,6 +61,8 @@ export interface TableSpec<T> {
   noDelete?: boolean;
   /** Rows owned by students (e.g. assignment answers): loaded for the teacher, never written by the teacher */
   readOnly?: boolean;
+  /** Table added by a later migration: if it is missing, saving the rest still works. */
+  optionalTable?: boolean;
 }
 
 const nul = (v: unknown) => (v === "" || v === undefined ? null : v);
@@ -847,6 +850,34 @@ export const materialViews: TableSpec<MaterialView> = {
 };
 
 /** Save order: parents before children. Deletes run in reverse order. */
+export const trashItems: TableSpec<TrashItem> = {
+  table: "trash_items",
+  collection: "trash",
+  key: (x) => x.id,
+  optionalTable: true,
+  toRow: (x) => ({
+    id: x.id,
+    course_id: x.courseId,
+    kind: x.kind,
+    label: x.label.slice(0, 300),
+    deleted_at: x.deletedAt,
+    records: x.records,
+    links: x.links ?? null,
+    files: x.files ?? [],
+  }),
+  fromRow: (r) => ({
+    id: str(r.id),
+    courseId: str(r.course_id),
+    kind: str(r.kind) as TrashItem["kind"],
+    label: str(r.label),
+    deletedAt: new Date(String(r.deleted_at)).toISOString(),
+    records: (r.records as TrashItem["records"]) ?? {},
+    ...(r.links ? { links: r.links as TrashItem["links"] } : {}),
+    files: Array.isArray(r.files) ? (r.files as unknown[]).map(String) : [],
+  }),
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
 export const SPECS_IN_ORDER: TableSpec<any>[] = [
   academicYears,
   semesters,
@@ -878,6 +909,7 @@ export const SPECS_IN_ORDER: TableSpec<any>[] = [
   materialTexts,
   materialViews,
   topicNotes,
+  trashItems,
 ];
 
 // ---------------------------------------------------------------------------

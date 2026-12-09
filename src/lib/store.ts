@@ -523,6 +523,27 @@ export interface MaterialView {
   openCount: number;
 }
 
+/** Kinds of record that go to the Trash when deleted (kept for TRASH_DAYS, then removed for good). */
+export type TrashKind = "attendance_day" | "topic" | "all_topics" | "program_outcome" | "attainment_action" | "rubric" | "material" | "material_topic";
+
+/**
+ * A deleted item waiting in the Trash. `records` holds the removed records by collection, exactly as they
+ * were, so Restore can put them back; `files` are storage paths removed only when the item is purged.
+ */
+export interface TrashItem {
+  id: string;
+  courseId: string;
+  kind: TrashKind;
+  label: string;
+  deletedAt: string;
+  records: Partial<Record<TrashCollection, unknown[]>>;
+  /** Material topic only: the materials that were filed under it, re-linked on restore. */
+  links?: { materialTopicId: string; materialIds: string[] };
+  files: string[];
+}
+
+export type TrashCollection = Exclude<keyof WorkspaceState, "profile" | "trash">;
+
 export interface WorkspaceState {
   academicYears: AcademicYear[];
   semesters: Semester[];
@@ -554,6 +575,7 @@ export interface WorkspaceState {
   materialTexts: MaterialText[];
   topicNotes: TopicNote[];
   materialViews: MaterialView[];
+  trash: TrashItem[];
   profile: TeacherProfile;
 }
 
@@ -605,6 +627,7 @@ export function removeCourses(state: WorkspaceState, courseIds: Set<string>): Wo
     materials: keep(state.materials),
     materialTexts: state.materialTexts.filter((t) => !materials.has(t.materialId)),
     topicNotes: keep(state.topicNotes),
+    trash: state.trash.filter((t) => !courseIds.has(t.courseId)),
     materialViews: state.materialViews.filter((v) => !materials.has(v.materialId)),
   };
 }
@@ -870,6 +893,7 @@ export const INITIAL_STATE: WorkspaceState = {
   materials: [],
   materialTexts: [],
   topicNotes: [],
+  trash: [],
   materialViews: [],
   profile: {
     fullName: "Dr. Pilot Faculty",
@@ -978,6 +1002,7 @@ export function loadWorkspaceState(): WorkspaceState {
       materials: parsed.materials ?? [],
       materialTexts: parsed.materialTexts ?? [],
       topicNotes: parsed.topicNotes ?? [],
+      trash: parsed.trash ?? [],
       materialViews: parsed.materialViews ?? [],
     };
   } catch {
