@@ -6,13 +6,13 @@
  */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, RotateCcw, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { removeFiles } from "@/lib/material-storage";
 import type { WorkspaceState } from "@/lib/store";
-import { TRASH_DAYS, TRASH_KIND_LABEL, daysLeft, deleteForever, restoreFromTrash } from "@/lib/trash";
-import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace } from "@/lib/workspace";
+import { TRASH_DAYS, TRASH_KIND_LABEL, daysLeft, deleteForever, restoreFromTrash, trashOrigin } from "@/lib/trash";
+import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, useWorkspaceHolder } from "@/lib/workspace";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -37,6 +37,11 @@ export default function TrashPage() {
     }
     void init();
   }, [router]);
+
+  useWorkspaceHolder(state, (next) => {
+    setState(next);
+    persistWorkspace(next);
+  });
 
   if (loadError) return <LoadErrorScreen message={loadError} />;
   if (!state) return <LoadingScreen />;
@@ -75,6 +80,13 @@ export default function TrashPage() {
   return (
     <AppShell title="Trash" userName={state.profile.fullName}>
       <div className="mx-auto max-w-4xl space-y-5">
+        <button
+          type="button"
+          onClick={() => router.push(trashOrigin())}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back
+        </button>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-black">Trash</h1>

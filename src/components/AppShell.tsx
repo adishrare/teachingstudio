@@ -2,6 +2,8 @@
 
 import { BrandMark } from "./BrandMark";
 import Link from "next/link";
+import { AiJobsNotice } from "./AiJobsNotice";
+import { rememberTrashOrigin } from "@/lib/trash";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User, Trash2 } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
@@ -78,6 +80,7 @@ export function AppShell({
 
             <Link
               href="/trash/"
+              onClick={rememberTrashOrigin}
               aria-label="Trash"
               title="Trash: deleted items, kept for 7 days"
               className="rounded-lg p-2 text-muted hover:bg-mist hover:text-ink dark:text-dark-text dark:hover:bg-dark-bg"
@@ -110,6 +113,7 @@ export function AppShell({
 
       <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</div>
       <PasswordPrompt />
+      <AiJobsNotice />
     </div>
   );
 }

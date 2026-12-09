@@ -2,10 +2,12 @@
 
 /**
  * Lectures and class notes (CA-19 to CA-21, SM-19 to SM-32):
- * record or upload → transcribe (Groq Whisper Large v3) → correct the transcript → AI class note in the
+ * record or upload → transcribe (free: Groq Whisper Large v3; paid, only on request) → correct the transcript → AI class note in the
  * teacher's style from the transcript and the slides (Gemini) → review → publish to Study Materials.
  */
 import { FileText, Headphones, Mic, NotebookPen, Palette, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import { JOB_EVENT, aiJobs, askToNotify, type AiJob } from "@/lib/ai-jobs";
+import { updateNotePdf } from "@/components/notes/note-material";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import {
@@ -16,21 +18,20 @@ import {
   deleteNote,
   deleteRecording,
   fmtTime,
-  generateNote,
   isOnline,
   listNotes,
   listRecordings,
   noteInputs,
   noteTitle,
-  NoteAiError,
+  paidMinutesThisMonth,
   recordingSeconds,
-  transcribeRecording,
+  transcriptionProviders,
   transcriptState,
   transcriptToText,
   updateNote,
   type ClassNote,
   type LectureRecording,
-  type NoteStage,
+  type Provider,
 } from "@/lib/class-notes";
 import { deleteCode } from "@/lib/continuous-assessment";
 import { listPending, removePending } from "@/lib/lecture-audio";
@@ -38,7 +39,7 @@ import { topicTree } from "@/lib/materials";
 import type { Course, WorkspaceState } from "@/lib/store";
 import { LecturePlayer } from "./lectures/LecturePlayer";
 import { NewLecture } from "./lectures/NewLecture";
-import { NoteEditor, stageText } from "./lectures/NoteEditor";
+import { NoteEditor } from "./lectures/NoteEditor";
 import { StyleDialog } from "./lectures/StyleDialog";
 import { TranscriptEditor } from "./lectures/TranscriptEditor";
 import { dangerQuietBtn, inputCls, primaryBtn, quietBtn, secondaryBtn, sectionTitle } from "./ui";
@@ -54,7 +55,10 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
   const [notes, setNotes] = useState<ClassNote[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState<Record<string, NoteStage | null>>({});
+  const [jobs, setJobs] = useState<AiJob[]>([]);
+  const [providers, setProviders] = useState<{ free: boolean; paid: boolean }>({ free: true, paid: false });
+  const [paidMinutes, setPaidMinutes] = useState<number | null>(null);
+  const [cleanAudio, setCleanAudio] = useState(true);
   const [messages, setMessages] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [transcriptOf, setTranscriptOf] = useState<LectureRecording | null>(null);
   const [setupFor, setSetupFor] = useState<LectureRecording | null>(null);
@@ -85,17 +89,85 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
 
   const say = (id: string, ok: boolean, text: string) => setMessages((m) => ({ ...m, [id]: { ok, text } }));
 
-  async function transcribe(rec: LectureRecording, force = false) {
-    setBusy((b) => ({ ...b, [rec.id]: { step: "transcribe", part: 1, of: rec.segments.length } }));
-    setMessages(({ [rec.id]: _drop, ...rest }) => rest);
+  // Background work: progress from the job runner; when a job of this course ends, show the result here.
+  useEffect(() => {
     try {
-      await transcribeRecording(rec, (s) => setBusy((b) => ({ ...b, [rec.id]: s })), force);
-      say(rec.id, true, "Transcribed. Check the transcript for mis-heard technical words, then write the class note.");
-    } catch (e) {
-      say(rec.id, false, e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy((b) => ({ ...b, [rec.id]: null }));
-      await refresh();
+      setCleanAudio(localStorage.getItem("eduloom:clean-audio") !== "off");
+    } catch {
+      /* default on */
+    }
+    const r = aiJobs();
+    setJobs(r.jobs());
+    const off = r.subscribe(setJobs);
+    const on = (e: Event) => {
+      const j = (e as CustomEvent<AiJob>).detail;
+      if (j.courseId !== course.id) return;
+      if (j.status === "failed") say(j.recordingId, false, j.error ?? "The AI work stopped.");
+      else if (j.kind === "transcribe") say(j.recordingId, true, "Transcribed. Check the transcript for mis-heard technical words, then write the class note.");
+      else
+        say(
+          j.recordingId,
+          true,
+          `Class note written. Open it below to review and publish.${j.pdfTopics?.length ? " It was also added to Study Materials as a PDF under its topic, hidden from students until you publish it." : ""}`
+        );
+      void refresh();
+      if (j.provider === "paid") void paidMinutesThisMonth().then(setPaidMinutes);
+    };
+    window.addEventListener(JOB_EVENT, on);
+    return () => {
+      off();
+      window.removeEventListener(JOB_EVENT, on);
+    };
+  }, [course.id, refresh]);
+
+  useEffect(() => {
+    if (!online) return;
+    void transcriptionProviders(course.id).then(setProviders);
+    void paidMinutesThisMonth().then(setPaidMinutes);
+  }, [course.id, online]);
+
+  const jobFor = (recId: string) => jobs.find((j) => j.recordingId === recId && (j.status === "running" || j.status === "queued"));
+
+  /** Transcription runs in the background; the teacher can leave this page. */
+  function transcribe(rec: LectureRecording, force = false, provider: Provider = "free") {
+    askToNotify();
+    setMessages(({ [rec.id]: _drop, ...rest }) => rest);
+    aiJobs().enqueue({
+      kind: "transcribe",
+      courseId: course.id,
+      courseCode: course.code,
+      recordingId: rec.id,
+      title: rec.title || "Lecture",
+      lectureDate: rec.lectureDate,
+      provider,
+      clean: cleanAudio,
+      force,
+    });
+  }
+
+  function writeInBackground(rec: LectureRecording, note: { materialIds: string[]; instruction: string }) {
+    askToNotify();
+    setMessages(({ [rec.id]: _drop, ...rest }) => rest);
+    aiJobs().enqueue({
+      kind: "note",
+      courseId: course.id,
+      courseCode: course.code,
+      recordingId: rec.id,
+      title: rec.title || "Lecture",
+      lectureDate: rec.lectureDate,
+      provider: "free",
+      clean: cleanAudio,
+      force: false,
+      note: { materialIds: note.materialIds, topicIds: rec.topicIds, instruction: note.instruction },
+    });
+  }
+
+  function setClean(on: boolean) {
+    setCleanAudio(on);
+    try {
+      localStorage.setItem("eduloom:clean-audio", on ? "on" : "off");
+    } catch {
+      /* not kept */
     }
   }
 
@@ -124,6 +196,9 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
       materials: prev.materials.some((m) => m.id === item.id) ? prev.materials.map((m) => (m.id === item.id ? item : m)) : [...prev.materials, item],
     }));
     await updateNote(note.id, { approvedMd: md, status: "approved", materialItemId: item.id });
+    // The note's PDF in Study Materials (added for a topic without material) gets the approved text.
+    const rec = recordings?.find((r) => r.id === note.recordingId);
+    await updateNotePdf(state, { id: note.id, courseId: course.id, date: rec?.lectureDate ?? "" }, md, visible, onApply).catch(() => false);
     const next = { ...note, approvedMd: md, status: "approved" as const, materialItemId: item.id };
     setEditing(next);
     await refresh();
@@ -172,6 +247,20 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
         </div>
       </div>
 
+      {online && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-line bg-white px-4 py-3 text-sm dark:bg-dark-card">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={cleanAudio} onChange={(e) => setClean(e.target.checked)} />
+            Clean the audio before transcribing
+            <span className="text-xs text-muted">(removes hum and hiss, evens out the volume)</span>
+          </label>
+          <span className="text-xs text-muted">
+            Paid transcription: {providers.paid ? "set up, used only when you choose it" : "not set up"}
+            {providers.paid && paidMinutes !== null ? ` · ${paidMinutes} min this month` : ""}
+          </span>
+        </div>
+      )}
+
       {!online && (
         <p className="rounded-lg bg-sky-tint p-3 text-sm">
           Local preview: you can record, listen and write notes yourself. Transcription and AI notes need the online system (Supabase with the “class-notes” function).
@@ -216,7 +305,8 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
         <ul className="space-y-3">
           {recordings?.map((rec) => {
             const st = transcriptState(rec);
-            const stage = busy[rec.id];
+            const job = jobFor(rec.id);
+            const stage = job ? job.stage || "Waiting to start…" : null;
             const msg = messages[rec.id];
             const recNotes = notes.filter((n) => n.recordingId === rec.id);
             const hasAudio = rec.segments.some((s) => s.storagePath);
@@ -242,22 +332,33 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {st !== "done" && hasAudio && (
-                    <button type="button" onClick={() => transcribe(rec)} disabled={Boolean(stage)} className={primaryBtn}>
-                      <FileText className="h-4 w-4" /> {st === "partial" ? "Finish transcribing" : "Transcribe"}
-                    </button>
+                  {st !== "done" && hasAudio && online && (
+                    <>
+                      <button type="button" onClick={() => transcribe(rec, false, "free")} disabled={Boolean(stage)} className={primaryBtn}>
+                        <FileText className="h-4 w-4" /> {st === "partial" ? "Finish with free transcription" : "Free transcription"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => transcribe(rec, false, "paid")}
+                        disabled={Boolean(stage) || !providers.paid}
+                        title={providers.paid ? "Uses your paid speech-to-text account" : "Not set up: add PAID_TRANSCRIPTION_API_KEY in Supabase (Edge Functions → Secrets)"}
+                        className={secondaryBtn}
+                      >
+                        <FileText className="h-4 w-4" /> {st === "partial" ? "Finish with paid transcription" : "Paid transcription"}
+                      </button>
+                    </>
                   )}
                   {st !== "none" && (
                     <button type="button" onClick={() => setTranscriptOf(rec)} className={secondaryBtn}>
                       <FileText className="h-4 w-4" /> Transcript
                     </button>
                   )}
-                  {st === "done" && (
-                    <button type="button" onClick={() => setSetupFor(rec)} disabled={Boolean(stage)} className={primaryBtn}>
+                  {(st === "done" || (online && hasAudio)) && (
+                    <button type="button" onClick={() => setSetupFor(rec)} disabled={Boolean(stage)} className={st === "done" ? primaryBtn : secondaryBtn}>
                       <NotebookPen className="h-4 w-4" /> Write class note
                     </button>
                   )}
-                  {st === "none" && (
+                  {st === "none" && !(online && hasAudio) && (
                     <button type="button" onClick={() => setSetupFor(rec)} className={secondaryBtn}>
                       <NotebookPen className="h-4 w-4" /> Write the note myself
                     </button>
@@ -267,10 +368,17 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
                       <Headphones className="h-4 w-4" /> Listen
                     </button>
                   )}
-                  {st === "done" && hasAudio && (
-                    <button type="button" onClick={() => transcribe(rec, true)} disabled={Boolean(stage)} className={quietBtn}>
-                      <RefreshCw className="h-4 w-4" /> Transcribe again
-                    </button>
+                  {st === "done" && hasAudio && online && (
+                    <span className="inline-flex items-center gap-1">
+                      <button type="button" onClick={() => transcribe(rec, true, "free")} disabled={Boolean(stage)} className={quietBtn}>
+                        <RefreshCw className="h-4 w-4" /> Transcribe again (free)
+                      </button>
+                      {providers.paid && (
+                        <button type="button" onClick={() => transcribe(rec, true, "paid")} disabled={Boolean(stage)} className={quietBtn}>
+                          <RefreshCw className="h-4 w-4" /> Transcribe again (paid)
+                        </button>
+                      )}
+                    </span>
                   )}
                   {hasAudio && st === "done" && online && (
                     <button
@@ -293,7 +401,7 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
                 )}
                 {(stage || msg) && (
                   <p role="status" className={`mt-3 rounded-lg p-2.5 text-sm ${msg && !msg.ok && !stage ? "bg-peach-tint text-rose" : "bg-sky-tint"}`}>
-                    {stage ? stageText(stage) : msg?.text}
+                    {stage ? `${stage} You can leave this page; you will be told when it is done.` : msg?.text}
                   </p>
                 )}
 
@@ -328,6 +436,7 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
           state={state}
           online={online}
           onClose={() => setSetupFor(null)}
+          onWriteWithAi={(note) => writeInBackground(setupFor, note)}
           onCreated={async (n) => {
             setSetupFor(null);
             await refresh();
@@ -376,6 +485,7 @@ function NoteSetup({
   online,
   onClose,
   onCreated,
+  onWriteWithAi,
 }: {
   rec: LectureRecording;
   course: Course;
@@ -383,27 +493,19 @@ function NoteSetup({
   online: boolean;
   onClose: () => void;
   onCreated: (n: ClassNote) => void;
+  onWriteWithAi: (note: { materialIds: string[]; instruction: string }) => void;
 }) {
   const offered = noteInputs(state, course.id, rec.topicIds);
   const others = state.materials.filter((m) => m.courseId === course.id && m.kind === "file" && !offered.includes(m));
   const [chosen, setChosen] = useState<string[]>(offered.map((m) => m.id));
   const [instruction, setInstruction] = useState("");
-  const [stage, setStage] = useState<NoteStage | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const transcribed = transcriptState(rec) === "done";
+  const canTranscribe = rec.segments.some((s) => s.storagePath);
 
-  async function withAi() {
-    setError(null);
-    try {
-      const r = await generateNote({ courseId: course.id, recordingId: rec.id, materialIds: chosen, topicIds: rec.topicIds, instruction }, setStage);
-      const notes = await listNotes(course.id);
-      const n = notes.find((x) => x.id === r.noteId);
-      if (n) onCreated(n);
-    } catch (e) {
-      setError(e instanceof NoteAiError || e instanceof Error ? e.message : String(e));
-    } finally {
-      setStage(null);
-    }
+  /** The note is written in the background; the dialog closes at once. */
+  function withAi() {
+    onWriteWithAi({ materialIds: chosen, instruction });
+    onClose();
   }
 
   async function byHand() {
@@ -457,18 +559,18 @@ function NoteSetup({
           Instruction (optional)
           <textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={3} maxLength={1000} className={inputCls} placeholder="For example: include all three solved problems; add the derivation from the board; keep it to 4 pages" />
         </label>
-        {(stage || error) && (
-          <p role="status" className={`mt-3 rounded-lg p-3 text-sm ${error ? "bg-peach-tint text-rose" : "bg-sky-tint"}`}>
-            {stage ? stageText(stage) : error}
-          </p>
-        )}
+        <p className="mt-3 text-xs text-muted">
+          {transcribed
+            ? "The note is written in the background: you can close this and keep working. You will be told when it is ready."
+            : "The lecture is transcribed first (free transcription), then the note is written, all in the background."}
+        </p>
         <div className="mt-5 flex flex-wrap gap-2">
-          {online && transcribed && (
-            <button type="button" onClick={withAi} disabled={stage !== null} className={primaryBtn}>
-              <NotebookPen className="h-4 w-4" /> Write with AI
+          {online && (transcribed || canTranscribe) && (
+            <button type="button" onClick={withAi} className={primaryBtn}>
+              <NotebookPen className="h-4 w-4" /> {transcribed ? "Write with AI" : "Transcribe and write with AI"}
             </button>
           )}
-          <button type="button" onClick={byHand} disabled={stage !== null} className={secondaryBtn}>
+          <button type="button" onClick={byHand} className={secondaryBtn}>
             Write it myself
           </button>
           <button type="button" onClick={onClose} className={quietBtn}>

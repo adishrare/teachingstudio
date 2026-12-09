@@ -190,6 +190,10 @@ await step("a class day goes to the Trash (no code), comes back with Undo or fro
   await list.getByRole("button", { name: /^Restore Class on / }).click();
   await page.getByText(/is back\.$/).waitFor();
   await page.getByText("The Trash is empty").waitFor();
+  // Back returns to the course the Trash was opened from
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.waitForURL(new RegExp(`/course/?\\?id=${COURSE}`));
+  await page.getByRole("button", { name: "Attendance" }).waitFor();
   s = await state();
   assert.equal(s.attendanceEntries.filter((e) => e.sessionId === extra.id).length, entries);
 

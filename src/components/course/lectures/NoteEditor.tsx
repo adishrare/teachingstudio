@@ -17,33 +17,31 @@ import { LecturePlayer, type PlayerHandle } from "./LecturePlayer";
 import { printReport } from "@/components/reports/print";
 import { downloadText, inputCls, primaryBtn, secondaryBtn } from "../ui";
 
-export function stageText(s: NoteStage | null): string {
-  if (!s) return "";
-  if (s.step === "transcribe") return `Transcribing part ${s.part} of ${s.of} with Whisper Large v3…`;
-  if (s.step === "wait") return `The free AI allows only a few requests a minute. Continuing in ${s.seconds} s…`;
-  if (s.step === "style") return "Reading your lectures…";
-  return "Writing the class note (this can take a minute)…";
+import { stageText } from "@/lib/class-notes";
+export { stageText };
+
+/** Finds the slide page a note refers to: the PDF page, or the page's text when there is no PDF. */
+export function slideResolver(state: Pick<WorkspaceState, "materials" | "materialTexts">) {
+  return async (pageId: string): Promise<SlideSource> => {
+    const hit = resolvePageId(pageId, state.materials);
+    if (!hit) return null;
+    const v = currentVersion(hit.item);
+    if (v && /pdf/i.test(v.mimeType)) {
+      try {
+        return { kind: "pdf", blob: await getFile(v.storagePath), page: hit.page, title: hit.item.title };
+      } catch {
+        /* fall back to the slide's text */
+      }
+    }
+    const t = state.materialTexts.filter((x) => x.materialId === hit.item.id).sort((a, b) => b.version - a.version)[0];
+    const text = t?.pages[hit.page - 1];
+    return text ? { kind: "text", text, page: hit.page, title: hit.item.title } : null;
+  };
 }
 
 export function useSlideResolver(state: WorkspaceState) {
-  return useCallback(
-    async (pageId: string): Promise<SlideSource> => {
-      const hit = resolvePageId(pageId, state.materials);
-      if (!hit) return null;
-      const v = currentVersion(hit.item);
-      if (v && /pdf/i.test(v.mimeType)) {
-        try {
-          return { kind: "pdf", blob: await getFile(v.storagePath), page: hit.page, title: hit.item.title };
-        } catch {
-          /* fall back to the slide's text */
-        }
-      }
-      const t = state.materialTexts.filter((x) => x.materialId === hit.item.id).sort((a, b) => b.version - a.version)[0];
-      const text = t?.pages[hit.page - 1];
-      return text ? { kind: "text", text, page: hit.page, title: hit.item.title } : null;
-    },
-    [state.materials, state.materialTexts]
-  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useCallback(slideResolver(state), [state.materials, state.materialTexts]);
 }
 
 export function NoteEditor({

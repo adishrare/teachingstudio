@@ -80,8 +80,11 @@ export class LectureRecorder {
       audio: {
         ...(this.o.deviceId ? { deviceId: { exact: this.o.deviceId } } : {}),
         channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
+        // The browser's own noise suppression can clip soft word beginnings and endings, which
+        // Whisper then marks as unclear. EduLoom cleans the audio gently before transcription
+        // instead (audio-clean.ts). Automatic gain stays on: the teacher walks around the room.
+        echoCancellation: false,
+        noiseSuppression: false,
         autoGainControl: true,
       },
     });
@@ -99,7 +102,7 @@ export class LectureRecorder {
 
   private startPart() {
     this.chunks = [];
-    const r = new MediaRecorder(this.stream!, { ...(this.mime ? { mimeType: this.mime } : {}), audioBitsPerSecond: 32000 });
+    const r = new MediaRecorder(this.stream!, { ...(this.mime ? { mimeType: this.mime } : {}), audioBitsPerSecond: 48000 });
     r.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
     r.onerror = () => this.o.onError?.("The recording stopped unexpectedly. Check the microphone and start again.");
     r.start(5000);
@@ -277,15 +280,8 @@ export function uploadPlan(bytes: number, seconds: number, segmentSeconds = SEGM
   return { convert: true, parts: Math.max(1, Math.ceil(seconds / segmentSeconds)) };
 }
 
-/** Float samples → 16-bit PCM. */
-export function toInt16(f: Float32Array): Int16Array {
-  const out = new Int16Array(f.length);
-  for (let i = 0; i < f.length; i++) {
-    const v = Math.max(-1, Math.min(1, f[i]!));
-    out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
-  }
-  return out;
-}
+export { toInt16 } from "./audio-clean";
+import { toInt16 } from "./audio-clean";
 
 /**
  * Turn an uploaded recording into parts ready for Whisper. Small files go as they are; larger ones

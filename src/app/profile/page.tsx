@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { Download, Plus, Printer, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
-import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace } from "@/lib/workspace";
+import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, useWorkspaceHolder } from "@/lib/workspace";
 import {
   cleanText,
   type WorkspaceState,
@@ -49,6 +49,11 @@ export default function ProfilePage() {
     }
     init();
   }, [router]);
+
+  useWorkspaceHolder(state, (next) => {
+    setState(next);
+    persistWorkspace(next);
+  });
 
   if (loadError) return <LoadErrorScreen message={loadError} />;
   if (!state) return <LoadingScreen />;

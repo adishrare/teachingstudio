@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { BookOpen, Calendar, Lock, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
-import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, takeNextPath } from "@/lib/workspace";
+import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, takeNextPath, useWorkspaceHolder } from "@/lib/workspace";
 import {
   cleanText,
   createId,
@@ -94,6 +94,11 @@ export default function DashboardPage() {
     }
     init();
   }, [router]);
+
+  useWorkspaceHolder(state, (next) => {
+    setState(next);
+    persistWorkspace(next);
+  });
 
   if (loadError) return <LoadErrorScreen message={loadError} />;
   if (!state) return <LoadingScreen />;

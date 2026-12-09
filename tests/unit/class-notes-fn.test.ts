@@ -11,6 +11,10 @@ import {
   slidesBlock,
   styleBlock,
   toLectureSegments,
+  isUnsure,
+  keyTerms,
+  paidLanguage,
+  paidToSegments,
   transcriptBlock,
   whisperPrompt,
   WHISPER_MODEL,
@@ -40,6 +44,36 @@ describe("transcription (Groq Whisper)", () => {
       { s: 600, e: 604.2, t: "Today we start the Z-transform." },
       { s: 604.2, e: 606, t: "(mumbling)", u: 1 },
     ]);
+  });
+
+  it("marks a passage unclear only by Whisper's own rule, not for every low-confidence word", () => {
+    // Clear Indian-English speech often has a high no_speech_prob with good words: not unclear.
+    expect(isUnsure({ avg_logprob: -0.4, no_speech_prob: 0.8 })).toBe(false);
+    // Correct technical words often sit between -1.0 and -1.4: not unclear.
+    expect(isUnsure({ avg_logprob: -1.2, no_speech_prob: 0.1 })).toBe(false);
+    // Probably not speech: both signals together.
+    expect(isUnsure({ avg_logprob: -1.1, no_speech_prob: 0.7 })).toBe(true);
+    // Very improbable words, or Whisper looping.
+    expect(isUnsure({ avg_logprob: -1.6, no_speech_prob: 0.0 })).toBe(true);
+    expect(isUnsure({ avg_logprob: -0.2, compression_ratio: 2.8 })).toBe(true);
+  });
+
+  it("paid transcription: key terms, language and segments in lecture time", () => {
+    const terms = keyTerms("Digital Signal Processing", ["Z-transform", "Z-transform", "x".repeat(100)], ["Analyse LTI systems"]);
+    expect(terms).toEqual(["Digital Signal Processing", "Z-transform", "x".repeat(64), "Analyse LTI systems"]);
+    expect(keyTerms("c", Array.from({ length: 80 }, (_, i) => `t${i}`))).toHaveLength(50);
+    expect(paidLanguage("en")).toEqual({ language_code: "en-IN", mode: "transcribe" });
+    expect(paidLanguage("bn")).toEqual({ language_code: "bn-IN", mode: "codemix" });
+    expect(paidLanguage("auto")).toEqual({ language_code: "unknown", mode: "transcribe" });
+    expect(
+      paidToSegments({ segments: [{ text: " The ROC is outside the pole. ", start: 0.5, end: 4 }, { text: "", start: 4, end: 5 }, { text: "Next.", start: null, end: null }] }, 600, 27.5)
+    ).toEqual([
+      { s: 600.5, e: 604, t: "The ROC is outside the pole." },
+      { s: 600, e: 627.5, t: "Next." },
+    ]);
+    // No segments: the whole piece as one passage
+    expect(paidToSegments({ transcript: "Good morning." }, 30, 20)).toEqual([{ s: 30, e: 50, t: "Good morning." }]);
+    expect(paidToSegments({}, 0, 10)).toEqual([]);
   });
 
   it("formats lecture times", () => {

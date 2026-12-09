@@ -138,10 +138,17 @@ Optional settings (leave them out to use the defaults):
    a part that cannot be uploaded waits in the browser and is uploaded later.
    **Upload a recording** takes a file from a phone or voice recorder (MP3, M4A, WAV, OGG, WebM, FLAC);
    files over 24 MB are compressed in the browser first.
-3. **Transcribe**. Then open **Transcript** and correct mis-heard words (above all technical terms and
-   names; **Replace everywhere** fixes a term in one go).
+3. **Free transcription** (or **Paid transcription**, see below). It runs in the background: you can
+   leave the page and keep working; a small "AI working" badge shows progress on every page, and a notice
+   (and a browser notification, if you allow it) says when it is done. Then open **Transcript** and
+   correct mis-heard words (above all technical terms and names; **Replace everywhere** fixes a term in
+   one go). **Clean the audio before transcribing** (on by default) removes fan and mains hum, rumble and
+   hiss, and evens out the volume as you move around the room, before the audio is sent.
 4. **Write class note**: the slides and files on the lecture's topics are chosen for you; add an
-   instruction if you like ("include all three solved problems").
+   instruction if you like ("include all three solved problems"). The note is also written in the
+   background, and the lecture is transcribed first if needed. If a topic of the lecture has no study
+   material yet, the note is added under it in Study Materials as a **PDF, hidden from students**; when
+   you approve the note, the PDF is replaced by the approved text and shown or hidden as you choose.
 5. Review the note side by side with its preview: boxes marked **Added by AI** and **Unclear** need a
    look, and **Figure to add** marks a drawing (a circuit, say) for you to add. **Approve and publish**
    puts it in Study Materials under the lecture's topics. **PDF** prints or saves it as a PDF.
@@ -154,6 +161,20 @@ with ▶ time links into the recording and the slide it came from; equations (La
 step; your examples and analogies; "The teacher emphasised" boxes; a summary; and 3–5 practice questions
 tagged with CO and Bloom's level. Figures are added where they help: **slide pages** from your PDFs,
 **graphs** of functions (drawn by the app from the formula), and **block diagrams and flowcharts**.
+
+## Paid transcription (optional, only when you ask for it)
+Free transcription uses Groq's Whisper Large v3. If you have an account with a paid Indian speech-to-text
+service (EduLoom is set up for Sarvam AI's Saaras model, strong on Indian English and Bengali–English
+mixed speech), you can use it lecture by lecture:
+1. Run migration **015** (SQL Editor) so paid minutes are counted.
+2. In Supabase → **Edge Functions → Secrets**, add **PAID_TRANSCRIPTION_API_KEY** with your key.
+   Optional: **PAID_TRANSCRIPTION_MODEL** (default `saaras:v4`).
+3. Deploy the updated **class-notes** function.
+The lecture page then shows "Paid transcription: set up" and the minutes used this month. Nothing is sent
+to the paid service unless you press **Paid transcription** (or **Transcribe again (paid)**) for a
+lecture. The app cleans the audio and cuts each 10-minute part at pauses into pieces of at most 28 s
+(the service's limit is 30 s per request), with your course and topic names as key terms. The key stays
+in Supabase; the service's name is not shown in the app.
 
 ## Free limits, privacy and storage
 - Groq Whisper (free): 20 requests a minute, 2,000 a day, 2 hours of audio per hour and 8 hours per day,
