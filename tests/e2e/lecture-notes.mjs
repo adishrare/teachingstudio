@@ -50,6 +50,7 @@ const USER_ID = "11111111-1111-4111-8111-111111111111";
 const EMAIL = "susovan.mandal@institute.edu";
 const COURSE = "22222222-2222-4222-8222-222222222222";
 const T1 = "33333333-3333-4333-8333-333333333331";
+const T2 = "33333333-3333-4333-8333-333333333332"; // a topic with no study material yet
 const CO2 = "44444444-4444-4444-8444-444444444442";
 const MAT = "3fa2c9d1-5555-4555-8555-555555555555";
 const PDF = fs.readFileSync(new URL("../fixtures/syllabus-text.pdf", import.meta.url));
@@ -59,7 +60,10 @@ const db = {
   semesters: [{ id: "s1", academic_year_id: "a1", teacher_id: USER_ID, name: "Odd", commencement_date: "2026-07-15", duration_weeks: 16, status: "active", created_at: "2026-07-01" }],
   courses: [{ id: COURSE, semester_id: "s1", teacher_id: USER_ID, name: "Digital Signal Processing", code: "EC501", semester_number: 5, year_of_study: 3, course_type: "theory", weekly_schedule: [], theory_credits: 3, created_at: "2026-07-02" }],
   course_outcomes: [{ id: CO2, course_id: COURSE, code: "CO2", statement: "Apply the Z-transform to LTI systems", bloom_level: 3, target_level: 2 }],
-  topics: [{ id: T1, course_id: COURSE, module_name: "Module 1", title: "Z-transform and ROC", lecture_hours: 3, sort_order: 1, co_ids: [CO2] }],
+  topics: [
+    { id: T1, course_id: COURSE, module_name: "Module 1", title: "Z-transform and ROC", lecture_hours: 3, sort_order: 1, co_ids: [CO2] },
+    { id: T2, course_id: COURSE, module_name: "Module 1", title: "Inverse Z-transform", lecture_hours: 2, sort_order: 2, co_ids: [CO2] },
+  ],
   materials: [
     {
       id: MAT, course_id: COURSE, kind: "file", title: "Z slides", topic_ids: [T1], url: null, note_text: null,
@@ -74,6 +78,7 @@ const db = {
   teaching_styles: [],
 };
 const audio = new Map(); // storage path → bytes
+const uploads = new Map(); // materials bucket: path → bytes
 const fnCalls = [];
 const writes = [];
 let rateLimitOnce = true;
@@ -145,7 +150,14 @@ const page = await (async () => {
     // Storage: the materials PDF and the lecture audio bucket
     if (url.pathname.startsWith("/storage/v1/object/")) {
       const rest = decodeURIComponent(url.pathname.slice("/storage/v1/object/".length));
-      if (rest.startsWith("materials/")) return route.fulfill({ status: 200, contentType: "application/pdf", headers: hdr, body: PDF });
+      if (rest.startsWith("materials/")) {
+        if (req.method() === "POST") {
+          uploads.set(rest.slice("materials/".length), req.postDataBuffer());
+          return send({ Key: rest });
+        }
+        const up = uploads.get(rest.slice("materials/".length));
+        return route.fulfill({ status: 200, contentType: "application/pdf", headers: hdr, body: up ?? PDF });
+      }
       if (rest === "lectures" && req.method() === "DELETE") {
         for (const pth of JSON.parse(req.postData()).prefixes) audio.delete(pth);
         return send([]);
@@ -165,6 +177,11 @@ const page = await (async () => {
       const body = JSON.parse(req.postData() ?? "{}");
       fnCalls.push(body);
       assert.equal(req.headers()["authorization"], `Bearer ${jwt}`);
+      if (body.task === "providers") return send({ ok: true, free: true, paid: true });
+      if (body.task === "paid-chunk") {
+        const o = Number(body.offset);
+        return send({ ok: true, transcript: [{ s: o, e: o + Number(body.duration), t: `Paid piece at ${Math.round(o)} s.` }], language: "en-IN" });
+      }
       if (body.task === "transcribe") {
         if (rateLimitOnce && body.idx === 1) {
           rateLimitOnce = false;
@@ -182,7 +199,7 @@ const page = await (async () => {
       if (body.task === "note") {
         await new Promise((r) => setTimeout(r, 800));
         const row = {
-          id: "99999999-9999-4999-8999-999999999999", course_id: COURSE, recording_id: body.recordingId, topic_ids: body.topicIds, material_ids: body.materialIds,
+          id: `99999999-9999-4999-8999-${body.recordingId.slice(-12)}`, course_id: COURSE, recording_id: body.recordingId, topic_ids: body.topicIds, material_ids: body.materialIds,
           instruction: body.instruction, draft_md: NOTE, approved_md: null, status: "draft", model: "gemini-flash-latest", material_item_id: null,
           created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         };
@@ -306,15 +323,24 @@ await step("the microphones are listed; the lecture records in parts that upload
   }
 });
 
-await step("transcription runs part by part; a per-minute limit waits and continues", async () => {
+await step("transcription runs in the background on cleaned audio, part by part; a per-minute limit waits and continues", async () => {
   await page.getByRole("button", { name: "Transcribe now" }).click();
-  await page.getByText(/Transcribing part \d of \d with Whisper Large v3/).first().waitFor();
-  await page.getByText(/The free AI allows only a few requests a minute\. Continuing in \d+ s/).waitFor({ timeout: 15000 });
-  await page.getByText(/Transcribed\. Check the transcript/).waitFor({ timeout: 20000 });
+  // The rate-limit wait is shown in the panel and in the indicator on every page.
+  await page.getByText(/The AI allows only a few requests a minute\. Continuing in \d+ s/).first().waitFor({ timeout: 20000 });
+  await page.getByRole("link", { name: /^AI working in the background/ }).waitFor();
+  await page.getByText(/Transcribed\. Check the transcript/).waitFor({ timeout: 30000 });
   const t = fnCalls.filter((c) => c.task === "transcribe");
   assert.deepEqual(t.slice(0, 3).map((c) => c.idx), [0, 1, 1]);
   assert.equal(t[0].courseId, COURSE);
-  await page.getByText("Transcript ready").waitFor();
+  // Each part was cleaned here, uploaded next to the original as MP3, sent, then removed.
+  const rec = db.lecture_recordings[0];
+  assert.equal(t[0].cleanPath, `${COURSE}/${rec.id}/clean-0.mp3`);
+  assert.equal(t[1].cleanPath, `${COURSE}/${rec.id}/clean-1.mp3`);
+  assert.equal([...audio.keys()].some((k) => k.includes("/clean-")), false, "cleaned copies are removed");
+  // Free transcription never touches the paid service.
+  assert.equal(fnCalls.some((c) => c.task === "paid-chunk"), false);
+  await page.getByLabel("Transcript: ready").waitFor();
+  await page.getByRole("status").filter({ hasText: "Transcript ready" }).getByRole("button", { name: "Dismiss" }).click();
 });
 
 await step("the transcript is corrected: a mis-heard term is replaced everywhere", async () => {
@@ -338,9 +364,20 @@ await step("the AI note is asked for with the lecture's slides and the teacher's
   assert.equal(await page.getByRole("checkbox", { name: "Z slides" }).isChecked(), true);
   await page.getByLabel("Instruction (optional)").fill("Keep it to 3 pages");
   await page.getByRole("button", { name: "Write with AI" }).click();
-  await page.getByRole("dialog", { name: /^Class note: The Z-transform and its ROC/ }).waitFor({ timeout: 15000 });
+  // The dialog closes at once; the teacher goes elsewhere while the note is written.
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Study materials" }).click();
+  const done = page.getByRole("status").filter({ hasText: "Class note ready" });
+  await done.waitFor({ timeout: 20000 });
   const n = fnCalls.find((c) => c.task === "note");
   assert.deepEqual({ ...n }, { task: "note", courseId: COURSE, recordingId: db.lecture_recordings[0].id, materialIds: [MAT], topicIds: [T1], instruction: "Keep it to 3 pages" });
+  // Its topic already has study material, so no PDF is added.
+  await page.waitForTimeout(500);
+  assert.equal(uploads.size, 0);
+  await done.getByRole("link", { name: "Open the lecture" }).click();
+  await page.getByRole("heading", { name: "Lectures and class notes" }).waitFor();
+  await page.getByRole("button", { name: "The Z-transform and its ROC" }).click();
+  await page.getByRole("dialog", { name: /^Class note: The Z-transform and its ROC/ }).waitFor({ timeout: 15000 });
 });
 
 await step("the note shows equations, callouts, a graph, a diagram, a slide page, a placeholder and source chips", async () => {
@@ -433,6 +470,52 @@ await step("a recording from another device is uploaded as a lecture", async () 
   await page.getByRole("button", { name: "Later" }).click();
 });
 
+await step("a note on a topic with no study material is added there as a hidden PDF", async () => {
+  // The uploaded lecture, on the topic "Inverse Z-transform", which has no material yet
+  const rec = db.lecture_recordings.find((r) => r.title === "Uploaded lecture");
+  rec.topic_ids = [T2];
+  await page.getByRole("button", { name: "Study materials" }).click();
+  await page.getByRole("button", { name: "Lectures and class notes" }).click();
+  const card = page.getByRole("listitem").filter({ hasText: "Uploaded lecture" });
+  await card.getByRole("button", { name: "Write class note" }).click();
+  await page.getByRole("button", { name: "Transcribe and write with AI" }).click();
+  const done = page.getByRole("status").filter({ hasText: "Class note ready" });
+  await done.waitFor({ timeout: 30000 });
+  await done.getByText(/Added to Study Materials as a PDF, hidden from students/).waitFor();
+  const [path, bytes] = [...uploads.entries()][0];
+  assert.match(path, new RegExp(`^${COURSE}/`));
+  assert.equal(bytes.slice(0, 5).toString(), "%PDF-");
+  await page.waitForTimeout(1500);
+  const mat = writes.filter((w) => w.table === "materials" && w.method === "POST").flatMap((w) => (Array.isArray(w.body) ? w.body : [w.body])).find((m) => m.kind === "file" && m.topic_ids?.includes(T2));
+  assert.ok(mat, "a PDF material was written");
+  assert.deepEqual(mat.topic_ids, [T2]);
+  assert.equal(mat.visibility, "hidden");
+  assert.match(mat.title, /^Class note: /);
+  assert.match(mat.versions[0].fileName, /\(99999999\)\.pdf$/);
+  assert.equal(mat.versions[0].mimeType, "application/pdf");
+  if (SHOTS) fs.writeFileSync(`${SHOTS}/class-note.pdf`, bytes);
+  await done.getByRole("button", { name: "Dismiss" }).click();
+});
+
+await step("paid transcription runs only when chosen, in pieces of at most 28 s", async () => {
+  const card = page.getByRole("listitem").filter({ hasText: "Uploaded lecture" });
+  await page.getByText(/Paid transcription: set up, used only when you choose it/).waitFor();
+  assert.equal(fnCalls.some((c) => c.task === "paid-chunk"), false);
+  await card.getByRole("button", { name: "Transcribe again (paid)" }).click();
+  await page.getByText(/Transcribed\. Check the transcript/).first().waitFor({ timeout: 30000 });
+  const pieces = fnCalls.filter((c) => c.task === "paid-chunk");
+  assert.ok(pieces.length >= 1);
+  for (const c of pieces) {
+    assert.ok(c.duration > 0 && c.duration <= 28.001, `piece of ${c.duration} s`);
+    assert.ok(Buffer.from(c.audio, "base64").length > 100, "audio sent");
+  }
+  const rec = db.lecture_recordings.find((r) => r.title === "Uploaded lecture");
+  const seg = db.lecture_segments.find((s) => s.recording_id === rec.id);
+  assert.match(seg.transcript[0].t, /^Paid piece at 0 s\.$/);
+  assert.equal(seg.edited, false);
+  await page.getByRole("status").filter({ hasText: "Transcript ready" }).getByRole("button", { name: "Dismiss" }).click();
+});
+
 await step("a long recording over 24 MB is compressed here to MP3 in 10-minute parts", async () => {
   await page.getByRole("button", { name: "Add a lecture" }).click();
   await page.getByRole("tab", { name: "Upload a recording" }).click();
@@ -463,7 +546,7 @@ await step("deleting a lecture needs the two-step confirmation and removes its a
   const rec = db.lecture_recordings.find((r) => r.title === "Uploaded lecture");
   const pth = db.lecture_segments.find((s) => s.recording_id === rec.id).storage_path;
   const card = page.getByRole("listitem").filter({ hasText: "Uploaded lecture" });
-  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  await card.getByRole("button", { name: "Delete", exact: true }).first().click();
   await page.getByRole("button", { name: "OK, Continue" }).click();
   const code = (await page.getByRole("dialog").innerText()).match(/DEL-[A-Z0-9]+-[A-Z0-9]{4}/)[0];
   await page.getByRole("textbox").last().fill(code);

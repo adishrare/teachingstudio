@@ -5,7 +5,7 @@
  * Production (Supabase configured): real sign-in only; data in Supabase.
  * Local development (no Supabase keys): a local preview session and browser storage.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getSupabaseClient, isSupabaseConfigured } from "./supabase";
 import { getDemoSession, loadWorkspaceState, saveWorkspaceState, type WorkspaceState } from "./store";
 import { WorkspaceSyncer, loadWorkspaceFromSupabase, type SaveStatus } from "./sync/workspace-sync";
@@ -147,4 +147,71 @@ export function takeNextPath(): string | null {
   const next = safeNextPath(window.sessionStorage.getItem(NEXT_KEY));
   window.sessionStorage.removeItem(NEXT_KEY);
   return next;
+}
+
+// ---------------------------------------------------------------------------
+// Changes from background work (AI class notes)
+// ---------------------------------------------------------------------------
+
+/**
+ * The page that holds the workspace in memory registers here, so background work changes that copy
+ * (and saves it) instead of loading and saving a second copy that the page would later overwrite.
+ */
+export interface WorkspaceHolder {
+  get: () => WorkspaceState | null;
+  apply: (fn: (prev: WorkspaceState) => WorkspaceState) => void;
+}
+const holders: WorkspaceHolder[] = [];
+
+export function registerWorkspaceHolder(h: WorkspaceHolder): () => void {
+  holders.push(h);
+  return () => {
+    const i = holders.indexOf(h);
+    if (i >= 0) holders.splice(i, 1);
+  };
+}
+
+/** The workspace as the open page sees it, or freshly loaded when no page holds it. */
+export async function currentWorkspace(): Promise<WorkspaceState | null> {
+  const held = holders.at(-1)?.get();
+  if (held) return held;
+  const user = await getCurrentUser();
+  return user ? loadWorkspace(user) : null;
+}
+
+/** Apply a change from background work: through the open page if there is one, else load and save. */
+export async function applyToWorkspace(fn: (prev: WorkspaceState) => WorkspaceState): Promise<void> {
+  const h = holders.at(-1);
+  if (h?.get()) {
+    h.apply(fn);
+    return;
+  }
+  const user = await getCurrentUser();
+  if (!user) return;
+  persistWorkspace(fn(await loadWorkspace(user)));
+}
+
+/**
+ * Register the page's workspace for background work. `save` stores and persists a new workspace;
+ * changes are applied to the newest copy (held in a ref), never to a stale one.
+ */
+export function useWorkspaceHolder(state: WorkspaceState | null, save: (next: WorkspaceState) => void): void {
+  const ref = useRef(state);
+  const saveRef = useRef(save);
+  ref.current = state;
+  saveRef.current = save;
+  useEffect(
+    () =>
+      registerWorkspaceHolder({
+        get: () => ref.current,
+        apply: (fn) => {
+          const cur = ref.current;
+          if (!cur) return;
+          const next = fn(cur);
+          ref.current = next;
+          saveRef.current(next);
+        },
+      }),
+    []
+  );
 }

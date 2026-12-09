@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Trash2, Undo2, X } from "lucide-react";
-import { TRASH_DAYS, TRASH_EVENT } from "@/lib/trash";
+import { TRASH_DAYS, TRASH_EVENT, rememberTrashOrigin } from "@/lib/trash";
 
 /**
  * After something is moved to the Trash: "… moved to the Trash. Undo · Open Trash", for 10 seconds.
@@ -49,7 +49,7 @@ export function TrashToast({ onUndo }: { onUndo: (itemId: string) => void }) {
       >
         <Undo2 className="h-3.5 w-3.5" /> Undo
       </button>
-      <Link href="/trash/" className="shrink-0 text-xs font-bold underline underline-offset-2 hover:text-sand">
+      <Link href="/trash/" onClick={rememberTrashOrigin} className="shrink-0 text-xs font-bold underline underline-offset-2 hover:text-sand">
         Open Trash
       </Link>
       <button type="button" onClick={() => setShown(null)} aria-label="Dismiss" className="shrink-0 rounded p-0.5 text-white/70 hover:text-white">

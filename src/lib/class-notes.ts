@@ -8,6 +8,7 @@
  */
 import type { Seg, StylePrefs } from "../../supabase/functions/class-notes/index";
 import { fmtTime, materialLabel } from "../../supabase/functions/class-notes/index";
+import { STT_RATE, cleanSpeech, decodeMono16k, encodeMp3, splitAtPauses } from "./audio-clean";
 import { getFile, putFile, removeFiles } from "./material-storage";
 import type { MaterialItem, WorkspaceState } from "./store";
 import { getSupabaseClient } from "./supabase";
@@ -526,7 +527,11 @@ export const NOTE_MESSAGES: Record<string, string> = {
   rate_limited: "The free AI allows only a few requests a minute.",
   daily_limit:
     "The free AI's daily limit has been reached (Groq Whisper: 8 hours of audio a day; Gemini: set per day). Try again later; parts already done are kept.",
-  ai_failed: "The free AI service did not answer. Try again later.",
+  ai_failed: "The AI service did not answer. Try again later.",
+  paid_not_configured: "Paid transcription is not set up: add PAID_TRANSCRIPTION_API_KEY in Supabase (Edge Functions → Secrets).",
+  paid_key_invalid: "The paid transcription key was refused. Check PAID_TRANSCRIPTION_API_KEY in Supabase (Edge Functions → Secrets).",
+  paid_quota: "The paid transcription account has no credit left. Top it up, or use free transcription.",
+  bad_audio: "A piece of the audio could not be read. Try again.",
   timeout: "The AI took too long to answer. Try again; parts already done are kept.",
   function_unreachable: 'Could not reach the AI. In Supabase, check that a function named exactly "class-notes" is deployed (docs/AI_SETUP.md).',
   offline: "Transcription and AI notes need the online system (Supabase). In this preview you can still record, listen and write the note yourself.",
@@ -564,11 +569,29 @@ async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
+export type Provider = "free" | "paid";
+
 export type NoteStage =
-  | { step: "transcribe"; part: number; of: number }
+  | { step: "clean"; part: number; of: number }
+  | { step: "transcribe"; part: number; of: number; provider?: Provider; piece?: number; pieces?: number }
   | { step: "wait"; seconds: number }
   | { step: "write" }
+  | { step: "pdf" }
   | { step: "style" };
+
+/** Progress in words (shown in the panel and the background notice). */
+export function stageText(s: NoteStage | null): string {
+  if (!s) return "";
+  if (s.step === "clean") return `Cleaning the audio of part ${s.part} of ${s.of}…`;
+  if (s.step === "transcribe")
+    return s.provider === "paid"
+      ? `Paid transcription: part ${s.part} of ${s.of}${s.pieces ? `, piece ${s.piece} of ${s.pieces}` : ""}…`
+      : `Transcribing part ${s.part} of ${s.of} with Whisper Large v3…`;
+  if (s.step === "wait") return `The AI allows only a few requests a minute. Continuing in ${s.seconds} s…`;
+  if (s.step === "style") return "Reading your lectures…";
+  if (s.step === "pdf") return "Adding the note to Study Materials as a PDF…";
+  return "Writing the class note (this can take a minute)…";
+}
 
 /** Waits between retries; replaced in tests. */
 export const noteTiming = { sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), maxWaits: 6 };
@@ -590,18 +613,144 @@ async function withRetry<T>(fn: () => Promise<T>, onStage: (s: NoteStage) => voi
   }
 }
 
-/** Transcribe every part not yet done, one call per part (SM-21). Parts already done are kept. */
-export async function transcribeRecording(rec: LectureRecording, onStage: (s: NoteStage) => void, force = false): Promise<Map<number, Seg[]>> {
-  const todo = rec.segments.filter((s) => s.storagePath && (force || !s.transcript));
+export interface TranscribeOptions {
+  /** Transcribe again parts that already have a transcript. */
+  force?: boolean;
+  /** "free" (Groq Whisper, default) or "paid" (only when the teacher asks for it). */
+  provider?: Provider;
+  /** Clean the audio before sending it (default on). */
+  clean?: boolean;
+  /** Parts already finished in an earlier run of the same job. */
+  skip?: number[];
+  onPartDone?: (idx: number) => void;
+}
+
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+
+async function toBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** The part's audio as cleaned 16 kHz mono samples (or plain, if cleaning is off). */
+async function partSamples(seg: LectureSegment, clean: boolean): Promise<Float32Array> {
+  const x = await decodeMono16k(await segmentAudio(seg));
+  return clean ? cleanSpeech(x).samples : x;
+}
+
+/** Save one part's transcript (written by the app after paid transcription). */
+async function savePartTranscript(rec: LectureRecording, idx: number, segs: Seg[], language: string | null) {
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  check(
+    await sb
+      .from("lecture_segments")
+      .update({ transcript: segs, edited: false, detected_language: language, transcribed_at: new Date().toISOString() })
+      .eq("recording_id", rec.id)
+      .eq("idx", idx)
+  );
+}
+
+/**
+ * Transcribe every part not yet done, one part at a time (SM-21). Parts already done are kept.
+ * Free: the cleaned part is uploaded next to the original for the function to send to Whisper, then
+ * removed. Paid: the cleaned part is cut at pauses into pieces of at most 28 s (the paid service's
+ * limit is 30 s) and each piece is sent; the part is saved when all its pieces are done.
+ */
+export async function transcribeRecording(rec: LectureRecording, onStage: (s: NoteStage) => void, opts: TranscribeOptions | boolean = {}): Promise<Map<number, Seg[]>> {
+  const o: TranscribeOptions = typeof opts === "boolean" ? { force: opts } : opts;
+  const provider = o.provider ?? "free";
+  const clean = o.clean !== false;
+  const skip = new Set(o.skip ?? []);
+  const todo = rec.segments.filter((s) => s.storagePath && (o.force || !s.transcript) && !skip.has(s.idx));
   const out = new Map<number, Seg[]>();
   for (let i = 0; i < todo.length; i++) {
     const s = todo[i]!;
-    const stage = () => onStage({ step: "transcribe", part: i + 1, of: todo.length });
-    stage();
-    const r = await withRetry(() => invoke<{ transcript: Seg[] }>({ task: "transcribe", courseId: rec.courseId, recordingId: rec.id, idx: s.idx, force }), onStage, stage);
-    out.set(s.idx, r.transcript);
+    const of = todo.length;
+    if (provider === "paid") {
+      onStage({ step: "clean", part: i + 1, of });
+      const x = await partSamples(s, clean);
+      const pieces = splitAtPauses(x);
+      const segs: Seg[] = [];
+      let language: string | null = null;
+      for (let k = 0; k < pieces.length; k++) {
+        const piece = pieces[k]!;
+        const stage = () => onStage({ step: "transcribe", part: i + 1, of, provider, piece: k + 1, pieces: pieces.length });
+        stage();
+        const mp3 = await encodeMp3(x.subarray(piece.start, piece.end), 32);
+        const audio = await toBase64(mp3);
+        const r = await withRetry(
+          () =>
+            invoke<{ transcript: Seg[]; language: string | null }>({
+              task: "paid-chunk",
+              courseId: rec.courseId,
+              recordingId: rec.id,
+              idx: s.idx,
+              offset: +(s.offsetS + piece.start / STT_RATE).toFixed(3),
+              duration: +((piece.end - piece.start) / STT_RATE).toFixed(3),
+              audio,
+            }),
+          onStage,
+          stage
+        );
+        segs.push(...r.transcript);
+        language ??= r.language;
+      }
+      await savePartTranscript(rec, s.idx, segs, language);
+      out.set(s.idx, segs);
+    } else {
+      let cleanPath: string | undefined;
+      if (clean && s.storagePath && isOnline()) {
+        onStage({ step: "clean", part: i + 1, of });
+        try {
+          const mp3 = await encodeMp3(await partSamples(s, true), 48);
+          cleanPath = `${folderOf(s.storagePath)}clean-${s.idx}.mp3`;
+          await putFile(cleanPath, new File([mp3], `clean-${s.idx}.mp3`, { type: "audio/mpeg" }), undefined, LECTURE_BUCKET);
+        } catch {
+          cleanPath = undefined; // the browser could not decode it: send the original
+        }
+      }
+      const stage = () => onStage({ step: "transcribe", part: i + 1, of, provider });
+      stage();
+      try {
+        const r = await withRetry(
+          () => invoke<{ transcript: Seg[] }>({ task: "transcribe", courseId: rec.courseId, recordingId: rec.id, idx: s.idx, force: Boolean(o.force), ...(cleanPath ? { cleanPath } : {}) }),
+          onStage,
+          stage
+        );
+        out.set(s.idx, r.transcript);
+      } finally {
+        if (cleanPath) await removeFiles([cleanPath], LECTURE_BUCKET).catch(() => undefined);
+      }
+    }
+    o.onPartDone?.(s.idx);
   }
   return out;
+}
+
+/** Which transcription services are set up on the server (never the keys themselves). */
+export async function transcriptionProviders(courseId: string): Promise<{ free: boolean; paid: boolean }> {
+  if (!isOnline()) return { free: false, paid: false };
+  try {
+    const r = await invoke<{ free: boolean; paid: boolean }>({ task: "providers", courseId });
+    return { free: Boolean(r.free), paid: Boolean(r.paid) };
+  } catch {
+    return { free: true, paid: false };
+  }
+}
+
+/** Minutes of paid transcription used this calendar month (all courses). */
+export async function paidMinutesThisMonth(): Promise<number | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const start = new Date();
+  start.setDate(1);
+  start.setHours(0, 0, 0, 0);
+  const { data, error } = await sb.from("ai_usage").select("audio_seconds").eq("provider", "paid").gte("created_at", start.toISOString());
+  if (error || !data) return null;
+  return Math.round((data as { audio_seconds: number }[]).reduce((n, r) => n + (r.audio_seconds ?? 0), 0) / 60);
 }
 
 export interface NoteResult {

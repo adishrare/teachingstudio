@@ -165,3 +165,21 @@ export const TRASH_EVENT = "eduloom:trashed";
 export function announceTrashed(item: TrashItem | null): void {
   if (item && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(TRASH_EVENT, { detail: { id: item.id, label: item.label } }));
 }
+
+/** Where the teacher opened the Trash from, so its Back link returns there. */
+const ORIGIN_KEY = "eduloom:trash-from";
+export function rememberTrashOrigin(): void {
+  try {
+    if (!location.pathname.startsWith("/trash")) sessionStorage.setItem(ORIGIN_KEY, location.pathname + location.search);
+  } catch {
+    /* Back goes to the workspace */
+  }
+}
+export function trashOrigin(): string {
+  try {
+    const v = sessionStorage.getItem(ORIGIN_KEY) ?? "";
+    return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/trash") ? v : "/dashboard/";
+  } catch {
+    return "/dashboard/";
+  }
+}

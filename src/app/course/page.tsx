@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
-import { canTeach, getCurrentUser, loadWorkspace, mergeRemoteWorkspace, persistWorkspace } from "@/lib/workspace";
+import { canTeach, getCurrentUser, loadWorkspace, mergeRemoteWorkspace, persistWorkspace, useWorkspaceHolder } from "@/lib/workspace";
 import {
   BLOOM_LEVELS,
   computeBlueprint,
@@ -76,7 +76,11 @@ function CourseWorkspaceInner() {
 
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<string>("dashboard");
+  const [activeSection, setActiveSection] = useState<string>(() => searchParams.get("section") ?? "dashboard");
+  const sectionParam = searchParams.get("section");
+  useEffect(() => {
+    if (sectionParam) setActiveSection(sectionParam);
+  }, [sectionParam]);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Student form
@@ -123,6 +127,11 @@ function CourseWorkspaceInner() {
     }
     init();
   }, [courseId, router]);
+
+  useWorkspaceHolder(state, (next) => {
+    setState(next);
+    persistWorkspace(next);
+  });
 
   if (loadError) return <LoadErrorScreen message={loadError} />;
   if (!state) return <LoadingScreen />;

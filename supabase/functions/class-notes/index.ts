@@ -6,7 +6,13 @@
 // applies to every read and write):
 //   transcribe  one ~10-minute audio segment → Groq Whisper Large v3 (the largest Whisper model; free
 //               tier: 20 requests/min, 2,000/day, 7,200 audio s/hour, 28,800 audio s/day, 25 MB a file).
-//               Timestamped segments in lecture time are saved on the segment row.
+//               Timestamped segments in lecture time are saved on the segment row. The app may first
+//               upload a cleaned copy of the audio (cleanPath, same folder); it is used instead.
+//   paid-chunk  "Paid transcription", only when the teacher asks for it: one ≤ 30-second piece of a
+//               segment (cleaned and cut at a pause by the app) → the paid speech-to-text service
+//               (Sarvam Saaras; key PAID_TRANSCRIPTION_API_KEY). The app saves the segment when all
+//               its pieces are done. The service's name is never shown in the app.
+//   providers   whether paid transcription is set up (true/false only; the key never leaves the server).
 //   note        transcript + slides/PDF text + teaching-style card → class note in Markdown (Gemini;
 //               Groq only when the whole request is small enough for its 8,000 tokens a minute).
 //               Student names from the course roster are removed first (AI-3, SM-32).
@@ -72,14 +78,25 @@ interface WhisperSegment {
   compression_ratio?: number;
 }
 
-/** Whisper's segments, moved to lecture time and marked where Whisper was unsure. */
+/**
+ * Whisper's segments, moved to lecture time and marked where Whisper was unsure. Whisper's own rule
+ * is used: "probably not speech" only when no_speech_prob is high AND the words are improbable; on
+ * its own, no_speech_prob is unreliable for clear Indian-English speech, and an average log-probability
+ * between -1.0 and -1.4 is common for correct technical words. A very repetitive segment (compression
+ * ratio > 2.4) is Whisper looping, which is always marked.
+ */
+export function isUnsure(g: Pick<WhisperSegment, "avg_logprob" | "no_speech_prob" | "compression_ratio">): boolean {
+  const lp = g.avg_logprob ?? 0;
+  const nsp = g.no_speech_prob ?? 0;
+  return (nsp > 0.6 && lp < -1.0) || lp < -1.4 || (g.compression_ratio ?? 0) > 2.4;
+}
+
 export function toLectureSegments(segments: WhisperSegment[], offset: number): Seg[] {
   const out: Seg[] = [];
   for (const g of segments ?? []) {
     const t = clean(g.text, 2000);
     if (!t) continue;
-    const unsure =
-      (g.no_speech_prob ?? 0) > 0.6 || (g.avg_logprob ?? 0) < -1.0 || (g.compression_ratio ?? 0) > 2.4;
+    const unsure = isUnsure(g);
     out.push({ s: +(offset + g.start).toFixed(2), e: +(offset + g.end).toFixed(2), t, ...(unsure ? { u: 1 as const } : {}) });
   }
   return out;
@@ -199,13 +216,13 @@ export function styleBlock(card: string, prefs: StylePrefs): string {
 }
 
 export const CLASSNOTE_RULES = `You turn one engineering lecture into the class note the teacher would have written.
-You receive, in order: the teacher's style card, the course, the slides/PDF text shown in class (each page has an id like [m3fa2c-p4]), the lecture transcript with times ([12:34]; "?" marks unclear speech), and the task.
+You receive, in order: the teacher's style card, the course, the slides/PDF text shown in class (each page has an id like [m3fa2c-p4]), the lecture transcript with times ([12:34]; "?" marks a passage the speech recogniser was less sure of), and the task.
 
 FAITHFULNESS (most important)
 - Follow what the teacher actually said, in the order taught, in the teacher's style. Not a textbook summary.
 - Use only the transcript, the slides and the teacher's instruction. Never invent facts, values, names, data or references.
 - Where you must fill a gap (a skipped algebra step, a missing definition), put the addition in a "> [!ai]" box so the teacher can check it.
-- Where speech is unclear or garbled, write "> [!unclear mm:ss]" with what is missing. Do not guess.
+- A "?" passage is usually right: if its words make sense with the slides and the surrounding sentences, use them (fix an obviously mis-heard technical word to the term on the slides). Write "> [!unclear mm:ss]" only where words are missing or make no sense, saying what is missing. Do not guess content.
 - Ignore classroom management (attendance, noise, "[student]" mentions, jokes unrelated to the topic).
 - Spoken Bengali or mixed Bengali–English is translated faithfully into the note language; keep the teacher's technical terms.
 
@@ -553,7 +570,95 @@ async function courseInfo(c: Ctx) {
 
 // ---- transcribe -------------------------------------------------------------------------------
 
-async function transcribeTask(c: Ctx, recordingId: string, idx: number, force: boolean) {
+/** Up to 50 key terms of at most 64 characters (course name, topic titles, CO wording) for the paid service. */
+export function keyTerms(courseName: string, topics: string[], terms: string[] = []): string[] {
+  const out: string[] = [];
+  for (const t of [courseName, ...topics, ...terms]) {
+    const v = clean(t, 64);
+    if (v && !out.includes(v)) out.push(v);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+/** The paid service's language and mode for the lecture's language setting. */
+export function paidLanguage(language: string): { language_code: string; mode: string } {
+  if (language === "en") return { language_code: "en-IN", mode: "transcribe" };
+  if (language === "bn") return { language_code: "bn-IN", mode: "codemix" };
+  if (language === "hi") return { language_code: "hi-IN", mode: "codemix" };
+  return { language_code: "unknown", mode: "transcribe" };
+}
+
+interface PaidSegment {
+  text?: string;
+  start?: number | null;
+  end?: number | null;
+}
+
+/** The paid service's answer for one piece, moved to lecture time. */
+export function paidToSegments(d: { transcript?: string; segments?: PaidSegment[] }, offset: number, duration: number): Seg[] {
+  const out: Seg[] = [];
+  for (const g of d?.segments ?? []) {
+    const t = clean(g.text, 2000);
+    if (!t) continue;
+    const num = (v: unknown) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+    const s0 = num(g.start) ?? 0;
+    const e0 = num(g.end) ?? duration;
+    out.push({ s: +(offset + s0).toFixed(2), e: +(offset + Math.max(s0, e0)).toFixed(2), t });
+  }
+  if (!out.length) {
+    const t = clean(d?.transcript, 4000);
+    if (t) out.push({ s: +offset.toFixed(2), e: +(offset + duration).toFixed(2), t });
+  }
+  return out;
+}
+
+export const PAID_MAX_SECONDS = 30;
+export const PAID_MAX_BYTES = 2 * 1024 * 1024;
+
+async function paidChunkTask(c: Ctx, b: { recordingId: string; idx: number; offset: number; duration: number; audio: string }) {
+  const key = Deno.env.get("PAID_TRANSCRIPTION_API_KEY");
+  if (!key) throw new AiError("paid_not_configured", "Paid transcription is not set up: add PAID_TRANSCRIPTION_API_KEY in Supabase (Edge Functions → Secrets).");
+  const rec = await recording(c, b.recordingId);
+  const [seg] = await rest<SegmentRow[]>(c, `lecture_segments?recording_id=eq.${b.recordingId}&idx=eq.${b.idx}&select=recording_id,idx`);
+  if (!seg) throw new AiError("not_found", "Audio segment not found.");
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(b.audio), (ch) => ch.charCodeAt(0));
+  } catch {
+    throw new AiError("bad_audio", "The audio piece could not be read.");
+  }
+  if (bytes.length > PAID_MAX_BYTES) throw new AiError("too_large", "This audio piece is too large.");
+
+  const { name: courseName, cos } = await courseInfo(c);
+  const topics = await topicTitles(c, rec.topic_ids);
+  const lang = paidLanguage(rec.language);
+  const model = Deno.env.get("PAID_TRANSCRIPTION_MODEL") ?? "saaras:v4";
+  const form = new FormData();
+  form.append("file", new File([bytes as unknown as BlobPart], `piece-${b.idx}-${Math.round(b.offset)}.mp3`, { type: "audio/mpeg" }));
+  form.append("model", model);
+  form.append("mode", lang.mode);
+  form.append("language_code", lang.language_code);
+  form.append("timestamp_granularity", "segment");
+  if (model.startsWith("saaras:v4")) form.append("keyterms", JSON.stringify(keyTerms(courseName, topics, cos.map((x) => x.statement.split(/[,.;:]/)[0] ?? "").slice(0, 6))));
+
+  const res = await fetch("https://api.sarvam.ai/speech-to-text", { method: "POST", headers: { "api-subscription-key": key }, body: form });
+  if (!res.ok) {
+    const body = await res.text();
+    if (res.status === 401 || res.status === 403) throw new AiError("paid_key_invalid", `Paid transcription ${res.status}: ${body.slice(0, 200)}`);
+    if (res.status === 402) throw new AiError("paid_quota", `Paid transcription 402: ${body.slice(0, 200)}`);
+    if (res.status === 429) throw new AiError("rate_limited", `Paid transcription 429: ${body.slice(0, 200)}`, Math.min(120, Number(res.headers.get("retry-after")) || 20));
+    throw new AiError("ai_failed", `Paid transcription ${res.status}: ${body.slice(0, 300)}`);
+  }
+  const d = await res.json();
+  const transcript = paidToSegments(d, b.offset, b.duration);
+  const usage: Usage = { provider: "paid", model, input: 0, cached: 0, output: 0, audio: b.duration };
+  c.usage.push(usage);
+  await logUsage(c, "transcribe", usage);
+  return { ok: true, transcript, language: d?.language_code ?? null };
+}
+
+async function transcribeTask(c: Ctx, recordingId: string, idx: number, force: boolean, cleanPath?: string) {
   const rec = await recording(c, recordingId);
   const [seg] = await rest<SegmentRow[]>(c, `lecture_segments?recording_id=eq.${recordingId}&idx=eq.${idx}&select=*`);
   if (!seg || !seg.storage_path) throw new AiError("not_found", "Audio segment not found.");
@@ -564,7 +669,11 @@ async function transcribeTask(c: Ctx, recordingId: string, idx: number, force: b
   const key = Deno.env.get("GROQ_API_KEY");
   if (!key) throw new AiError("needs_groq", "Transcription needs GROQ_API_KEY (Groq Whisper, free).");
 
-  const audio = await fetch(`${c.url}/storage/v1/object/lectures/${seg.storage_path.split("/").map(encodeURIComponent).join("/")}`, {
+  // A cleaned copy uploaded by the app is used when it sits in the same folder as the original.
+  const folder = seg.storage_path.slice(0, seg.storage_path.lastIndexOf("/") + 1);
+  const useClean = Boolean(cleanPath && cleanPath.startsWith(folder) && /^[\w./-]+\.mp3$/.test(cleanPath) && !cleanPath.includes(".."));
+  const path = useClean ? cleanPath! : seg.storage_path;
+  const audio = await fetch(`${c.url}/storage/v1/object/lectures/${path.split("/").map(encodeURIComponent).join("/")}`, {
     headers: { apikey: c.anon, Authorization: c.auth },
   });
   if (!audio.ok) throw new AiError("not_found", `Audio file could not be read (${audio.status}).`);
@@ -574,8 +683,9 @@ async function transcribeTask(c: Ctx, recordingId: string, idx: number, force: b
   const { name: courseName, cos } = await courseInfo(c);
   const topics = await topicTitles(c, rec.topic_ids);
   const form = new FormData();
-  const ext = seg.mime.includes("mp4") || seg.mime.includes("m4a") ? "m4a" : seg.mime.includes("mpeg") || seg.mime.includes("mp3") ? "mp3" : seg.mime.includes("wav") ? "wav" : seg.mime.includes("ogg") ? "ogg" : "webm";
-  form.append("file", new File([blob], `segment-${idx}.${ext}`, { type: seg.mime }));
+  const mime = useClean ? "audio/mpeg" : seg.mime;
+  const ext = mime.includes("mp4") || mime.includes("m4a") ? "m4a" : mime.includes("mpeg") || mime.includes("mp3") ? "mp3" : mime.includes("wav") ? "wav" : mime.includes("ogg") ? "ogg" : "webm";
+  form.append("file", new File([blob], `segment-${idx}.${ext}`, { type: mime }));
   const model = Deno.env.get("GROQ_STT_MODEL") ?? WHISPER_MODEL;
   form.append("model", model);
   form.append("response_format", "verbose_json");
@@ -793,8 +903,23 @@ async function handler(req: Request): Promise<Response> {
       const recordingId = clean(body.recordingId, 64);
       const idx = Number(body.idx);
       if (!isUuid(recordingId) || !Number.isInteger(idx) || idx < 0 || idx > 59) return json({ ok: false, error: "bad_request" }, 400);
-      const r = await transcribeTask(c, recordingId, idx, body.force === true);
+      const cleanPath = typeof body.cleanPath === "string" ? clean(body.cleanPath, 300) : undefined;
+      const r = await transcribeTask(c, recordingId, idx, body.force === true, cleanPath);
       return json({ ...r, usage: summarise(c.usage) });
+    }
+    if (body.task === "paid-chunk") {
+      const recordingId = clean(body.recordingId, 64);
+      const idx = Number(body.idx);
+      const offset = Number(body.offset);
+      const duration = Number(body.duration);
+      const audio = typeof body.audio === "string" ? body.audio : "";
+      if (!isUuid(recordingId) || !Number.isInteger(idx) || idx < 0 || idx > 59 || !(offset >= 0) || !(duration > 0) || duration > PAID_MAX_SECONDS || !audio)
+        return json({ ok: false, error: "bad_request" }, 400);
+      const r = await paidChunkTask(c, { recordingId, idx, offset, duration, audio });
+      return json({ ...r, usage: summarise(c.usage) });
+    }
+    if (body.task === "providers") {
+      return json({ ok: true, free: Boolean(Deno.env.get("GROQ_API_KEY")), paid: Boolean(Deno.env.get("PAID_TRANSCRIPTION_API_KEY")) });
     }
     if (body.task === "note") {
       const recordingId = clean(body.recordingId, 64);
@@ -816,10 +941,11 @@ async function handler(req: Request): Promise<Response> {
   } catch (e) {
     const code = e instanceof AiError ? e.code : "ai_failed";
     const status =
-      code === "ai_not_configured" || code === "needs_groq" || code === "needs_gemini" ? 503
+      code === "ai_not_configured" || code === "needs_groq" || code === "needs_gemini" || code === "paid_not_configured" ? 503
+      : code === "paid_key_invalid" || code === "paid_quota" ? 402
       : code === "rate_limited" || code === "daily_limit" ? 429
       : code === "not_found" ? 404
-      : code === "not_transcribed" || code === "empty_transcript" || code === "too_large" ? 422
+      : code === "not_transcribed" || code === "empty_transcript" || code === "too_large" || code === "bad_audio" ? 422
       : 502;
     return json(
       { ok: false, error: code, retryAfter: e instanceof AiError ? e.retryAfter : undefined, detail: (e instanceof Error ? e.message : String(e)).slice(0, 600), usage: summarise(c.usage) },

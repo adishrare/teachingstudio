@@ -198,3 +198,9 @@ pg_cron** and run the migration again; the app also removes old items whenever a
 
 Until it is run, deleting still works and saves, but deleted items can be restored only in the browser
 where they were deleted.
+
+# Applying migration 015 (paid transcription usage)
+
+Migration `015_paid_transcription.sql` lets the AI usage meter count minutes of paid transcription, so
+the lecture page can show how many minutes were used this month. Run it after 014 the same way. It is
+safe to run again. It is needed only if you add a paid transcription key (docs/AI_SETUP.md, part C).
