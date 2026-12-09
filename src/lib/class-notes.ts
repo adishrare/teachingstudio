@@ -9,7 +9,8 @@
 import type { Seg, StylePrefs } from "../../supabase/functions/class-notes/index";
 import { fmtTime, materialLabel } from "../../supabase/functions/class-notes/index";
 import { STT_RATE, cleanSpeech, decodeMono16k, encodeMp3, splitAtPauses } from "./audio-clean";
-import { getFile, putFile, removeFiles } from "./material-storage";
+import { getFile, putFile, removeFiles, storeFile } from "./material-storage";
+import { isDrivePath, type DriveCourse } from "./google-drive";
 import type { MaterialItem, WorkspaceState } from "./store";
 import { getSupabaseClient } from "./supabase";
 
@@ -361,12 +362,15 @@ export async function addSegment(
   blob: Blob,
   offsetS: number,
   durationS: number,
-  onProgress?: (f: number) => void
+  onProgress?: (f: number) => void,
+  driveCourse?: DriveCourse
 ): Promise<LectureSegment> {
   const mime = (blob.type || "audio/webm").split(";")[0]!;
-  const path = `${rec.courseId}/${rec.id}/${String(idx).padStart(2, "0")}.${extFor(mime)}`;
-  const file = new File([blob], path.split("/").pop()!, { type: mime });
-  await putFile(path, file, onProgress, LECTURE_BUCKET);
+  const appPath = `${rec.courseId}/${rec.id}/${String(idx).padStart(2, "0")}.${extFor(mime)}`;
+  const name = `${rec.lectureDate} ${rec.title || "Lecture"} - part ${idx + 1}.${extFor(mime)}`.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 150);
+  const file = new File([blob], name, { type: mime });
+  // In the teacher's Google Drive when connected (never shared), else in the private "lectures" bucket.
+  const path = await storeFile(appPath, file, { onProgress, bucket: LECTURE_BUCKET, ...(driveCourse ? { drive: { course: driveCourse, kind: "audio" as const, share: false } } : {}) });
   const seg: LectureSegment = { idx, storagePath: path, mime, bytes: blob.size, offsetS, durationS, transcript: null, edited: false };
   const sb = getSupabaseClient();
   if (!sb) {
@@ -625,7 +629,8 @@ export interface TranscribeOptions {
   onPartDone?: (idx: number) => void;
 }
 
-const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+/** Folder for a part's short-lived cleaned copy (always app storage, under the course id). */
+const cleanFolder = (rec: LectureRecording, path: string) => (isDrivePath(path) ? `${rec.courseId}/${rec.id}/` : path.slice(0, path.lastIndexOf("/") + 1));
 
 async function toBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -706,7 +711,7 @@ export async function transcribeRecording(rec: LectureRecording, onStage: (s: No
         onStage({ step: "clean", part: i + 1, of });
         try {
           const mp3 = await encodeMp3(await partSamples(s, true), 48);
-          cleanPath = `${folderOf(s.storagePath)}clean-${s.idx}.mp3`;
+          cleanPath = `${cleanFolder(rec, s.storagePath)}clean-${s.idx}.mp3`;
           await putFile(cleanPath, new File([mp3], `clean-${s.idx}.mp3`, { type: "audio/mpeg" }), undefined, LECTURE_BUCKET);
         } catch {
           cleanPath = undefined; // the browser could not decode it: send the original

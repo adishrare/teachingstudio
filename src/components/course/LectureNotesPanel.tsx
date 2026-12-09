@@ -5,8 +5,10 @@
  * record or upload → transcribe (free: Groq Whisper Large v3; paid, only on request) → correct the transcript → AI class note in the
  * teacher's style from the transcript and the slides (Gemini) → review → publish to Study Materials.
  */
+import { DriveNote } from "@/components/DriveNote";
 import { FileText, Headphones, Mic, NotebookPen, Palette, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import { JOB_EVENT, aiJobs, askToNotify, type AiJob } from "@/lib/ai-jobs";
+import { driveCourse } from "@/lib/google-drive";
 import { updateNotePdf } from "@/components/notes/note-material";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
@@ -177,7 +179,7 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
       const rec = recordings?.find((r) => r.id === p.recordingId);
       if (!rec) continue;
       try {
-        await addSegment(rec, p.idx, p.blob, p.offsetS, p.durationS);
+        await addSegment(rec, p.idx, p.blob, p.offsetS, p.durationS, undefined, driveCourse(course));
         await removePending(p.recordingId, p.idx);
       } catch (e) {
         setError(`A waiting part could not be uploaded yet: ${e instanceof Error ? e.message : String(e)}`);
@@ -254,6 +256,7 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
             Clean the audio before transcribing
             <span className="text-xs text-muted">(removes hum and hiss, evens out the volume)</span>
           </label>
+          <DriveNote what="recordings" />
           <span className="text-xs text-muted">
             Paid transcription: {providers.paid ? "set up, used only when you choose it" : "not set up"}
             {providers.paid && paidMinutes !== null ? ` · ${paidMinutes} min this month` : ""}

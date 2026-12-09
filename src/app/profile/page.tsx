@@ -1,5 +1,6 @@
 "use client";
 
+import { DriveCard } from "@/components/DriveCard";
 import { useEffect, useState } from "react";
 import { Eye, X } from "lucide-react";
 import { CV_THEMES, CvDocument, cvTheme } from "@/components/cv/CvDocument";
@@ -507,6 +508,8 @@ export default function ProfilePage() {
             </button>
           </div>
         </form>
+
+        <DriveCard state={state} email={state.profile.email ?? ""} />
       </div>
     </AppShell>
   );

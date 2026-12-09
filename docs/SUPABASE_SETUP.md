@@ -210,3 +210,9 @@ safe to run again. It is needed only if you add a paid transcription key (docs/A
 Migration `016_trash_tests.sql` lets a deleted test (with its marks) go to the Trash like other items, so
 it can be restored for 7 days. Run it after 015 the same way. It is safe to run again. Until it is run,
 deleting a test still works, but it can be restored only in the browser where it was deleted.
+
+# Applying migration 017 (Google Drive storage)
+
+Migration `017_drive_connections.sql` stores, for each teacher who connects Google Drive, the lasting
+permission Google gives EduLoom. Only the Edge Functions can read it; browsers cannot. Run it after 016.
+It is safe to run again. Full Drive set-up: docs/AI_SETUP.md, part D.

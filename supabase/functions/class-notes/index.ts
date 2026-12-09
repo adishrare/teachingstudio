@@ -658,6 +658,33 @@ async function paidChunkTask(c: Ctx, b: { recordingId: string; idx: number; offs
   return { ok: true, transcript, language: d?.language_code ?? null };
 }
 
+/**
+ * A lecture part kept in the teacher's own Google Drive (migration 017, function "drive"): read with a
+ * short-lived token made from the teacher's stored permission. Only the caller's own permission is used.
+ */
+async function driveAudio(c: Ctx, fileId: string): Promise<Blob> {
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const cid = Deno.env.get("GOOGLE_CLIENT_ID");
+  const secret = Deno.env.get("GOOGLE_CLIENT_SECRET");
+  if (!service || !cid || !secret) throw new AiError("not_found", "This audio is in Google Drive, and Drive is not set up on the server.");
+  const me = await fetch(`${c.url}/auth/v1/user`, { headers: { apikey: c.anon, Authorization: c.auth } });
+  const uid = me.ok ? (await me.json())?.id : null;
+  if (!uid) throw new AiError("unauthorised", "Please sign in again.");
+  const r = await fetch(`${c.url}/rest/v1/drive_connections?user_id=eq.${uid}&select=refresh_token`, { headers: { apikey: service, Authorization: `Bearer ${service}` } });
+  const row = r.ok ? (await r.json())?.[0] : null;
+  if (!row?.refresh_token) throw new AiError("not_found", "This audio is in Google Drive, which is not connected. Connect it on your Profile page.");
+  const t = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: cid, client_secret: secret, grant_type: "refresh_token", refresh_token: row.refresh_token }),
+  });
+  const tok = await t.json().catch(() => ({}));
+  if (!t.ok || !tok.access_token) throw new AiError("not_found", "Google Drive refused access. Connect it again on your Profile page.");
+  const f = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, { headers: { Authorization: `Bearer ${tok.access_token}` } });
+  if (!f.ok) throw new AiError("not_found", `The audio could not be read from Google Drive (${f.status}).`);
+  return f.blob();
+}
+
 async function transcribeTask(c: Ctx, recordingId: string, idx: number, force: boolean, cleanPath?: string) {
   const rec = await recording(c, recordingId);
   const [seg] = await rest<SegmentRow[]>(c, `lecture_segments?recording_id=eq.${recordingId}&idx=eq.${idx}&select=*`);
@@ -669,15 +696,22 @@ async function transcribeTask(c: Ctx, recordingId: string, idx: number, force: b
   const key = Deno.env.get("GROQ_API_KEY");
   if (!key) throw new AiError("needs_groq", "Transcription needs GROQ_API_KEY (Groq Whisper, free).");
 
-  // A cleaned copy uploaded by the app is used when it sits in the same folder as the original.
-  const folder = seg.storage_path.slice(0, seg.storage_path.lastIndexOf("/") + 1);
+  // A cleaned copy uploaded by the app is used when it sits in the recording's folder in app storage
+  // (for audio kept in the teacher's Google Drive, that folder is <course id>/<recording id>/).
+  const inDrive = seg.storage_path.startsWith("gdrive:");
+  const folder = inDrive ? `${c.courseId}/${recordingId}/` : seg.storage_path.slice(0, seg.storage_path.lastIndexOf("/") + 1);
   const useClean = Boolean(cleanPath && cleanPath.startsWith(folder) && /^[\w./-]+\.mp3$/.test(cleanPath) && !cleanPath.includes(".."));
-  const path = useClean ? cleanPath! : seg.storage_path;
-  const audio = await fetch(`${c.url}/storage/v1/object/lectures/${path.split("/").map(encodeURIComponent).join("/")}`, {
-    headers: { apikey: c.anon, Authorization: c.auth },
-  });
-  if (!audio.ok) throw new AiError("not_found", `Audio file could not be read (${audio.status}).`);
-  const blob = await audio.blob();
+  let blob: Blob;
+  if (!useClean && inDrive) {
+    blob = await driveAudio(c, seg.storage_path.slice("gdrive:".length));
+  } else {
+    const path = useClean ? cleanPath! : seg.storage_path;
+    const audio = await fetch(`${c.url}/storage/v1/object/lectures/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      headers: { apikey: c.anon, Authorization: c.auth },
+    });
+    if (!audio.ok) throw new AiError("not_found", `Audio file could not be read (${audio.status}).`);
+    blob = await audio.blob();
+  }
   if (blob.size > MAX_SEGMENT_BYTES) throw new AiError("too_large", "This audio segment is over 25 MB.");
 
   const { name: courseName, cos } = await courseInfo(c);

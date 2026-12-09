@@ -79,6 +79,9 @@ const db = {
 };
 const audio = new Map(); // storage path → bytes
 const uploads = new Map(); // materials bucket: path → bytes
+const removed = []; // app-storage paths removed (bucket/path)
+// A fake Google: the teacher's Drive (drive.file: only files EduLoom made)
+const drive = { connected: false, folders: [], files: new Map(), shared: new Set(), trashed: new Set(), downloads: [], n: 0 };
 const fnCalls = [];
 const writes = [];
 let rateLimitOnce = true;
@@ -139,6 +142,69 @@ const page = await (async () => {
   const now = Math.floor(Date.now() / 1000);
   const jwt = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: USER_ID, email: EMAIL, role: "authenticated", aud: "authenticated", exp: now + 3600, iat: now, amr: [{ method: "password", timestamp: now }], session_id: "s1" })}.sig`;
   const user = { id: USER_ID, aud: "authenticated", role: "authenticated", email: EMAIL, user_metadata: { password_set: true }, app_metadata: { provider: "email" } };
+  // Google's consent page: the teacher allows access and Google returns to EduLoom with a code.
+  await ctx.route("https://accounts.google.com/**", (route) => {
+    const u = new URL(route.request().url());
+    assert.equal(u.searchParams.get("scope"), "https://www.googleapis.com/auth/drive.file");
+    assert.equal(u.searchParams.get("client_id"), "cid.apps.googleusercontent.com");
+    const back = `${u.searchParams.get("redirect_uri")}?code=code-123&state=${encodeURIComponent(u.searchParams.get("state"))}`;
+    return route.fulfill({ status: 302, headers: { location: back } });
+  });
+  // Google Drive's API
+  await ctx.route("https://www.googleapis.com/**", async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const cors = { "access-control-allow-origin": "*", "access-control-expose-headers": "Location" };
+    const ok = (body, extra = {}) => route.fulfill({ status: 200, contentType: "application/json", headers: { ...cors, ...extra }, body: JSON.stringify(body) });
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { ...cors, "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    const authed = req.headers()["authorization"] === "Bearer ya29.test";
+    const m = u.pathname.match(/^\/(upload\/)?drive\/v3\/files(?:\/([^/]+))?(\/permissions|\/copy)?$/);
+    if (!m) return route.fulfill({ status: 404, headers: cors, body: "" });
+    const [, upload, id, sub] = m;
+    if (!upload && !id && req.method() === "GET") {
+      assert.ok(authed);
+      const key = u.searchParams.get("q").match(/value='([^']+)'/)[1];
+      const f = drive.folders.find((x) => x.key === key);
+      return ok({ files: f ? [{ id: f.id }] : [] });
+    }
+    if (!upload && !id && req.method() === "POST") {
+      const b = JSON.parse(req.postData());
+      const f = { id: `fold-${++drive.n}`, key: b.appProperties.eduloom, name: b.name, parent: b.parents?.[0] ?? null };
+      drive.folders.push(f);
+      return ok({ id: f.id });
+    }
+    if (upload && req.method() === "POST") {
+      assert.ok(authed);
+      const meta = JSON.parse(req.postData());
+      const uid = `u${++drive.n}`;
+      drive.files.set(uid, { meta, bytes: null });
+      return ok({}, { location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${uid}` });
+    }
+    if (upload && req.method() === "PUT") {
+      const uid = u.searchParams.get("upload_id");
+      const f = drive.files.get(uid);
+      drive.files.delete(uid);
+      const fid = `drv-${++drive.n}`;
+      drive.files.set(fid, { ...f, bytes: req.postDataBuffer() });
+      return ok({ id: fid });
+    }
+    if (sub === "/permissions") {
+      assert.deepEqual(JSON.parse(req.postData()), { role: "reader", type: "anyone", allowFileDiscovery: false });
+      drive.shared.add(decodeURIComponent(id));
+      return ok({ id: "perm" });
+    }
+    if (id && req.method() === "PATCH") {
+      drive.trashed.add(decodeURIComponent(id));
+      return ok({ id });
+    }
+    if (id && req.method() === "GET" && u.searchParams.get("alt") === "media") {
+      const f = drive.files.get(decodeURIComponent(id));
+      drive.downloads.push({ id: decodeURIComponent(id), authed, key: u.searchParams.get("key") });
+      return f ? route.fulfill({ status: 200, headers: cors, contentType: "application/octet-stream", body: f.bytes }) : route.fulfill({ status: 404, headers: cors, body: "" });
+    }
+    return route.fulfill({ status: 400, headers: cors, body: "" });
+  });
+
   await p.route(`${SB}/**`, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -150,6 +216,13 @@ const page = await (async () => {
     // Storage: the materials PDF and the lecture audio bucket
     if (url.pathname.startsWith("/storage/v1/object/")) {
       const rest = decodeURIComponent(url.pathname.slice("/storage/v1/object/".length));
+      if ((rest === "materials" || rest === "lectures") && req.method() === "DELETE") {
+        for (const pth of JSON.parse(req.postData()).prefixes) {
+          removed.push(`${rest}/${pth}`);
+          if (rest === "lectures") audio.delete(pth);
+        }
+        return send([]);
+      }
       if (rest.startsWith("materials/")) {
         if (req.method() === "POST") {
           uploads.set(rest.slice("materials/".length), req.postDataBuffer());
@@ -170,6 +243,23 @@ const page = await (async () => {
       }
       const bytes = audio.get(pth);
       return bytes ? route.fulfill({ status: 200, contentType: "audio/webm", headers: hdr, body: bytes }) : send({ error: "not found" }, 400);
+    }
+
+    if (url.pathname === "/functions/v1/drive") {
+      const body = JSON.parse(req.postData() ?? "{}");
+      if (body.task === "status") return send({ ok: true, configured: true, connected: drive.connected, email: drive.connected ? "dt@gmail.com" : "", clientId: "cid.apps.googleusercontent.com", apiKey: "AIzaTEST" });
+      if (body.task === "connect") {
+        assert.equal(body.code, "code-123");
+        assert.equal(body.redirectUri, `${BASE}/drive-callback/`);
+        drive.connected = true;
+        return send({ ok: true, email: "dt@gmail.com" });
+      }
+      if (body.task === "token") return drive.connected ? send({ ok: true, access_token: "ya29.test", expires_in: 3600 }) : send({ ok: false, error: "not_connected" }, 409);
+      if (body.task === "disconnect") {
+        drive.connected = false;
+        return send({ ok: true });
+      }
+      return send({ ok: false, error: "bad_request" }, 400);
     }
 
     // The Edge Function
@@ -554,6 +644,72 @@ await step("deleting a lecture needs the two-step confirmation and removes its a
   await page.waitForFunction(() => !document.body.innerText.includes("Uploaded lecture"));
   assert.equal(db.lecture_recordings.some((r) => r.title === "Uploaded lecture"), false);
   assert.equal(audio.has(pth), false);
+});
+
+await step("Google Drive: connect the teacher's own Drive, move existing files, new recordings go there", async () => {
+  await page.goto(`${BASE}/profile/`);
+  await page.getByRole("heading", { name: /Google Drive storage/ }).waitFor();
+  await page.getByRole("button", { name: "Connect Google Drive" }).click();
+  await page.getByText(/Connected as dt@gmail\.com/).waitFor({ timeout: 15000 });
+
+  // Move: the study material (shared by link) and every lecture part (never shared)
+  const oldAudio = db.lecture_segments.map((x) => x.storage_path);
+  await page.getByRole("button", { name: /^Move my files to Drive/ }).click();
+  await page.getByText(/^Moved \d+ files? to your Drive\./).waitFor({ timeout: 60000 });
+  const byName = (n) => [...drive.files.values()].find((f) => f.meta.name === n);
+  const fileId = (n) => [...drive.files.entries()].find(([, f]) => f.meta.name === n)?.[0];
+  assert.ok(byName("z.pdf"), "the PDF slides were copied to Drive");
+  assert.equal(byName("z.pdf").bytes.slice(0, 5).toString(), "%PDF-");
+  assert.ok(drive.shared.has(fileId("z.pdf")), "study materials are shared by link");
+  // Folders: EduLoom / EC501 Digital Signal Processing / Study materials | Lecture audio
+  const folder = (key) => drive.folders.find((f) => f.key === key);
+  assert.equal(folder("root").name, "EduLoom");
+  assert.equal(folder(`course:${COURSE}`).name, "EC501 Digital Signal Processing");
+  assert.equal(folder(`course:${COURSE}`).parent, folder("root").id);
+  assert.equal(byName("z.pdf").meta.parents[0], folder(`course:${COURSE}:materials`).id);
+  // Lecture audio: in Drive, never shared, and the lecture now points there
+  for (const sgm of db.lecture_segments) assert.match(sgm.storage_path, /^gdrive:drv-/);
+  const audioIds = db.lecture_segments.map((x) => x.storage_path.slice(7));
+  for (const id of audioIds) {
+    assert.equal(drive.shared.has(id), false, "lecture audio is not shared");
+    assert.equal(drive.files.get(id).meta.parents[0], folder(`course:${COURSE}:audio`).id);
+  }
+  // The new material path was saved, and only then were the old copies removed
+  await page.waitForTimeout(1200);
+  const matWrites = writes.filter((w) => w.table === "materials" && (w.method === "POST" || w.method === "PATCH")).flatMap((w) => (Array.isArray(w.body) ? w.body : [w.body]));
+  assert.ok(matWrites.some((mm) => mm.id === MAT && mm.versions?.[0]?.storagePath === `gdrive:${fileId("z.pdf")}`), "the material now points to Drive");
+  assert.ok(removed.includes(`materials/${COURSE}/${MAT}/v1-z.pdf`), "old material copy removed");
+  for (const pth of oldAudio.filter(Boolean)) assert.ok(removed.includes(`lectures/${pth}`), `old audio removed: ${pth}`);
+
+  // Running it again finds nothing left to move
+  await page.getByRole("button", { name: /^Move my files to Drive/ }).click();
+  await page.getByText("Everything is already in your Drive.").waitFor({ timeout: 30000 });
+
+  // A lecture recording plays from Drive with the teacher's token
+  await page.goto(`${BASE}/course/?id=${COURSE}&section=lectures`);
+  await page.getByText(/New recordings are saved in your Google Drive/).waitFor();
+  const card = page.getByRole("listitem").filter({ hasText: "Long lecture" });
+  await card.getByRole("button", { name: "Listen" }).click();
+  await page.locator("audio").first().waitFor({ state: "attached" });
+  await page.evaluate(() => document.querySelector("audio").dispatchEvent(new Event("play")));
+  await page.waitForFunction(() => document.querySelector("audio")?.src?.startsWith("blob:"), null, { timeout: 15000 });
+  assert.ok(drive.downloads.some((d) => audioIds.includes(d.id) && d.authed), "audio read from Drive with the teacher's token");
+
+  // A new upload goes straight to Drive
+  await page.getByRole("button", { name: "Add a lecture" }).click();
+  await page.getByRole("tab", { name: "Upload a recording" }).click();
+  await page.getByLabel("Lecture title").fill("Drive lecture");
+  const wav = Buffer.alloc(44 + 16000 * 2);
+  wav.write("RIFF", 0); wav.writeUInt32LE(36 + 32000, 4); wav.write("WAVE", 8); wav.write("fmt ", 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(32000, 40);
+  await page.getByLabel("Recording file").setInputFiles({ name: "drive.wav", mimeType: "audio/wav", buffer: wav });
+  await page.getByText(/Lecture saved: 1 part/).waitFor({ timeout: 15000 });
+  const rec = db.lecture_recordings.find((r) => r.title === "Drive lecture");
+  const seg = db.lecture_segments.find((x) => x.recording_id === rec.id);
+  assert.match(seg.storage_path, /^gdrive:drv-/);
+  assert.equal(drive.shared.has(seg.storage_path.slice(7)), false);
+  assert.match(drive.files.get(seg.storage_path.slice(7)).meta.name, /Drive lecture - part 1\.wav$/);
+  await page.getByRole("button", { name: "Later" }).click();
 });
 
 await step("no security-policy violations or page errors", async () => {

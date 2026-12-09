@@ -189,3 +189,46 @@ in Supabase; the service's name is not shown in the app.
 - Token economy: the fixed rules come first, then your style card, the course, the slides, the
   transcript and the short task, so Gemini can reuse the repeated beginning. The transcript is sent as
   30-second paragraphs with one time stamp each.
+
+# D. Google Drive storage (free; each teacher's own Drive)
+
+Study materials, lecture recordings and class-note PDFs can be kept in each teacher's own Google Drive
+instead of Supabase's 1 GB. EduLoom asks only for the **drive.file** permission: it sees and changes only
+the files it creates (in a folder called **EduLoom**, one sub-folder per course), nothing else.
+Study materials and note PDFs are shared "anyone with the link" and students open them through EduLoom
+(no Google sign-in for students); lecture recordings are never shared.
+
+## 1. Google Cloud (once, about 15 minutes)
+You can use the same Google Cloud project as "Continue with institute account".
+1. https://console.cloud.google.com → choose or create the project.
+2. **APIs & Services → Library** → **Google Drive API** → **Enable**.
+3. **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding / Audience / Data access):
+   app name **EduLoom**, your support email; under **Data access** add the scope
+   `https://www.googleapis.com/auth/drive.file`. Audience: **Internal** if your institute uses Google
+   Workspace and only institute accounts will connect (no review needed); otherwise **External**.
+   drive.file is a non-sensitive scope, so no security review is needed; while the app is in "Testing",
+   add each teacher's Google account under **Test users**, or press **Publish app**.
+4. **Credentials → Create credentials → OAuth client ID** → **Web application**:
+   - Authorized JavaScript origins: `https://teachingstudio.vercel.app`
+   - Authorized redirect URIs: `https://teachingstudio.vercel.app/drive-callback/` (with the last slash)
+   Copy the **Client ID** and **Client secret**.
+5. **Credentials → Create credentials → API key**, then **Edit**: Application restrictions → **Websites**
+   → `https://teachingstudio.vercel.app/*`; API restrictions → **Google Drive API**. Copy the key.
+   (This public key only lets students open files that are shared by link.)
+
+## 2. Supabase
+1. **SQL Editor**: run migration **017** (and 016 if not yet run).
+2. **Edge Functions → Secrets**: add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_API_KEY`.
+3. **Edge Functions → Deploy a new function** named exactly **drive**: paste `supabase/functions/drive/index.ts`, Deploy.
+4. Paste the updated `supabase/functions/class-notes/index.ts` into **class-notes** and Deploy again
+   (it reads recordings kept in Drive when it transcribes).
+
+## 3. Each teacher
+**Profile → Google Drive storage → Connect Google Drive**, allow access in the Google window, then
+**Move my files to Drive**. Each file is copied to Drive, EduLoom is pointed at the copy, and only then is
+the Supabase copy removed; it can be stopped and run again. New uploads then go to Drive.
+
+Notes: if your institute's Google Workspace does not allow "anyone with the link" sharing, students
+cannot open materials stored in Drive; ask the Workspace administrator to allow link sharing, or keep
+that teacher's materials in EduLoom's storage (do not connect Drive). Disconnecting stops EduLoom from
+opening the files in Drive until the teacher connects again; the files stay in the teacher's Drive.

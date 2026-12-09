@@ -8,7 +8,8 @@
  *    visibility chosen when publishing.
  */
 import { noteTitle } from "@/lib/class-notes";
-import { putFile } from "@/lib/material-storage";
+import { storeFile } from "@/lib/material-storage";
+import { driveCourse } from "@/lib/google-drive";
 import { currentVersion, itemsForTopic, plainText, storagePathFor } from "@/lib/materials";
 import { createId, type MaterialItem, type MaterialText, type WorkspaceState } from "@/lib/store";
 import { applyToWorkspace, currentWorkspace } from "@/lib/workspace";
@@ -63,8 +64,8 @@ export async function addNotePdfForEmptyTopics(n: { id: string; courseId: string
 
   const { file, pages, title } = await makePdf(state, n.courseId, n.id, n.md, n.date);
   const id = createId();
-  const path = storagePathFor(n.courseId, id, 1, file.name);
-  await putFile(path, file);
+  const course = state.courses.find((c) => c.id === n.courseId);
+  const path = await storeFile(storagePathFor(n.courseId, id, 1, file.name), file, course ? { drive: { course: driveCourse(course), kind: "notes", share: true } } : {});
   const now = new Date().toISOString();
   const text: MaterialText = { materialId: id, version: 1, pages: noteTextPages(n.md) };
   await applyToWorkspace((prev) => {
@@ -100,8 +101,8 @@ export async function updateNotePdf(
   if (!item) return false;
   const { file, pages, title } = await makePdf(state, n.courseId, n.id, md, n.date);
   const version = (currentVersion(item)?.version ?? item.currentVersion) + 1;
-  const path = storagePathFor(n.courseId, item.id, version, file.name);
-  await putFile(path, file);
+  const course = state.courses.find((c) => c.id === n.courseId);
+  const path = await storeFile(storagePathFor(n.courseId, item.id, version, file.name), file, course ? { drive: { course: driveCourse(course), kind: "notes", share: true } } : {});
   const now = new Date().toISOString();
   apply((prev) => ({
     ...prev,
