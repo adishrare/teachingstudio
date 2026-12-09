@@ -372,7 +372,8 @@ export interface CoPoMapping {
 export type RubricTab = "theory" | "lab";
 export type RubricKind = "internal" | "external";
 export type RubricSource = "direct" | "linked" | "uploaded";
-export type RubricLinkType = "assignment" | "ca" | "test";
+/** "attendance" links the course's attendance (its id is the course id): the rubric gives each student their attendance % of its full marks. */
+export type RubricLinkType = "assignment" | "ca" | "test" | "attendance";
 
 export interface RubricLink {
   type: RubricLinkType;
