@@ -134,6 +134,8 @@ export interface TeacherProfile {
   phone?: string;
   languages?: string;
   summary?: string;
+  /** CV colour scheme: cocoa (default), espresso, terracotta or sandstone. */
+  cvTheme?: string;
 }
 
 export interface SyllabusDoc {

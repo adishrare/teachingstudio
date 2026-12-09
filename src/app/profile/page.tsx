@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Eye, X } from "lucide-react";
-import { CvDocument } from "@/components/cv/CvDocument";
+import { CV_THEMES, CvDocument, cvTheme } from "@/components/cv/CvDocument";
 import { printReport } from "@/components/reports/print";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Printer, Trash2, Upload } from "lucide-react";
@@ -61,6 +61,14 @@ export default function ProfilePage() {
     value: WorkspaceState["profile"][K]
   ) {
     setState((prev) => (prev ? { ...prev, profile: { ...prev.profile, [key]: value } } : prev));
+  }
+
+  /** Choose the CV colour scheme; saved with the profile at once. */
+  function chooseCvTheme(id: string) {
+    if (!state) return;
+    const next = { ...state, profile: { ...state.profile, cvTheme: id } };
+    persistWorkspace(next);
+    setState(next);
   }
 
   function handleSave(e?: React.FormEvent) {
@@ -122,12 +130,15 @@ export default function ProfilePage() {
   return (
     <AppShell title="Faculty Profile & CV" userName={p.fullName}>
       <div className="hidden" aria-hidden="true">
-        <CvDocument id="cv-print-source" profile={p} courses={state.courses} />
+        <CvDocument id="cv-print-source" profile={p} courses={state.courses} theme={p.cvTheme} />
       </div>
       {preview && (
         <div role="dialog" aria-modal="true" aria-label="CV preview" className="fixed inset-0 z-50 overflow-auto bg-ink/60 p-3 sm:p-8">
           <div className="mx-auto max-w-[860px]">
-            <div className="mb-3 flex justify-end gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+              <div className="mr-auto">
+                <CvThemePicker value={p.cvTheme ?? ""} onChange={chooseCvTheme} dark />
+              </div>
               <button
                 type="button"
                 onClick={() => printReport("cv-print-source", { watermark: false, header: false, title: `CV ${p.fullName}` })}
@@ -140,7 +151,7 @@ export default function ProfilePage() {
               </button>
             </div>
             <div className="rounded-xl bg-white shadow-2xl">
-              <CvDocument profile={p} courses={state.courses} />
+              <CvDocument profile={p} courses={state.courses} theme={p.cvTheme} />
             </div>
           </div>
         </div>
@@ -440,6 +451,10 @@ export default function ProfilePage() {
                 <input id="cv-languages" type="text" placeholder="English (fluent), Bengali (native), Hindi" value={p.languages ?? ""} onChange={(e) => updateField("languages", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
               </div>
               <div className="sm:col-span-3">
+                <p className="mb-1 text-xs font-bold">CV colour scheme</p>
+                <CvThemePicker value={p.cvTheme ?? ""} onChange={chooseCvTheme} />
+              </div>
+              <div className="sm:col-span-3">
                 <label className="block text-xs font-bold mb-1" htmlFor="cv-summary">Professional summary (2–3 sentences at the top of the CV)</label>
                 <textarea id="cv-summary" rows={3} maxLength={800} value={p.summary ?? ""} onChange={(e) => updateField("summary", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" placeholder="Leave empty to have one written from your experience and research areas." />
               </div>
@@ -489,5 +504,35 @@ export default function ProfilePage() {
         </form>
       </div>
     </AppShell>
+  );
+}
+
+function CvThemePicker({ value, onChange, dark = false }: { value: string; onChange: (id: string) => void; dark?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="CV colour scheme" className="flex flex-wrap gap-2">
+      {CV_THEMES.map((t) => {
+        const on = cvTheme(value) === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(t.id)}
+            title={t.note}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+              on ? "border-cocoa bg-white text-ink ring-2 ring-cocoa/40" : dark ? "border-white/40 bg-white/90 text-ink hover:bg-white" : "border-mist bg-white text-ink hover:border-clay dark:bg-dark-card dark:text-dark-text"
+            }`}
+          >
+            <span aria-hidden="true" className="flex overflow-hidden rounded-md border border-black/10">
+              {t.swatch.map((c) => (
+                <span key={c} className="h-5 w-3.5" style={{ background: c }} />
+              ))}
+            </span>
+            {t.name}
+          </button>
+        );
+      })}
+    </div>
   );
 }
