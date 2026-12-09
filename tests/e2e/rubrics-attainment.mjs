@@ -82,6 +82,7 @@ await step("linked rubric: Class work (15) linked to Class Test 1; tags and scal
   await internal.getByRole("button", { name: "Add rubric" }).click();
   await internal.getByLabel(/Class Test 1/).check();
   await internal.getByText(/Tags from linked items: CO1, CO2; BL3, BL5/).waitFor();
+  await internal.getByText("Rubric marks = (marks on linked items ÷ 15) × 15, rounded to 0.5.", { exact: false }).waitFor();
   // Aarav 13/15 → 13; Priya 11.5/15 → 11.5
   const row = internal.locator("tr", { hasText: "Aarav Sen" }).last();
   assert.match(await row.innerText(), /13\s*13$/);
@@ -126,6 +127,30 @@ await step("external rubric: tagged paper, template and upload with rejected row
 await step("RB-18: summary totals internal and external", async () => {
   const row = page.locator('section[aria-labelledby="rb-summary"] tr', { hasText: "Aarav Sen" });
   assert.match(await row.innerText(), /8\s+13\s+54\s+21\s+54\s+75$/); // Viva, Class work, End-sem, internal, external, total
+});
+await step("a rubric linked to attendance gives each student their attendance % of its full marks", async () => {
+  await internal.getByRole("button", { name: /Add internal rubric/ }).click();
+  await internal.getByLabel("Name").last().fill("Attendance");
+  await internal.getByLabel("Full marks").last().fill("5");
+  await internal.getByText("Link to assessments").last().click();
+  await internal.getByRole("button", { name: "Add rubric" }).click();
+  await internal.getByLabel(/Attendance \(% of classes\)/).last().check();
+  await internal.getByText("Rubric marks = (attendance % ÷ 100) × 5, to one decimal.", { exact: false }).waitFor();
+  // Other items cannot be added to an attendance rubric.
+  const boxes = internal.locator("fieldset").last().locator('input[type="checkbox"]');
+  assert.ok((await boxes.count()) > 1);
+  for (let i = 1; i < (await boxes.count()); i++) assert.ok(await boxes.nth(i).isDisabled());
+  const pct = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
+    const aarav = s.students.find((x) => x.courseId === "course-ece-501" && x.name === "Aarav Sen");
+    const ids = new Set(s.attendanceSessions.filter((x) => x.courseId === "course-ece-501").map((x) => x.id));
+    const es = s.attendanceEntries.filter((e) => ids.has(e.sessionId) && e.studentId === aarav.id);
+    return Math.round((es.filter((e) => e.present).length / es.length) * 10000) / 100;
+  });
+  const marks = Math.round((pct / 100) * 5 * 10) / 10;
+  const row = internal.locator("tr", { hasText: "Aarav Sen" }).last();
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
+  assert.match(await row.innerText(), new RegExp(`${fmt(pct).replace(".", "\\.")}%\\s+${fmt(marks).replace(".", "\\.")}$`));
 });
 await page.mouse.move(0, 0);
 await shot("rubrics");

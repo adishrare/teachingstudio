@@ -108,9 +108,21 @@ export function linkedElsewhere(state: WorkspaceState, courseId: string, link: R
   );
 }
 
+/** A student's attendance in a course, as a percentage of the classes recorded for them (null: none yet). */
+export function attendancePercent(state: WorkspaceState, courseId: string, studentId: string): number | null {
+  const sessions = new Set(state.attendanceSessions.filter((s) => s.courseId === courseId).map((s) => s.id));
+  const entries = state.attendanceEntries.filter((e) => sessions.has(e.sessionId) && e.studentId === studentId);
+  if (entries.length === 0) return null;
+  return round2((entries.filter((e) => e.present).length / entries.length) * 100);
+}
+
+/** The attendance link of a course (a rubric linked to it takes nothing else). */
+export const attendanceLink = (courseId: string): RubricLink => ({ type: "attendance", id: courseId });
+export const isAttendanceRubric = (rubric: Pick<Rubric, "links">) => rubric.links.some((l) => l.type === "attendance");
+
 /** Items a rubric can link to (RB-8), with their maximum marks. */
 export function linkableItems(state: WorkspaceState, courseId: string): { link: RubricLink; name: string; max: number }[] {
-  const out: { link: RubricLink; name: string; max: number }[] = [];
+  const out: { link: RubricLink; name: string; max: number }[] = [{ link: attendanceLink(courseId), name: "Attendance", max: 100 }];
   for (const a of state.assignments.filter((x) => x.courseId === courseId)) {
     out.push({ link: { type: "assignment", id: a.id }, name: a.title, max: itemMax(state, { type: "assignment", id: a.id }) });
   }
@@ -124,6 +136,7 @@ export function linkableItems(state: WorkspaceState, courseId: string): { link: 
 }
 
 export function itemName(state: WorkspaceState, link: RubricLink): string {
+  if (link.type === "attendance") return "Attendance";
   if (link.type === "assignment") return state.assignments.find((a) => a.id === link.id)?.title ?? "Deleted assignment";
   if (link.type === "ca") return state.caSessions.find((s) => s.id === link.id)?.title ?? "Deleted session";
   return state.tests.find((t) => t.id === link.id)?.name ?? "Deleted test";
@@ -131,6 +144,7 @@ export function itemName(state: WorkspaceState, link: RubricLink): string {
 
 /** Maximum marks of one linked item. */
 export function itemMax(state: WorkspaceState, link: RubricLink): number {
+  if (link.type === "attendance") return 100;
   if (link.type === "assignment") {
     const a = state.assignments.find((x) => x.id === link.id);
     return a ? a.questions.reduce((n, q) => n + q.marks, 0) : 0;
@@ -150,6 +164,10 @@ export function itemMax(state: WorkspaceState, link: RubricLink): number {
  * from the CA session, did not submit the assignment, or has no marks for the test.
  */
 export function itemObtained(state: WorkspaceState, link: RubricLink, studentId: string): { obtained: number; present: boolean } {
+  if (link.type === "attendance") {
+    const pct = attendancePercent(state, link.id, studentId);
+    return { obtained: pct ?? 0, present: pct !== null };
+  }
   if (link.type === "assignment") {
     const subs = state.assignmentSubmissions.filter(
       (s) => s.assignmentId === link.id && s.studentId === studentId && (s.status === "submitted" || s.status === "late"),
@@ -174,12 +192,20 @@ export function itemObtained(state: WorkspaceState, link: RubricLink, studentId:
 /**
  * RB-10 / RB-11: marks of a linked rubric for one student.
  * Absent or not submitted counts 0, unless the teacher excused it (then the item is left out).
+ * A rubric linked to attendance gives the student's attendance % of its full marks, to one decimal
+ * (37% of 10 = 3.7); null until a class has been recorded for the student.
  */
 export function linkedRubricMarks(
   state: WorkspaceState,
   rubric: Rubric,
   studentId: string,
 ): { marks: number; obtained: number; max: number } | null {
+  const att = rubric.links.find((l) => l.type === "attendance");
+  if (att) {
+    const pct = attendancePercent(state, att.id, studentId);
+    if (pct === null) return null;
+    return { marks: Math.round((pct / 100) * rubric.fullMarks * 10) / 10, obtained: pct, max: 100 };
+  }
   let obtained = 0;
   let max = 0;
   for (const l of rubric.links) {
@@ -199,6 +225,7 @@ export function linkedTags(state: WorkspaceState, rubric: Rubric): { coIds: stri
   const cos = new Set<string>();
   const bl = new Set<BloomLevel>();
   for (const l of rubric.links) {
+    if (l.type === "attendance") continue;
     if (l.type === "assignment") {
       for (const q of state.assignments.find((a) => a.id === l.id)?.questions ?? []) {
         cos.add(q.coId);

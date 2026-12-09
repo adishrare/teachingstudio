@@ -29,6 +29,7 @@ import {
   itemObtained,
   linkKey,
   linkableItems,
+  isAttendanceRubric,
   linkedElsewhere,
   linkedRubricMarks,
   linkedTags,
@@ -62,7 +63,7 @@ const SOURCE_LABEL: Record<RubricSource, string> = {
   linked: "Marks from linked work",
   uploaded: "End-semester marks",
 };
-const LINK_LABEL: Record<RubricLink["type"], string> = { assignment: "Assignments", ca: "Continuous assessment", test: "Tests" };
+const LINK_LABEL: Record<RubricLink["type"], string> = { attendance: "Attendance", assignment: "Assignments", ca: "Continuous assessment", test: "Tests" };
 const BLOOMS = [1, 2, 3, 4, 5, 6] as BloomLevel[];
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
 
@@ -264,8 +265,14 @@ function SubCategory({
                   <span className="min-w-0">
                     <span className="block font-semibold group-hover:underline">{r.name}</span>
                     <span className="block text-xs text-muted">
-                      {SOURCE_LABEL[r.source]}
-                      {coCodes.length > 0 ? `, ${coCodes.join(" ")}` : ", no CO yet"}
+                      {isAttendanceRubric(r) ? (
+                        "Marks from attendance %"
+                      ) : (
+                        <>
+                          {SOURCE_LABEL[r.source]}
+                          {coCodes.length > 0 ? `, ${coCodes.join(" ")}` : ", no CO yet"}
+                        </>
+                      )}
                       {tags.blooms.length > 0 ? `, BL${tags.blooms.join(" BL")}` : ""}
                     </span>
                   </span>
@@ -690,14 +697,16 @@ function LinkedDetail({
 }) {
   const items = linkableItems(state, course.id);
   const tags = linkedTags(state, rubric);
-  const groups = (["assignment", "ca", "test"] as RubricLink["type"][]).map((t) => ({ type: t, items: items.filter((i) => i.link.type === t) }));
+  const groups = (["attendance", "assignment", "ca", "test"] as RubricLink["type"][]).map((t) => ({ type: t, items: items.filter((i) => i.link.type === t) }));
   const totalMax = rubric.links.reduce((n, l) => n + itemMax(state, l), 0);
+  const byAttendance = isAttendanceRubric(rubric);
 
   function toggle(link: RubricLink) {
     const key = linkKey(link);
     const on = rubric.links.some((l) => linkKey(l) === key);
-    const links = on ? rubric.links.filter((l) => linkKey(l) !== key) : [...rubric.links, link];
-    const excused = on ? rubric.excused.filter((e) => e.linkKey !== key) : rubric.excused;
+    // A rubric linked to attendance takes attendance only: ticking it replaces the other items.
+    const links = on ? rubric.links.filter((l) => linkKey(l) !== key) : link.type === "attendance" ? [link] : [...rubric.links, link];
+    const excused = on ? rubric.excused.filter((e) => e.linkKey !== key) : link.type === "attendance" ? [] : rubric.excused;
     onUpdateState({ ...state, rubrics: state.rubrics.map((r) => (r.id === rubric.id ? { ...r, links, excused } : r)) });
   }
 
@@ -713,8 +722,10 @@ function LinkedDetail({
     <div className="space-y-6">
       <fieldset>
         <legend className="text-sm font-semibold">Linked items</legend>
-        <p className="mt-0.5 text-xs text-muted">Each item can count toward one rubric only, so no marks are counted twice.</p>
-        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <p className="mt-0.5 text-xs text-muted">
+          Each item can count toward one rubric only, so no marks are counted twice. A rubric linked to attendance takes attendance only.
+        </p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {groups.map((g) => (
             <div key={g.type}>
               <p className="text-xs font-semibold text-muted">{LINK_LABEL[g.type]}</p>
@@ -725,18 +736,27 @@ function LinkedDetail({
                   {g.items.map((it) => {
                     const on = rubric.links.some((l) => linkKey(l) === linkKey(it.link));
                     const taken = linkedElsewhere(state, course.id, it.link, rubric.id);
+                    const blocked = byAttendance && it.link.type !== "attendance";
                     return (
                       <li key={linkKey(it.link)}>
-                        <label className={`flex items-start gap-2 text-sm ${taken ? "opacity-60" : "cursor-pointer"}`}>
+                        <label className={`flex items-start gap-2 text-sm ${taken || blocked ? "opacity-60" : "cursor-pointer"}`}>
                           <input
                             type="checkbox"
                             checked={on}
-                            disabled={Boolean(taken)}
+                            disabled={Boolean(taken) || blocked}
                             onChange={() => toggle(it.link)}
                             className="mt-0.5 h-4 w-4 accent-[var(--color-clay)]"
                           />
                           <span>
-                            {it.name} <span className="text-muted">({fmt(it.max)})</span>
+                            {it.link.type === "attendance" ? (
+                              <>
+                                Attendance <span className="text-muted">(% of classes)</span>
+                              </>
+                            ) : (
+                              <>
+                                {it.name} <span className="text-muted">({fmt(it.max)})</span>
+                              </>
+                            )}
                             {taken && <span className="block text-xs text-muted">Already in “{taken.name}”</span>}
                           </span>
                         </label>
@@ -764,8 +784,17 @@ function LinkedDetail({
       {rubric.links.length > 0 && students.length > 0 && (
         <div>
           <p className="mb-2 text-sm text-muted">
-            Rubric marks = marks on linked items ÷ {fmt(totalMax)} × {fmt(rubric.fullMarks)}, rounded to 0.5. An absence counts 0
-            unless you excuse it.
+            {byAttendance ? (
+              <>
+                Rubric marks = (attendance % ÷ 100) × {fmt(rubric.fullMarks)}, to one decimal. For example, 37% attendance gives{" "}
+                {fmt(Math.round(0.37 * rubric.fullMarks * 10) / 10)} of {fmt(rubric.fullMarks)}.
+              </>
+            ) : (
+              <>
+                Rubric marks = (marks on linked items ÷ {fmt(totalMax)}) × {fmt(rubric.fullMarks)}, rounded to 0.5. An absence counts 0
+                unless you excuse it.
+              </>
+            )}
           </p>
           <div className="max-h-[28rem] overflow-auto">
             <table className="w-full text-sm">
@@ -775,7 +804,7 @@ function LinkedDetail({
                   {rubric.links.map((l) => (
                     <th key={linkKey(l)} className={`${thCls} text-right`}>
                       {itemName(state, l)}
-                      <span className="block font-normal">of {fmt(itemMax(state, l))}</span>
+                      <span className="block font-normal">{l.type === "attendance" ? "% of classes" : `of ${fmt(itemMax(state, l))}`}</span>
                     </th>
                   ))}
                   <th className={`${thCls} text-right`}>Rubric marks</th>
@@ -796,7 +825,13 @@ function LinkedDetail({
                         const excused = rubric.excused.some((e) => e.studentId === s.id && e.linkKey === key);
                         return (
                           <td key={key} className={`${tdCls} text-right tabular-nums`}>
-                            {excused ? (
+                            {l.type === "attendance" ? (
+                              got.present ? (
+                                `${fmt(got.obtained)}%`
+                              ) : (
+                                <span className="text-muted">No classes yet</span>
+                              )
+                            ) : excused ? (
                               <button type="button" className={quietBtn} onClick={() => toggleExcuse(s.id, key)} title="Count this item again">
                                 Excused
                               </button>
