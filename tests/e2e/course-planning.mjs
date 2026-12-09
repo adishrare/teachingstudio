@@ -148,6 +148,34 @@ await step("the lesson plan has one row per lecture hour, actual dates from Atte
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/lesson-plan.png`, fullPage: true });
 });
 
+await step("a class day can be deleted (two-step confirmation) and coverage dates follow", async () => {
+  await page.getByRole("button", { name: "Attendance" }).click();
+  await page.getByLabel("Class date").fill("2026-07-27");
+  await page.locator("summary", { hasText: "Topics taught" }).click();
+  await page.getByRole("checkbox", { name: /Sampling theorem/ }).first().check();
+  await page.locator("summary", { hasText: "Topics taught" }).click();
+  await page.getByRole("button", { name: "Add Class Column" }).click();
+  let s = await state();
+  const extra = s.attendanceSessions.find((x) => x.sessionDate === "2026-07-27");
+  assert.ok(extra);
+  assert.equal(s.topics.find((t) => t.id === "top-1").actualDate, "2026-07-27");
+  await page.getByRole("button", { name: /^Delete class on 2026-07-27 at / }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByText(/Every student’s attendance and remarks for that class will be removed/).waitFor();
+  await dlg.getByRole("button", { name: "OK, Continue" }).click();
+  const confirm = dlg.getByRole("button", { name: "OK, Delete Class Day" });
+  assert.equal(await confirm.isDisabled(), true);
+  await dlg.getByLabel("Confirmation code").fill((await dlg.locator(".select-all").innerText()).trim());
+  await confirm.click();
+  await dlg.waitFor({ state: "detached" });
+  s = await state();
+  assert.equal(s.attendanceSessions.filter((x) => x.courseId === COURSE).length, 3);
+  assert.equal(s.attendanceEntries.filter((e) => e.sessionId === extra.id).length, 0);
+  assert.equal(s.topics.find((t) => t.id === "top-1").actualDate, "2026-07-24");
+  assert.equal(await page.getByRole("button", { name: /^Delete class on 2026-07-27/ }).count(), 0);
+  await page.getByRole("button", { name: "Lesson plan" }).click();
+});
+
 await step("printed reports carry the bird watermark and the EduLoom header", async () => {
   await page.evaluate(() => (window.print = () => (window.__printed = (window.__printed ?? 0) + 1)));
   await page.getByRole("button", { name: "Print / PDF" }).click();

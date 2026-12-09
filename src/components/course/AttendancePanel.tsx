@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BarChart3, BookOpen, CheckSquare, Plus, Printer } from "lucide-react";
+import { BarChart3, BookOpen, CheckSquare, Plus, Printer, Trash2 } from "lucide-react";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import { deleteCode } from "@/lib/continuous-assessment";
 import { coveredDates } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
 import { printReport } from "@/components/reports/print";
@@ -36,6 +38,7 @@ export function AttendancePanel({
   const [newTime, setNewTime] = useState(() => slotTimeFor(course, today) ?? nowTime);
   const [newTopics, setNewTopics] = useState<string[]>([]);
   const [editTopicsOf, setEditTopicsOf] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ session: AttendanceSession; code: string } | null>(null);
 
   // Topics that can be chosen: syllabus topics with study material uploaded (3.11, 3.19).
   const materialCounts = materialCountByTopic(state, course.id);
@@ -125,6 +128,19 @@ export function AttendancePanel({
         ],
       });
     }
+  }
+
+  /** Delete one class day with its marks and remarks; topic coverage dates are recalculated (3.11). */
+  function handleDeleteSession(sessionId: string) {
+    onUpdateState(
+      withCoverage({
+        ...state,
+        attendanceSessions: state.attendanceSessions.filter((x) => x.id !== sessionId),
+        attendanceEntries: state.attendanceEntries.filter((e) => e.sessionId !== sessionId),
+      })
+    );
+    if (editTopicsOf === sessionId) setEditTopicsOf(null);
+    setDeleting(null);
   }
 
   function handleMarkAllPresent(sessionId: string, markPresent: boolean) {
@@ -274,9 +290,21 @@ export function AttendancePanel({
                           <span aria-hidden="true" className="relative h-3.5 w-6 rounded-full bg-stone transition-colors peer-checked:bg-slate after:absolute after:left-0.5 after:top-0.5 after:h-2.5 after:w-2.5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-2.5" />
                           All present
                         </label>
-                        <p className="text-[11px] font-bold text-ink dark:text-dark-text">
-                          {fmtShort(s.sessionDate)} · {s.sessionTime}
-                        </p>
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="text-[11px] font-bold text-ink dark:text-dark-text">
+                            {fmtShort(s.sessionDate)} · {s.sessionTime}
+                          </p>
+                          <button
+                            type="button"
+                            data-print-hide
+                            onClick={() => setDeleting({ session: s, code: deleteCode(fmtShort(s.sessionDate)) })}
+                            aria-label={`Delete class on ${s.sessionDate} at ${s.sessionTime}`}
+                            title="Delete this class day"
+                            className="rounded p-0.5 text-muted hover:bg-white hover:text-rose dark:hover:bg-dark-card"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
                           {(s.topicIds ?? []).map((id) => (
                             <span key={id} className="max-w-[9rem] truncate rounded bg-sky-tint px-1.5 py-0.5 text-[10px] font-semibold text-ink" title={topicTitle(id)}>
@@ -447,6 +475,22 @@ export function AttendancePanel({
             </table>
           </div>
         </div>
+      )}
+      {deleting && (
+        <ConfirmDeleteDialog
+          title={`Delete the class on ${fmtShort(deleting.session.sessionDate)}?`}
+          code={deleting.code}
+          confirmLabel="OK, Delete Class Day"
+          message={
+            <>
+              Do you really want to delete the class on <strong>{fmtShort(deleting.session.sessionDate)} at {deleting.session.sessionTime}</strong>?
+              Every student’s attendance and remarks for that class will be removed, attendance percentages will be recalculated
+              {(deleting.session.topicIds ?? []).length ? ", and the lesson plan’s actual dates for its topics will be updated" : ""}. This cannot be undone.
+            </>
+          }
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => handleDeleteSession(deleting.session.id)}
+        />
       )}
     </div>
   );
