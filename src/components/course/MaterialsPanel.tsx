@@ -1,5 +1,6 @@
 "use client";
 
+import { DriveNote } from "@/components/DriveNote";
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -41,7 +42,8 @@ import {
   youtubeThumbnail,
   type TopicNode,
 } from "@/lib/materials";
-import { copyFile, getFile, putFile, saveBlob } from "@/lib/material-storage";
+import { copyFile, getFile, saveBlob, storeFile } from "@/lib/material-storage";
+import { driveCourse } from "@/lib/google-drive";
 import { cleanText, createId, type Course, type MaterialItem, type MaterialText, type MaterialVersion, type MaterialView, type WorkspaceState } from "@/lib/store";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
 import { ClassNoteView } from "@/components/notes/ClassNoteView";
@@ -130,12 +132,12 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
       const version = replace ? Math.max(0, ...replace.versions.map((v) => v.version)) + 1 : 1;
       const path = storagePathFor(course.id, id, version, file.name);
       setJob(key, { stage: "Uploading" });
-      await putFile(path, file, (p) => setJob(key, { progress: p * 0.8 }));
+      const stored = await storeFile(path, file, { onProgress: (p) => setJob(key, { progress: p * 0.8 }), drive: { course: driveCourse(course), kind: "materials", share: true } });
       setJob(key, { stage: "Reading text", progress: 0.85 });
       const ex = await extractMaterialText(file, family);
       const v: MaterialVersion = {
         version,
-        storagePath: path,
+        storagePath: stored,
         fileName: file.name,
         mimeType: mimeOf(file),
         size: file.size,
@@ -274,6 +276,9 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
               ? "Files, links and notes for students, organised by syllabus topic."
               : `${items.length} item${items.length === 1 ? "" : "s"}, ${visibleCount} visible to students. New uploads stay hidden until you show them.`}
           </p>
+          <div className="mt-1">
+            <DriveNote what="files" />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {previous.length > 0 && (
@@ -447,8 +452,17 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
           onCopy={async (fromId, ids) => {
             const { state: next, files } = copyMaterials(state, fromId, course.id, ids, createId);
             const failed: string[] = [];
-            for (const f of files) await copyFile(f.from, f.to).catch(() => failed.push(f.from));
-            onUpdateState(next);
+            const moved = new Map<string, string>();
+            for (const f of files) {
+              await copyFile(f.from, f.to, { course: driveCourse(course), kind: "materials", share: true })
+                .then((to) => to !== f.to && moved.set(f.to, to))
+                .catch(() => failed.push(f.from));
+            }
+            // A Drive file is copied within Drive and gets a new id.
+            const fixed = moved.size
+              ? { ...next, materials: next.materials.map((m) => ({ ...m, versions: m.versions.map((v) => (moved.has(v.storagePath) ? { ...v, storagePath: moved.get(v.storagePath)! } : v)) })) }
+              : next;
+            onUpdateState(fixed);
             setCopyOpen(false);
             if (failed.length) window.alert(`${failed.length} file(s) could not be copied. Upload them again.`);
           }}

@@ -478,6 +478,10 @@ export class WorkspaceSyncer {
     if (this.pending) void this.flush();
   }
 
+  hasPending(): boolean {
+    return this.pending !== null;
+  }
+
   hasUnsavedChanges(): boolean {
     return this.running || this.pending !== null || this.status.kind === "error";
   }

@@ -82,6 +82,18 @@ export function persistWorkspace(next: WorkspaceState): void {
   else saveWorkspaceState(next);
 }
 
+/** Wait until every change is saved to the database. False if saving failed (or took over 30 s). */
+export async function flushWorkspace(): Promise<boolean> {
+  if (!syncer) return true;
+  const s = syncer;
+  for (let i = 0; i < 300 && s.hasUnsavedChanges(); i++) {
+    await s.flush();
+    if (s.hasUnsavedChanges()) await new Promise((r) => setTimeout(r, 100));
+    if (s.status.kind === "error" && !s.hasPending()) break;
+  }
+  return !s.hasUnsavedChanges();
+}
+
 /** Apply live server data (e.g. students' answers) to the saver's baseline so it is not written back. */
 export function mergeRemoteWorkspace(update: (prev: WorkspaceState) => WorkspaceState): void {
   syncer?.mergeRemote(update);

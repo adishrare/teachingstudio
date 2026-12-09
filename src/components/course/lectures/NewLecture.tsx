@@ -6,6 +6,7 @@
  * the other microphones. Each 10-minute part is uploaded as soon as it ends; a part that cannot be
  * uploaded waits in this browser and is retried.
  */
+import { driveCourse } from "@/lib/google-drive";
 import { Bluetooth, Mic, Pause, Play, Square, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { addSegment, createRecording, fmtTime, type Language, type LectureRecording } from "@/lib/class-notes";
@@ -98,7 +99,7 @@ export function NewLecture({
     setPart(idx, { status: "uploading", progress: 0 });
     const job = (async () => {
       try {
-        await addSegment(rec, idx, blob, offsetS, durationS, (f) => setPart(idx, { progress: f }));
+        await addSegment(rec, idx, blob, offsetS, durationS, (f) => setPart(idx, { progress: f }), driveCourse(course));
         setPart(idx, { status: "saved", progress: 1 });
       } catch {
         await savePending({ recordingId: rec.id, courseId: rec.courseId, idx, offsetS, durationS, blob }).catch(() => undefined);
@@ -106,7 +107,7 @@ export function NewLecture({
         // One more try after a short wait (a dropped connection often comes back).
         await new Promise((r) => setTimeout(r, 15000));
         try {
-          await addSegment(rec, idx, blob, offsetS, durationS);
+          await addSegment(rec, idx, blob, offsetS, durationS, undefined, driveCourse(course));
           await removePending(rec.id, idx).catch(() => undefined);
           setPart(idx, { status: "saved", progress: 1 });
         } catch {
