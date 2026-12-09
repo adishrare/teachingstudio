@@ -139,7 +139,7 @@ export default function ProfilePage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="rounded-sm shadow-2xl">
+            <div className="rounded-xl bg-white shadow-2xl">
               <CvDocument profile={p} courses={state.courses} />
             </div>
           </div>
@@ -427,6 +427,22 @@ export default function ProfilePage() {
               5. Contact Details for CV
             </h2>
             <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className="block text-xs font-bold mb-1" htmlFor="cv-designation">Designation</label>
+                <input id="cv-designation" type="text" placeholder="Assistant Professor" value={p.designation ?? ""} onChange={(e) => updateField("designation", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1" htmlFor="cv-phone">Phone</label>
+                <input id="cv-phone" type="tel" placeholder="+91 …" value={p.phone ?? ""} onChange={(e) => updateField("phone", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1" htmlFor="cv-languages">Languages</label>
+                <input id="cv-languages" type="text" placeholder="English (fluent), Bengali (native), Hindi" value={p.languages ?? ""} onChange={(e) => updateField("languages", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-bold mb-1" htmlFor="cv-summary">Professional summary (2–3 sentences at the top of the CV)</label>
+                <textarea id="cv-summary" rows={3} maxLength={800} value={p.summary ?? ""} onChange={(e) => updateField("summary", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" placeholder="Leave empty to have one written from your experience and research areas." />
+              </div>
               <div>
                 <label className="block text-xs font-bold mb-1">Address</label>
                 <input type="text" value={p.address} onChange={(e) => updateField("address", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />

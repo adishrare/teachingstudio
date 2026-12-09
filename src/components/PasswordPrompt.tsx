@@ -30,6 +30,11 @@ export function PasswordButton() {
 export function PasswordPrompt() {
   const [mode, setMode] = useState<null | "set" | "change">(null);
   const [email, setEmail] = useState("");
+  const [hasPassword, setHasPassword] = useState(false);
+  // Decided when the window opens, so saving does not change the window under the user.
+  const [askCurrent, setAskCurrent] = useState(false);
+  const hasPasswordRef = useRef(false);
+  hasPasswordRef.current = hasPassword;
   const [dismissKey, setDismissKey] = useState("");
 
   useEffect(() => {
@@ -41,6 +46,7 @@ export function PasswordPrompt() {
       const user = u.user;
       if (!user || cancelled) return;
       setEmail(user.email ?? "");
+      setHasPassword(user.user_metadata?.password_set === true);
       const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
       // Entries are objects ({ method, timestamp }) or, in older tokens, bare method names.
       const methods = (aal?.currentAuthenticationMethods ?? [])
@@ -62,10 +68,16 @@ export function PasswordPrompt() {
         dismissed,
       });
       if (cancelled) return;
-      if (decision === "mark") await client.auth.updateUser({ data: { password_set: true } });
+      if (decision === "mark") {
+        await client.auth.updateUser({ data: { password_set: true } });
+        if (!cancelled) setHasPassword(true);
+      }
       if (decision === "ask") setMode("set");
     })();
-    const open = () => setMode("change");
+    const open = () => {
+      setAskCurrent(hasPasswordRef.current);
+      setMode("change");
+    };
     window.addEventListener(OPEN_EVENT, open);
     return () => {
       cancelled = true;
@@ -85,10 +97,36 @@ export function PasswordPrompt() {
   }, [mode, dismissKey]);
 
   if (!mode) return null;
-  return <PasswordDialog mode={mode} email={email} onClose={close} />;
+  // Changing an existing password asks for the current one; an account that only used one-time
+  // codes has none, so it simply sets one.
+  return (
+    <PasswordDialog
+      mode={mode === "change" && !askCurrent ? "set" : mode}
+      fromButton={mode === "change"}
+      needsCurrent={mode === "change" && askCurrent}
+      email={email}
+      onClose={close}
+      onSaved={() => setHasPassword(true)}
+    />
+  );
 }
 
-export function PasswordDialog({ mode, email, onClose }: { mode: "set" | "change"; email: string; onClose: () => void }) {
+export function PasswordDialog({
+  mode,
+  email,
+  onClose,
+  needsCurrent = false,
+  fromButton = false,
+  onSaved,
+}: {
+  mode: "set" | "change";
+  email: string;
+  onClose: () => void;
+  needsCurrent?: boolean;
+  fromButton?: boolean;
+  onSaved?: () => void;
+}) {
+  const [current, setCurrent] = useState("");
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
@@ -106,15 +144,26 @@ export function PasswordDialog({ mode, email, onClose }: { mode: "set" | "change
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (needsCurrent && !current) return setError("Enter your current password.");
     const problem = validateNewPassword(pw, confirm, email);
     if (problem) return setError(problem);
+    if (needsCurrent && pw === current) return setError("Choose a password different from your current one.");
     const client = getSupabaseClient();
     if (!client) return;
     setBusy(true);
     setError("");
+    if (needsCurrent) {
+      // Check the current password with Supabase before changing it.
+      const { error: wrong } = await client.auth.signInWithPassword({ email, password: current });
+      if (wrong) {
+        setBusy(false);
+        return setError(/invalid|credentials/i.test(wrong.message) ? "The current password is not correct." : passwordErrorMessage(wrong));
+      }
+    }
     const { error: err } = await client.auth.updateUser({ password: pw, data: { password_set: true } });
     setBusy(false);
     if (err) return setError(passwordErrorMessage(err));
+    onSaved?.();
     setDone(true);
     setTimeout(onClose, 1800);
   }
@@ -130,8 +179,10 @@ export function PasswordDialog({ mode, email, onClose }: { mode: "set" | "change
           </h2>
           <p className="mt-1 text-sm text-muted">
             {mode === "set"
-              ? "You signed in with a one-time code. Set a password so next time you can sign in with your email and password. Codes will still work."
-              : `For ${email}. Next time, sign in with your email and this password.`}
+              ? fromButton
+                ? `For ${email}. You have signed in with one-time codes so far; set a password to sign in with it next time. Codes will still work.`
+                : "You signed in with a one-time code. Set a password so next time you can sign in with your email and password. Codes will still work."
+              : `For ${email}. Enter your current password, then the new one twice.`}
           </p>
         </div>
         {done ? (
@@ -140,10 +191,23 @@ export function PasswordDialog({ mode, email, onClose }: { mode: "set" | "change
           </p>
         ) : (
           <>
+            {needsCurrent && (
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Current password</span>
+                <input
+                  ref={first}
+                  type={show ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                  className={input}
+                />
+              </label>
+            )}
             <label className="block space-y-1 text-sm font-medium">
               <span>New password</span>
               <input
-                ref={first}
+                ref={needsCurrent ? undefined : first}
                 type={show ? "text" : "password"}
                 autoComplete="new-password"
                 value={pw}
@@ -152,7 +216,7 @@ export function PasswordDialog({ mode, email, onClose }: { mode: "set" | "change
               />
             </label>
             <label className="block space-y-1 text-sm font-medium">
-              <span>Type it again</span>
+              <span>Re-enter new password</span>
               <input type={show ? "text" : "password"} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={input} />
             </label>
             <div className="flex items-center justify-between gap-3 text-xs text-muted">
@@ -168,7 +232,7 @@ export function PasswordDialog({ mode, email, onClose }: { mode: "set" | "change
             )}
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-semibold text-muted hover:bg-mist hover:text-ink">
-                {mode === "set" ? "Not now" : "Cancel"}
+                {mode === "set" && !fromButton ? "Not now" : "Cancel"}
               </button>
               <button type="submit" disabled={busy} className="rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
                 {busy ? "Saving…" : "Save password"}
