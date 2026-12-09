@@ -524,7 +524,7 @@ export interface MaterialView {
 }
 
 /** Kinds of record that go to the Trash when deleted (kept for TRASH_DAYS, then removed for good). */
-export type TrashKind = "attendance_day" | "topic" | "all_topics" | "program_outcome" | "attainment_action" | "rubric" | "material" | "material_topic";
+export type TrashKind = "attendance_day" | "topic" | "all_topics" | "program_outcome" | "attainment_action" | "rubric" | "material" | "material_topic" | "test";
 
 /**
  * A deleted item waiting in the Trash. `records` holds the removed records by collection, exactly as they
