@@ -10,7 +10,7 @@ import { useMemo } from "react";
 import { coveredDates, generateLessonPlanDates, lessonPlan, type TopicPlan } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
 import { type Course, type WorkspaceState } from "@/lib/store";
-import { printReport } from "@/components/reports/print";
+import { preparedBy, printReport } from "@/components/reports/print";
 import { primaryBtn, secondaryBtn } from "./ui";
 
 export const fmtDay = (iso?: string) =>
@@ -67,7 +67,7 @@ export function LessonPlanPanel({ course, state, onUpdateState }: { course: Cour
           <button type="button" onClick={saveExpectedDates} disabled={!courseTopics.length || !course.weeklySchedule.length} className={secondaryBtn}>
             <RefreshCw className="h-4 w-4" /> Update dates
           </button>
-          <button type="button" onClick={() => printReport("lesson-plan-report")} disabled={!courseTopics.length} className={primaryBtn}>
+          <button type="button" onClick={() => printReport("lesson-plan-report", { preparedBy: preparedBy(state.profile) })} disabled={!courseTopics.length} className={primaryBtn}>
             <Printer className="h-4 w-4" /> Print / PDF
           </button>
         </div>

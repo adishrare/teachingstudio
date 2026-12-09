@@ -5,7 +5,7 @@ import { BarChart3, BookOpen, CheckSquare, Plus, Printer, Trash2 } from "lucide-
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { coveredDates } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
-import { printReport } from "@/components/reports/print";
+import { preparedBy, printReport } from "@/components/reports/print";
 import {
   cleanText,
   createId,
@@ -401,7 +401,7 @@ export function AttendancePanel({
               </button>
               <button
                 type="button"
-                onClick={() => printReport("attendance-report", { title: "Attendance report", subtitle: `${course.code} · ${course.name}` })}
+                onClick={() => printReport("attendance-report", { title: "Attendance report", subtitle: `${course.code} · ${course.name}`, preparedBy: preparedBy(state.profile) })}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-3.5 py-1.5 text-xs font-bold text-white"
               >
                 <Printer className="h-3.5 w-3.5" /> Export / Print PDF
