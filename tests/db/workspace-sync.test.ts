@@ -131,6 +131,13 @@ function buildWorkspace(): WorkspaceState {
       { id: m3, courseId: course, kind: "note", title: "ROC summary", topicIds: [topic], noteText: "ROC excludes poles; $|z|>r$.", versions: [], currentVersion: 0, visibility: "hidden", allowDownload: true, sortOrder: 3, createdAt: "2026-07-20T04:32:00.000Z" },
     ],
     materialTexts: [{ materialId: m1, version: 1, pages: ["Slide 1: Z-transform", "Slide 2: ROC"] }],
+    trash: [
+      {
+        id: "bbbbbbbb-0000-4000-8000-000000000001", courseId: course, kind: "material_topic", label: "Material topic: Week 9",
+        deletedAt: "2026-12-08T06:00:00.000Z", records: { materialTopics: [{ id: "mt9", courseId: course, title: "Week 9", sortOrder: 9 }] },
+        links: { materialTopicId: "mt9", materialIds: [m2] }, files: ["c/old.pdf"],
+      },
+    ],
     profile: { ...structuredClone(EMPTY_WORKSPACE.profile), fullName: "Dr Teacher", email: "t1@institute.edu.in", department: "ECE", patents: "Patent A\nPatent B", guidingPhd: true, phdGuidanceDetails: "2 scholars", orcid: "0000-0001" },
   };
 }
@@ -165,6 +172,7 @@ function normalise(ws: WorkspaceState) {
     materialTopics: ws.materialTopics,
     materials: sortBy(ws.materials.map(({ createdAt: _c, ...r }) => ({ ...r, topicIds: [...r.topicIds].sort() })), (x) => x.title),
     materialTexts: ws.materialTexts,
+    trash: ws.trash,
     profile: ws.profile,
   };
 }
@@ -269,5 +277,23 @@ d("workspace sync (src/lib/sync) against real PostgreSQL", () => {
     await saveWorkspaceDiff(client, withAnswer, { ...withAnswer, caResponses: [] }, { userId: teacherId });
     const n = await db.query("select count(*)::int as n from public.ca_responses");
     expect(n.rows[0].n).toBe(1);
+  });
+
+  it("still saves (and loads) when migration 014 has not been run: the Trash is skipped", async () => {
+    const client = fakeSupabase(db, teacherId);
+    const before = await loadWorkspaceFromSupabase(client, teacherId);
+    await db.query("drop table public.trash_items");
+    await db.query("notify pgrst, 'reload schema'");
+    await new Promise((r) => setTimeout(r, 500));
+    const topic = before.topics[0]!;
+    const after = {
+      ...before,
+      topics: before.topics.filter((t) => t.id !== topic.id),
+      trash: [{ id: id(), courseId: topic.courseId, kind: "topic" as const, label: topic.title, deletedAt: new Date().toISOString(), records: { topics: [topic] }, files: [] }],
+    };
+    await saveWorkspaceDiff(client, before, after, { userId: teacherId });
+    const reloaded = await loadWorkspaceFromSupabase(client, teacherId);
+    expect(reloaded.topics.some((t) => t.id === topic.id)).toBe(false);
+    expect(reloaded.trash).toEqual([]);
   });
 });

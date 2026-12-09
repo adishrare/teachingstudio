@@ -2,8 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { BarChart3, BookOpen, CheckSquare, Plus, Printer, Trash2 } from "lucide-react";
-import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
-import { deleteCode } from "@/lib/continuous-assessment";
+import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { coveredDates } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
 import { printReport } from "@/components/reports/print";
@@ -38,7 +37,6 @@ export function AttendancePanel({
   const [newTime, setNewTime] = useState(() => slotTimeFor(course, today) ?? nowTime);
   const [newTopics, setNewTopics] = useState<string[]>([]);
   const [editTopicsOf, setEditTopicsOf] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<{ session: AttendanceSession; code: string } | null>(null);
 
   // Topics that can be chosen: syllabus topics with study material uploaded (3.11, 3.19).
   const materialCounts = materialCountByTopic(state, course.id);
@@ -130,17 +128,20 @@ export function AttendancePanel({
     }
   }
 
-  /** Delete one class day with its marks and remarks; topic coverage dates are recalculated (3.11). */
-  function handleDeleteSession(sessionId: string) {
-    onUpdateState(
-      withCoverage({
-        ...state,
-        attendanceSessions: state.attendanceSessions.filter((x) => x.id !== sessionId),
-        attendanceEntries: state.attendanceEntries.filter((e) => e.sessionId !== sessionId),
-      })
-    );
-    if (editTopicsOf === sessionId) setEditTopicsOf(null);
-    setDeleting(null);
+  /** Move one class day, with its marks and remarks, to the Trash; coverage dates are recalculated (3.11). */
+  function handleDeleteSession(s: AttendanceSession) {
+    const { state: next, item } = moveToTrash(state, {
+      kind: "attendance_day",
+      label: `Class on ${fmtShort(s.sessionDate)} at ${s.sessionTime}${s.labGroupLabel ? ` (${s.labGroupLabel})` : ""}`,
+      courseId: course.id,
+      take: {
+        attendanceSessions: (x: AttendanceSession) => x.id === s.id,
+        attendanceEntries: (e: AttendanceEntry) => e.sessionId === s.id,
+      },
+    });
+    onUpdateState(withCoverage(next));
+    if (editTopicsOf === s.id) setEditTopicsOf(null);
+    announceTrashed(item);
   }
 
   function handleMarkAllPresent(sessionId: string, markPresent: boolean) {
@@ -297,9 +298,9 @@ export function AttendancePanel({
                           <button
                             type="button"
                             data-print-hide
-                            onClick={() => setDeleting({ session: s, code: deleteCode(fmtShort(s.sessionDate)) })}
+                            onClick={() => handleDeleteSession(s)}
                             aria-label={`Delete class on ${s.sessionDate} at ${s.sessionTime}`}
-                            title="Delete this class day"
+                            title="Move this class day to the Trash"
                             className="rounded p-0.5 text-muted hover:bg-white hover:text-rose dark:hover:bg-dark-card"
                           >
                             <Trash2 className="h-3 w-3" />
@@ -475,22 +476,6 @@ export function AttendancePanel({
             </table>
           </div>
         </div>
-      )}
-      {deleting && (
-        <ConfirmDeleteDialog
-          title={`Delete the class on ${fmtShort(deleting.session.sessionDate)}?`}
-          code={deleting.code}
-          confirmLabel="OK, Delete Class Day"
-          message={
-            <>
-              Do you really want to delete the class on <strong>{fmtShort(deleting.session.sessionDate)} at {deleting.session.sessionTime}</strong>?
-              Every student’s attendance and remarks for that class will be removed, attendance percentages will be recalculated
-              {(deleting.session.topicIds ?? []).length ? ", and the lesson plan’s actual dates for its topics will be updated" : ""}. This cannot be undone.
-            </>
-          }
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => handleDeleteSession(deleting.session.id)}
-        />
       )}
     </div>
   );

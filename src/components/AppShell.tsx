@@ -3,7 +3,7 @@
 import { BrandMark } from "./BrandMark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User, Trash2 } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
 import { PasswordButton, PasswordPrompt } from "./PasswordPrompt";
 import { clearSessionAndCache } from "@/lib/store";
@@ -75,6 +75,15 @@ export function AppShell({
             >
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+
+            <Link
+              href="/trash/"
+              aria-label="Trash"
+              title="Trash: deleted items, kept for 7 days"
+              className="rounded-lg p-2 text-muted hover:bg-mist hover:text-ink dark:text-dark-text dark:hover:bg-dark-bg"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Link>
 
             <Link
               href="/profile/"

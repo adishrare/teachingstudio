@@ -46,6 +46,8 @@ import { LectureNotesPanel } from "@/components/course/LectureNotesPanel";
 import { StudentRoster } from "@/components/course/StudentRoster";
 import { CourseOverview } from "@/components/course/CourseOverview";
 import { ForumView } from "@/components/ForumView";
+import { TrashToast } from "@/components/TrashToast";
+import { restoreFromTrash } from "@/lib/trash";
 import { forumBackend } from "@/lib/forum-backend";
 
 // Sections still being built are listed under "Coming soon" and cannot be opened.
@@ -689,6 +691,7 @@ function CourseWorkspaceInner() {
           )}
         </section>
       </div>
+      <TrashToast onUndo={(id) => applyUpdate((prev) => restoreFromTrash(prev, id).state)} />
     </AppShell>
   );
 }

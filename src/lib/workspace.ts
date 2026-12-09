@@ -9,6 +9,8 @@ import { useEffect, useState } from "react";
 import { getSupabaseClient, isSupabaseConfigured } from "./supabase";
 import { getDemoSession, loadWorkspaceState, saveWorkspaceState, type WorkspaceState } from "./store";
 import { WorkspaceSyncer, loadWorkspaceFromSupabase, type SaveStatus } from "./sync/workspace-sync";
+import { removeFiles } from "./material-storage";
+import { purgeExpired } from "./trash";
 
 export type AppRole = "teacher" | "student" | "dept_admin" | "nba_coordinator" | "institute_admin";
 
@@ -51,9 +53,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   return { id: "local-preview", email: demo.email, fullName: demo.fullName, role: demo.role as AppRole, local: true };
 }
 
-/** Load the signed-in teacher's workspace. */
+/** Load the signed-in teacher's workspace. Trash items older than 7 days are removed for good here. */
 export async function loadWorkspace(user: CurrentUser): Promise<WorkspaceState> {
-  if (user.local) return loadWorkspaceState();
+  if (user.local) return emptyExpiredTrash(loadWorkspaceState());
   const client = getSupabaseClient()!;
   const state = await loadWorkspaceFromSupabase(client, user.id);
   if (!state.profile.email) state.profile.email = user.email;
@@ -63,7 +65,15 @@ export async function loadWorkspace(user: CurrentUser): Promise<WorkspaceState> 
   } else {
     syncer.resetBaseline(state);
   }
-  return state;
+  return emptyExpiredTrash(state);
+}
+
+function emptyExpiredTrash(state: WorkspaceState): WorkspaceState {
+  const purged = purgeExpired(state);
+  if (!purged) return state;
+  persistWorkspace(purged.state);
+  if (purged.files.length) void removeFiles(purged.files).catch(() => undefined);
+  return purged.state;
 }
 
 /** Save the whole workspace; only the differences reach the database. */

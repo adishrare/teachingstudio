@@ -183,3 +183,18 @@ lesson plan uses them to fill each lecture hour's actual date, and to show extra
 "Extended / remedial". Run it after 012 the same way (GitHub, **Raw**, copy, **SQL Editor**, **Run**).
 It is safe to run again. Until it is run, attendance works as before, but choosing topics for a class
 cannot be saved (the app says so).
+
+# Applying migration 014 (Trash)
+
+Migration `014_trash.sql` adds the Trash. Items deleted without the two-step confirmation (an attendance
+day, a syllabus topic, a PO/PSO, an attainment action, a rubric, a study material or a material topic) are
+kept for 7 days and can be restored from **Trash** (the bin icon at the top of every page). After 7 days
+they are deleted for good, together with any files. Run it after 013 the same way (GitHub, **Raw**, copy,
+**SQL Editor**, **Run**). It is safe to run again.
+
+The migration also schedules a daily clean-up at 02:15 IST with Supabase's free **pg_cron** extension.
+If the SQL Editor reports that pg_cron is not available, enable it under **Database → Extensions →
+pg_cron** and run the migration again; the app also removes old items whenever a teacher opens it.
+
+Until it is run, deleting still works and saves, but deleted items can be restored only in the browser
+where they were deleted.

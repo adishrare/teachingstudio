@@ -1,5 +1,6 @@
 "use client";
 
+import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -40,8 +41,8 @@ import {
   youtubeThumbnail,
   type TopicNode,
 } from "@/lib/materials";
-import { copyFile, getFile, putFile, removeFiles, saveBlob } from "@/lib/material-storage";
-import { cleanText, createId, type Course, type MaterialItem, type MaterialVersion, type WorkspaceState } from "@/lib/store";
+import { copyFile, getFile, putFile, saveBlob } from "@/lib/material-storage";
+import { cleanText, createId, type Course, type MaterialItem, type MaterialText, type MaterialVersion, type MaterialView, type WorkspaceState } from "@/lib/store";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
 import { ClassNoteView } from "@/components/notes/ClassNoteView";
 import { classNoteBody, isClassNoteText } from "@/lib/class-notes";
@@ -192,14 +193,22 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
   }
 
   async function remove(m: MaterialItem) {
-    if (!window.confirm(`Delete "${m.title}"? Students will no longer see it.`)) return;
-    onApply((prev) => ({
-      ...prev,
-      materials: prev.materials.filter((x) => x.id !== m.id),
-      materialTexts: prev.materialTexts.filter((t) => t.materialId !== m.id),
-      materialViews: prev.materialViews.filter((v) => v.materialId !== m.id),
-    }));
-    await removeFiles(m.versions.map((v) => v.storagePath)).catch(() => undefined);
+    // Students stop seeing it at once; the file stays in storage until the Trash item is removed for good.
+    const opts = {
+      id: createId(),
+      kind: "material" as const,
+      label: m.title,
+      courseId: course.id,
+      take: {
+        materials: (x: MaterialItem) => x.id === m.id,
+        materialTexts: (t: MaterialText) => t.materialId === m.id,
+        materialViews: (v: MaterialView) => v.materialId === m.id,
+      },
+      files: m.versions.map((v) => v.storagePath).filter(Boolean),
+    };
+    const { item } = moveToTrash(state, opts);
+    onApply((prev) => moveToTrash(prev, opts).state);
+    announceTrashed(item);
   }
 
   function addTopic(e: React.FormEvent) {
@@ -212,13 +221,17 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
   }
 
   function removeTopic(t: TopicNode) {
-    const count = itemsForTopic(state, course.id, t.id).length;
-    if (!window.confirm(count ? `Remove the topic "${t.title}"? Its ${count} item(s) move to Unsorted unless they are under another topic.` : `Remove "${t.title}"?`)) return;
-    onUpdateState({
-      ...state,
-      materialTopics: state.materialTopics.filter((x) => x.id !== t.id),
-      materials: state.materials.map((m) => ({ ...m, topicIds: m.topicIds.filter((id) => id !== t.id) })),
+    // Its items move to Unsorted (unless filed under another topic); Restore files them back here.
+    const filed = state.materials.filter((m) => m.topicIds.includes(t.id)).map((m) => m.id);
+    const r = moveToTrash(state, {
+      kind: "material_topic",
+      label: `Material topic: ${t.title}`,
+      courseId: course.id,
+      take: { materialTopics: (x: { id: string }) => x.id === t.id },
+      links: { materialTopicId: t.id, materialIds: filed },
     });
+    onUpdateState({ ...r.state, materials: r.state.materials.map((m) => ({ ...m, topicIds: m.topicIds.filter((id) => id !== t.id) })) });
+    announceTrashed(r.item);
   }
 
   const rowProps = { state, openId, setOpenId, onOpen: openItem, onPatch: patch, onRemove: remove, onReplace: (m: MaterialItem, f: File) => uploadOne(f, UNSORTED, m.sortOrder, m) };
