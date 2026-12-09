@@ -170,13 +170,18 @@ await step("the CV previews in an academic layout and prints without watermark o
   await page.goto(`${BASE}/profile/`);
   await page.evaluate(() => (window.print = () => (window.__printed = 1)));
   await page.getByRole("button", { name: "Preview CV" }).click();
-  await page.getByRole("dialog", { name: "CV preview" }).getByRole("article").waitFor();
+  const dlg = page.getByRole("dialog", { name: "CV preview" });
+  await dlg.getByRole("article").waitFor();
+  await dlg.getByRole("radio", { name: /Espresso/ }).click();
+  assert.equal(await dlg.locator("article.cvt-espresso").count(), 1);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("ts_workspace_state_v1") || "{}").profile?.cvTheme);
+  assert.equal(saved, "espresso");
   await page.getByRole("button", { name: "Print / Save PDF", exact: true }).click();
   await page.waitForFunction(() => window.__printed === 1);
   const r = await page.evaluate(() => ({
     watermark: document.querySelectorAll("#print-root .print-watermark").length,
     header: document.querySelectorAll("#print-root .print-head").length,
-    cv: document.querySelectorAll("#print-root .cvx").length,
+    cv: document.querySelectorAll("#print-root .cvt.cvt-espresso").length,
   }));
   assert.deepEqual(r, { watermark: 0, header: 0, cv: 1 });
 });

@@ -932,6 +932,7 @@ export function profileToRow(p: TeacherProfile): Row {
       phone: p.phone ?? "",
       languages: p.languages ?? "",
       summary: p.summary ?? "",
+      cvTheme: p.cvTheme ?? "",
     },
   };
 }
@@ -984,5 +985,6 @@ export function profileFromRow(r: Row): TeacherProfile {
     ...(contact.phone ? { phone: str(contact.phone) } : {}),
     ...(contact.languages ? { languages: str(contact.languages) } : {}),
     ...(contact.summary ? { summary: str(contact.summary) } : {}),
+    ...(contact.cvTheme ? { cvTheme: str(contact.cvTheme) } : {}),
   };
 }
