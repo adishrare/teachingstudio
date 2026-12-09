@@ -166,10 +166,14 @@ export function parseModelJson(text: string): unknown {
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void };
 
 /** Map COs to topics (3.10.3): the AI proposes, the teacher checks and changes by clicking. */
-export const CO_MAP_PROMPT = `You map an engineering course's topics to its Course Outcomes (COs).
-For each topic choose the CO or COs (usually one, at most three) whose statement the topic directly serves.
-Use only the CO codes given. Every topic gets at least one CO. Follow the teacher's instruction if one is given.
-Reply with JSON only: {"map": [{"t": <topic number>, "co": ["CO1"]}]}`;
+export const CO_MAP_PROMPT = `You map an engineering course's topics to its Course Outcomes (COs), as a teacher would for NBA.
+For EVERY topic, check EVERY CO in turn and ask: does a student need this topic to achieve this CO?
+Rate each CO the topic serves: 3 = the CO is mainly about this topic; 2 = the topic is clearly needed for the CO
+(for example a concept CO and the CO that applies, analyses or designs with that concept); 1 = only a slight link.
+Do not stop at the first match: a topic commonly serves two or more COs. Give a single CO only when no other CO
+really uses the topic. Do not give every CO to every topic either. Use only the CO codes given; every topic gets at
+least one CO rated 2 or 3. Follow the teacher's instruction if one is given.
+Reply with JSON only: {"map": [{"t": <topic number>, "co": [{"c": "CO1", "w": 3}, {"c": "CO3", "w": 2}]}]}`;
 
 export interface CoMapInput {
   topics: { title: string; module?: string }[];
@@ -183,7 +187,10 @@ export function buildCoMapPrompt(i: CoMapInput): string {
   return [`COURSE OUTCOMES\n${cos}`, `TOPICS\n${topics}`, i.instruction ? `TEACHER'S INSTRUCTION\n${clean(i.instruction, 600)}` : ""].filter(Boolean).join("\n\n");
 }
 
-/** Keep only valid topic numbers and known CO codes; at most three COs per topic. */
+/**
+ * Keep only valid topic numbers and known CO codes. Each CO comes rated 1–3 ({"c","w"}); a topic keeps
+ * every CO rated 2 or 3, strongest first (if all are rated 1, the strongest one). Plain codes count as 3.
+ */
 export function normaliseCoMap(raw: unknown, topicCount: number, codes: string[]): Record<number, string[]> {
   const known = new Map(codes.map((c) => [c.toUpperCase().replace(/\s+/g, ""), c]));
   const out: Record<number, string[]> = {};
@@ -192,11 +199,19 @@ export function normaliseCoMap(raw: unknown, topicCount: number, codes: string[]
   for (const e of list) {
     const t = Number((e as { t?: unknown })?.t);
     if (!Number.isInteger(t) || t < 1 || t > topicCount) continue;
-    const cos = ((e as { co?: unknown })?.co ?? []) as unknown[];
-    const picked = (Array.isArray(cos) ? cos : [cos])
-      .map((c) => known.get(String(c).toUpperCase().replace(/\s+/g, "")))
-      .filter((c): c is string => Boolean(c));
-    if (picked.length) out[t - 1] = [...new Set(picked)].slice(0, 3);
+    const given = (e as { co?: unknown })?.co ?? [];
+    const best = new Map<string, number>();
+    for (const item of Array.isArray(given) ? given : [given]) {
+      const obj = item !== null && typeof item === "object" ? (item as { c?: unknown; co?: unknown; w?: unknown }) : null;
+      const code = known.get(String(obj ? (obj.c ?? obj.co) : item).toUpperCase().replace(/\s+/g, ""));
+      if (!code) continue;
+      const w = obj ? Math.min(3, Math.max(1, Math.round(Number(obj.w)) || 2)) : 3;
+      best.set(code, Math.max(best.get(code) ?? 0, w));
+    }
+    const ranked = [...best.entries()].sort((a, b) => b[1] - a[1]);
+    const kept = ranked.filter(([, w]) => w >= 2).map(([c]) => c);
+    if (kept.length) out[t - 1] = kept;
+    else if (ranked[0]) out[t - 1] = [ranked[0][0]];
   }
   return out;
 }
