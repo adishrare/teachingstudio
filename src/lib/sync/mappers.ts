@@ -924,7 +924,15 @@ export function profileToRow(p: TeacherProfile): Row {
     consultancy: nul(p.consultancyWork),
     reviewer_roles: nul(p.reviewerEditorialRoles),
     projects_supervised: p.projectsSupervised ?? "",
-    cv_contact: { address: p.address ?? "", linkedinUrl: p.linkedinUrl ?? "", personalWebsite: p.personalWebsite ?? "" },
+    cv_contact: {
+      address: p.address ?? "",
+      linkedinUrl: p.linkedinUrl ?? "",
+      personalWebsite: p.personalWebsite ?? "",
+      designation: p.designation ?? "",
+      phone: p.phone ?? "",
+      languages: p.languages ?? "",
+      summary: p.summary ?? "",
+    },
   };
 }
 
@@ -972,5 +980,9 @@ export function profileFromRow(r: Row): TeacherProfile {
     address: str(contact.address),
     linkedinUrl: str(contact.linkedinUrl),
     personalWebsite: str(contact.personalWebsite),
+    ...(contact.designation ? { designation: str(contact.designation) } : {}),
+    ...(contact.phone ? { phone: str(contact.phone) } : {}),
+    ...(contact.languages ? { languages: str(contact.languages) } : {}),
+    ...(contact.summary ? { summary: str(contact.summary) } : {}),
   };
 }

@@ -50,7 +50,7 @@ async function signedIn(method, metadata = {}) {
     sub: USER_ID, email: EMAIL, role: "authenticated", aud: "authenticated", exp: now + 3600, iat: now, aal: "aal1",
     amr: [{ method, timestamp: now }], session_id: "s1",
   })}.sig`;
-  const state = { metadata: { ...metadata }, updates: [] };
+  const state = { metadata: { ...metadata }, updates: [], checks: [] };
   const user = () => ({ id: USER_ID, aud: "authenticated", role: "authenticated", email: EMAIL, user_metadata: state.metadata, app_metadata: { provider: "email" } });
   await page.route(`${SB}/**`, async (route) => {
     const req = route.request();
@@ -58,6 +58,12 @@ async function signedIn(method, metadata = {}) {
     const send = (body, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
     if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (url.pathname === "/auth/v1/user" && req.method() === "GET") return send(user());
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+      const b = JSON.parse(req.postData() ?? "{}");
+      state.checks.push(b);
+      if (b.password !== "Signals#2026") return send({ code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400);
+      return send({ access_token: jwt, token_type: "bearer", expires_in: 3600, expires_at: now + 3600, refresh_token: "r2", user: user() });
+    }
     if (url.pathname === "/auth/v1/user" && req.method() === "PUT") {
       const body = JSON.parse(req.postData() ?? "{}");
       state.updates.push(body);
@@ -97,20 +103,20 @@ await step("after an OTP sign-in with no password, the window asks; weak and mis
   const dialog = page.getByRole("dialog", { name: "Set a password" });
   await dialog.waitFor();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/set-password.png` });
-  await dialog.getByLabel("New password").fill("short");
-  await dialog.getByLabel("Type it again").fill("short");
+  await dialog.getByLabel("New password", { exact: true }).fill("short");
+  await dialog.getByLabel("Re-enter new password").fill("short");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByRole("alert").getByText("Use at least 8 characters.").waitFor();
-  await dialog.getByLabel("New password").fill("Filters2026");
-  await dialog.getByLabel("Type it again").fill("Filters2025");
+  await dialog.getByLabel("New password", { exact: true }).fill("Filters2026");
+  await dialog.getByLabel("Re-enter new password").fill("Filters2025");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText("The two passwords do not match.").waitFor();
-  await dialog.getByLabel("New password").fill("Password1");
-  await dialog.getByLabel("Type it again").fill("Password1");
+  await dialog.getByLabel("New password", { exact: true }).fill("Password1");
+  await dialog.getByLabel("Re-enter new password").fill("Password1");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText(/too easy to guess/).waitFor();
-  await dialog.getByLabel("New password").fill("Filters#2026");
-  await dialog.getByLabel("Type it again").fill("Filters#2026");
+  await dialog.getByLabel("New password", { exact: true }).fill("Filters#2026");
+  await dialog.getByLabel("Re-enter new password").fill("Filters#2026");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText("Password saved.").waitFor();
   await dialog.waitFor({ state: "detached", timeout: 5000 });
@@ -134,14 +140,42 @@ await step("Not now: not asked again during this sign-in, even on another page",
   await ctx.close();
 });
 
-await step("the top-bar Password button changes the password at any time", async () => {
+await step("the top-bar Password button asks for the current password, then the new one twice", async () => {
   const { page, state, ctx } = await signedIn("oauth", { password_set: true });
   await page.goto(`${BASE}/dashboard/`);
   await page.getByRole("button", { name: "Set or change password" }).click();
   const dialog = page.getByRole("dialog", { name: "Change your password" });
-  await dialog.getByText(`For ${EMAIL}.`).waitFor();
-  await dialog.getByLabel("New password").fill("Signals#2027");
-  await dialog.getByLabel("Type it again").fill("Signals#2027");
+  await dialog.getByText(`For ${EMAIL}. Enter your current password, then the new one twice.`).waitFor();
+  await dialog.getByLabel("New password", { exact: true }).fill("Signals#2027");
+  await dialog.getByLabel("Re-enter new password").fill("Signals#2027");
+  await dialog.getByRole("button", { name: "Save password" }).click();
+  await dialog.getByText("Enter your current password.").waitFor();
+  await dialog.getByLabel("Current password").fill("Wrong#2026");
+  await dialog.getByRole("button", { name: "Save password" }).click();
+  await dialog.getByText("The current password is not correct.").waitFor();
+  assert.equal(state.updates.filter((u) => u.password).length, 0, "nothing is changed after a wrong current password");
+  assert.deepEqual(state.checks.at(-1), { email: EMAIL, password: "Wrong#2026", gotrue_meta_security: {} });
+  await dialog.getByLabel("Current password").fill("Signals#2026");
+  await dialog.getByLabel("New password", { exact: true }).fill("Signals#2026");
+  await dialog.getByLabel("Re-enter new password").fill("Signals#2026");
+  await dialog.getByRole("button", { name: "Save password" }).click();
+  await dialog.getByText("Choose a password different from your current one.").waitFor();
+  await dialog.getByLabel("New password", { exact: true }).fill("Signals#2027");
+  await dialog.getByLabel("Re-enter new password").fill("Signals#2027");
+  await dialog.getByRole("button", { name: "Save password" }).click();
+  await dialog.getByText("Password saved.").waitFor();
+  assert.equal(state.updates.at(-1).password, "Signals#2027");
+  await ctx.close();
+});
+
+await step("an account that has only used one-time codes sets a password from the button (no current one to ask)", async () => {
+  const { page, state, ctx } = await signedIn("oauth");
+  await page.goto(`${BASE}/dashboard/`);
+  await page.getByRole("button", { name: "Set or change password" }).click();
+  const dialog = page.getByRole("dialog", { name: "Set a password" });
+  assert.equal(await dialog.getByLabel("Current password").count(), 0);
+  await dialog.getByLabel("New password", { exact: true }).fill("Signals#2027");
+  await dialog.getByLabel("Re-enter new password").fill("Signals#2027");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText("Password saved.").waitFor();
   assert.equal(state.updates.at(-1).password, "Signals#2027");

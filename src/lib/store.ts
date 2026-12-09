@@ -129,6 +129,11 @@ export interface TeacherProfile {
   address: string;
   linkedinUrl: string;
   personalWebsite: string;
+  /** CV header and sidebar (optional): e.g. "Assistant Professor", a phone number, languages, a short summary. */
+  designation?: string;
+  phone?: string;
+  languages?: string;
+  summary?: string;
 }
 
 export interface SyllabusDoc {

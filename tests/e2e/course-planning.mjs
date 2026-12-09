@@ -176,7 +176,7 @@ await step("the CV previews in an academic layout and prints without watermark o
   const r = await page.evaluate(() => ({
     watermark: document.querySelectorAll("#print-root .print-watermark").length,
     header: document.querySelectorAll("#print-root .print-head").length,
-    cv: document.querySelectorAll("#print-root .cv-doc").length,
+    cv: document.querySelectorAll("#print-root .cvx").length,
   }));
   assert.deepEqual(r, { watermark: 0, header: 0, cv: 1 });
 });
