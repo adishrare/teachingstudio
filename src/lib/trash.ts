@@ -29,6 +29,7 @@ export const TRASH_KIND_LABEL: Record<TrashKind, string> = {
   rubric: "Rubric",
   material: "Study material",
   material_topic: "Material topic",
+  test: "Test",
 };
 
 type Take = Partial<Record<TrashCollection, (x: never) => boolean>>;

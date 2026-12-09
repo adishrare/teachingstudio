@@ -204,3 +204,9 @@ where they were deleted.
 Migration `015_paid_transcription.sql` lets the AI usage meter count minutes of paid transcription, so
 the lecture page can show how many minutes were used this month. Run it after 014 the same way. It is
 safe to run again. It is needed only if you add a paid transcription key (docs/AI_SETUP.md, part C).
+
+# Applying migration 016 (tests in the Trash)
+
+Migration `016_trash_tests.sql` lets a deleted test (with its marks) go to the Trash like other items, so
+it can be restored for 7 days. Run it after 015 the same way. It is safe to run again. Until it is run,
+deleting a test still works, but it can be restored only in the browser where it was deleted.

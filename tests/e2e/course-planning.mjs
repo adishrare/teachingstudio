@@ -214,6 +214,75 @@ await step("a class day goes to the Trash (no code), comes back with Undo or fro
   await page.getByRole("button", { name: "Lesson plan" }).click();
 });
 
+await step("tests: one tab per test; questions offer only the levels their CO allows; edit; delete to the Trash with Undo", async () => {
+  await page.getByRole("button", { name: "Tests" }).click();
+  const tabs = page.getByRole("tablist", { name: "Tests" });
+  await tabs.getByRole("tab", { name: "Class Test 1" }).waitFor();
+  assert.equal(await tabs.getByRole("tab", { name: "Class Test 1" }).getAttribute("aria-selected"), "true");
+
+  // New test: CO1 is at BL4, so its questions offer BL1–BL4 only; CO2 (BL6) offers BL1–BL5 in a test.
+  await page.getByRole("button", { name: "Add test" }).click();
+  const form = page.getByRole("form", { name: "New test" });
+  assert.equal(await form.getByLabel("Test name").inputValue(), "Class Test 2");
+  await form.getByLabel("CO tested").selectOption({ label: "CO1 (the CO is at BL4)" });
+  const levels = async () => (await form.getByLabel("This question's level").locator("option").allTextContents()).map((t) => t.slice(0, 3));
+  assert.deepEqual(await levels(), ["BL1", "BL2", "BL3", "BL4"]);
+  await form.getByLabel("CO tested").selectOption({ label: "CO2 (the CO is at BL6)" });
+  assert.deepEqual(await levels(), ["BL1", "BL2", "BL3", "BL4", "BL5"]);
+  await form.getByLabel("This question's level").selectOption({ index: 2 }); // BL3
+  await form.getByLabel("Marks").fill("6");
+  await form.getByRole("button", { name: "Add question" }).click();
+  await form.getByLabel("This question's level").selectOption({ index: 3 }); // BL4
+  await form.getByLabel("Marks").fill("4");
+  await form.getByRole("button", { name: "Add question" }).click();
+  await form.getByRole("button", { name: "Save test" }).click();
+  await tabs.getByRole("tab", { name: "Class Test 2" }).waitFor();
+  assert.equal(await tabs.getByRole("tab", { name: "Class Test 2" }).getAttribute("aria-selected"), "true");
+  const panel = page.getByRole("tabpanel", { name: "Class Test 2" });
+  await panel.getByText("Class Test 2 (10 marks)").waitFor();
+  // Only the selected test's sheet is on the page
+  assert.equal(await page.getByRole("tabpanel").count(), 1);
+  let s = await state();
+  const ct2 = s.tests.find((t) => t.name === "Class Test 2");
+  const firstStudent = s.students.find((x) => x.courseId === COURSE);
+  await panel.getByLabel(`${firstStudent.name}, Q2`).fill("3");
+  await panel.getByLabel(`${firstStudent.name}, Q1`).fill("5");
+
+  // Switching tabs shows the other test
+  await tabs.getByRole("tab", { name: "Class Test 1" }).click();
+  await page.getByRole("tabpanel", { name: "Class Test 1" }).waitFor();
+
+  // Edit: rename and remove Q2; its marks go, Q1's stay
+  await tabs.getByRole("tab", { name: "Class Test 2" }).click();
+  await page.getByRole("button", { name: "Edit test" }).click();
+  const edit = page.getByRole("form", { name: "Edit test" });
+  await edit.getByLabel("Test name").fill("Mid-term test");
+  await edit.getByRole("button", { name: "Remove Q2" }).click();
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await tabs.getByRole("tab", { name: "Mid-term test" }).waitFor();
+  s = await state();
+  const mid = s.tests.find((t) => t.id === ct2.id);
+  assert.equal(mid.name, "Mid-term test");
+  assert.equal(mid.fullMarks, 6);
+  assert.deepEqual(s.testMarks.filter((m) => m.testId === ct2.id).map((m) => [m.itemId === mid.items[0].id, m.marksObtained]), [[true, 5]]);
+
+  // Delete: straight to the Trash, no code; Undo brings it back with its marks
+  await page.getByRole("button", { name: "Delete Mid-term test" }).click();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  const toast = page.getByRole("status").filter({ hasText: "moved to the Trash" });
+  await toast.waitFor();
+  s = await state();
+  assert.equal(s.tests.some((t) => t.id === ct2.id), false);
+  assert.equal(s.trash[0].kind, "test");
+  assert.equal(await tabs.getByRole("tab", { name: "Mid-term test" }).count(), 0);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await tabs.getByRole("tab", { name: "Mid-term test" }).waitFor();
+  s = await state();
+  assert.equal(s.testMarks.filter((m) => m.testId === ct2.id).length, 1);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/tests-tabs.png` });
+  await page.getByRole("button", { name: "Lesson plan" }).click();
+});
+
 await step("printed reports carry the bird watermark and the EduLoom header", async () => {
   await page.evaluate(() => (window.print = () => (window.__printed = (window.__printed ?? 0) + 1)));
   await page.getByRole("button", { name: "Print / PDF" }).click();
