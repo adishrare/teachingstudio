@@ -22,7 +22,7 @@ import type { Course, WorkspaceState } from "@/lib/store";
 import { BarList, DistributionChart, ProfileScatter, TrendChart, heatStyle } from "@/components/charts";
 import { downloadText, inputCls, primaryBtn, secondaryBtn, sectionTitle, thCls } from "./ui";
 import { PerformanceReport } from "@/components/reports/PerformanceReport";
-import { printReport } from "@/components/reports/print";
+import { preparedBy, printReport } from "@/components/reports/print";
 
 type Props = { course: Course; state: WorkspaceState };
 type Tab = "class" | "student" | "teaching";
@@ -38,7 +38,7 @@ export function PerformancePanel({ course, state }: Props) {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     if (!printing) return;
-    printReport("performance-report");
+    printReport("performance-report", { preparedBy: preparedBy(state.profile) });
     setPrinting(false);
   }, [printing]);
 
@@ -427,7 +427,7 @@ function StudentTab({
             </option>
           ))}
         </select>
-        <button type="button" className={secondaryBtn} onClick={() => printReport("student-report")}>
+        <button type="button" className={secondaryBtn} onClick={() => printReport("student-report", { preparedBy: preparedBy(state.profile) })}>
           <Printer className="h-4 w-4" /> Print or save as PDF
         </button>
       </div>

@@ -15,6 +15,19 @@ export interface PrintOptions {
   /** The CV prints without the watermark or the EduLoom header. */
   watermark?: boolean;
   header?: boolean;
+  /** "Prepared by" line under the title: the teacher who prints the report (see preparedBy). */
+  preparedBy?: string;
+}
+
+/**
+ * The "Prepared by" line for a teacher's report: name, designation and department from the Profile,
+ * so a course shared by two or three teachers shows whose plan or report it is. Empty when the
+ * Profile has no name yet.
+ */
+export function preparedBy(profile?: { fullName?: string; designation?: string; department?: string }): string {
+  const name = profile?.fullName?.trim();
+  if (!name) return "";
+  return [name, profile?.designation?.trim(), profile?.department?.trim()].filter(Boolean).join(", ");
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
@@ -66,6 +79,12 @@ export function printReport(target: string | HTMLElement, opts: PrintOptions = {
     const meta = el("div", "print-meta");
     meta.append(el("p", "print-title", opts.title ?? src.dataset.reportTitle ?? document.title));
     if (opts.subtitle ?? src.dataset.reportSubtitle) meta.append(el("p", "print-sub", opts.subtitle ?? src.dataset.reportSubtitle));
+    const by = opts.preparedBy ?? src.dataset.reportBy;
+    if (by) {
+      const line = el("p", "print-by", "Prepared by ");
+      line.append(el("strong", "", by));
+      meta.append(line);
+    }
     meta.append(el("p", "print-date", `Generated ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`));
     head.append(brand, meta);
     root.appendChild(head);

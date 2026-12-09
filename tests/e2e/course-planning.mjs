@@ -290,11 +290,18 @@ await step("printed reports carry the bird watermark and the EduLoom header", as
   const r = await page.evaluate(() => ({
     watermark: document.querySelector("#print-root .print-watermark")?.getAttribute("src"),
     title: document.querySelector("#print-root .print-title")?.textContent,
+    by: document.querySelector("#print-root .print-by")?.textContent,
     rows: document.querySelectorAll("#print-root tbody tr").length,
     printing: document.body.classList.contains("printing-report"),
   }));
   assert.equal(r.watermark, "/brand/eduloom-bird.webp");
   assert.match(r.title, /^Lesson plan · EC501/);
+  assert.match(r.by ?? "", /^Prepared by Dr\. Pilot Faculty/);
+  if (SHOTS) {
+    await page.emulateMedia({ media: "print" });
+    await page.screenshot({ path: `${SHOTS}/lesson-plan-print.png`, clip: { x: 0, y: 0, width: page.viewportSize().width, height: 200 } });
+    await page.emulateMedia({ media: "screen" });
+  }
   assert.ok(r.rows >= 11);
   assert.ok(r.printing);
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
