@@ -12,6 +12,7 @@ import { STT_RATE, cleanSpeech, decodeMono16k, encodeMp3, splitAtPauses } from "
 import { getFile, putFile, removeFiles, storeFile } from "./material-storage";
 import { isDrivePath, type DriveCourse } from "./google-drive";
 import type { MaterialItem, WorkspaceState } from "./store";
+import type { SlideMark } from "./class-session";
 import { getSupabaseClient } from "./supabase";
 
 export type { Seg, StylePrefs };
@@ -48,6 +49,11 @@ export interface LectureRecording {
   source: "recorded" | "uploaded";
   createdAt: string;
   segments: LectureSegment[];
+  /** Taught with "Start presentation" (migration 018): the file presented and its slide timeline. */
+  materialId?: string | null;
+  slideLog?: SlideMark[] | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
 }
 
 export interface ClassNote {
@@ -228,6 +234,10 @@ interface RecRow {
   source: "recorded" | "uploaded";
   created_at: string;
   lecture_segments?: SegRow[];
+  material_id?: string | null;
+  slide_log?: SlideMark[] | null;
+  started_at?: string | null;
+  ended_at?: string | null;
 }
 interface SegRow {
   idx: number;
@@ -277,7 +287,14 @@ const recFromRow = (r: RecRow): LectureRecording => ({
   source: r.source,
   createdAt: r.created_at,
   segments: (r.lecture_segments ?? []).map(segFromRow).sort((a, b) => a.idx - b.idx),
+  materialId: r.material_id ?? null,
+  slideLog: r.slide_log ?? null,
+  startedAt: r.started_at ?? null,
+  endedAt: r.ended_at ?? null,
 });
+
+/** A column added by a later migration is missing (the lecture still works without it). */
+const missingColumn = (e: { message: string; code?: string } | null) => Boolean(e && (e.code === "42703" || e.code === "PGRST204" || /column .* does not exist|could not find the .* column/i.test(e.message)));
 const noteFromRow = (n: NoteRow): ClassNote => ({
   id: n.id,
   courseId: n.course_id,
@@ -307,14 +324,12 @@ function check<T>(r: { data: T | null; error: { message: string; code?: string }
 export async function listRecordings(courseId: string): Promise<LectureRecording[]> {
   const sb = getSupabaseClient();
   if (!sb) return local().recordings.filter((r) => r.courseId === courseId).sort((a, b) => b.lectureDate.localeCompare(a.lectureDate) || b.createdAt.localeCompare(a.createdAt));
-  const rows = check(
-    await sb
-      .from("lecture_recordings")
-      .select("id,course_id,lecture_date,title,topic_ids,language,source,created_at,lecture_segments(idx,storage_path,mime,bytes,offset_s,duration_s,transcript,detected_language,edited)")
-      .eq("course_id", courseId)
-      .order("lecture_date", { ascending: false })
-      .order("created_at", { ascending: false })
-  ) as RecRow[];
+  const segs = "lecture_segments(idx,storage_path,mime,bytes,offset_s,duration_s,transcript,detected_language,edited)";
+  const query = (cols: string) =>
+    sb.from("lecture_recordings").select(`${cols},${segs}`).eq("course_id", courseId).order("lecture_date", { ascending: false }).order("created_at", { ascending: false });
+  let res = await query("id,course_id,lecture_date,title,topic_ids,language,source,created_at,material_id,slide_log,started_at,ended_at");
+  if (missingColumn(res.error)) res = await query("id,course_id,lecture_date,title,topic_ids,language,source,created_at");
+  const rows = check(res) as unknown as RecRow[];
   return rows.map(recFromRow);
 }
 
@@ -335,6 +350,27 @@ export async function createRecording(r: Omit<LectureRecording, "id" | "createdA
       .single()
   ) as RecRow;
   return recFromRow(row);
+}
+
+/**
+ * Keep what the presenter recorded with the lecture (CA-17, SM-22): the file presented, the class's
+ * start and end, and the slide timeline. Needs migration 018; without it the lecture is still saved
+ * and the result says so.
+ */
+export async function saveClassLog(id: string, log: { materialId: string; slideLog: SlideMark[]; startedAt: string; endedAt: string }): Promise<{ saved: boolean; reason?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) {
+    const d = local();
+    d.recordings = d.recordings.map((r) => (r.id === id ? { ...r, ...log } : r));
+    saveLocal(d);
+    return { saved: true };
+  }
+  const { error } = await sb
+    .from("lecture_recordings")
+    .update({ material_id: log.materialId, slide_log: log.slideLog, started_at: log.startedAt, ended_at: log.endedAt })
+    .eq("id", id);
+  if (!error) return { saved: true };
+  return { saved: false, reason: missingColumn(error) ? "Run migration 018 in the Supabase SQL Editor to keep the slide timeline with each lecture." : error.message };
 }
 
 export async function updateRecording(id: string, patch: Partial<Pick<LectureRecording, "title" | "topicIds" | "language" | "lectureDate">>) {

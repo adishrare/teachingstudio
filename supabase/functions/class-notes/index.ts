@@ -138,7 +138,7 @@ export function removeNames(text: string, names: string[]): { text: string; remo
  * The transcript as the model reads it: paragraphs of about 30 seconds, each with its start time.
  * Unclear passages keep their own line, marked "?", so the note can flag them with their time (SM-28).
  */
-export function transcriptBlock(segs: Seg[], paragraphSeconds = 30): string {
+export function transcriptBlock(segs: Seg[], paragraphSeconds = 30, slides: { s: number; id: string }[] = []): string {
   const lines: string[] = [];
   let start = -1;
   let buf: string[] = [];
@@ -147,7 +147,15 @@ export function transcriptBlock(segs: Seg[], paragraphSeconds = 30): string {
     buf = [];
     start = -1;
   };
+  // When the lecture was presented from the app, a line marks each slide change (SM-22).
+  const marks = [...slides].sort((a, b) => a.s - b.s);
+  let k = 0;
   for (const g of segs) {
+    while (k < marks.length && marks[k]!.s <= g.s) {
+      flush();
+      lines.push(`[${fmtTime(marks[k]!.s)}] >> SLIDE ${marks[k]!.id} on screen`);
+      k++;
+    }
     if (g.u) {
       flush();
       lines.push(`[${fmtTime(g.s)} ?] ${g.t}`);
@@ -159,6 +167,20 @@ export function transcriptBlock(segs: Seg[], paragraphSeconds = 30): string {
   }
   flush();
   return lines.join("\n");
+}
+
+/**
+ * The presenter's slide timeline as page ids for the transcript: [{ t, page }] of the presented
+ * material → [{ s, id: "m3fa2c-p4" }]. A one-page file has no "-p" part.
+ */
+export function slideMarks(log: unknown, materialId: string | null | undefined, pageCount: number): { s: number; id: string }[] {
+  if (!materialId || !Array.isArray(log)) return [];
+  const label = materialLabel(materialId);
+  return log
+    .map((m) => ({ s: Number((m as { t?: unknown })?.t), page: Number((m as { page?: unknown })?.page) }))
+    .filter((m) => Number.isFinite(m.s) && m.s >= 0 && Number.isInteger(m.page) && m.page >= 1 && m.page <= 2000)
+    .slice(0, 2000)
+    .map((m) => ({ s: m.s, id: pageCount === 1 ? label : `${label}-p${m.page}` }));
 }
 
 /** Page-id label of a material: the same as in the question generator ("m" + 5 hex digits). */
@@ -267,7 +289,7 @@ export function styleBlock(card: string, prefs: StylePrefs): string {
 }
 
 export const CLASSNOTE_RULES = `You turn one engineering lecture into the class note the teacher would have written.
-You receive, in order: the teacher's style card, the course, the slides/PDF text shown in class (each page has an id like [m3fa2c-p4]), the lecture transcript with times ([12:34]; "?" marks a passage the speech recogniser was less sure of), and the task.
+You receive, in order: the teacher's style card, the course, the slides/PDF text shown in class (each page has an id like [m3fa2c-p4]), the lecture transcript with times ([12:34]; "?" marks a passage the speech recogniser was less sure of; a line "[12:34] >> SLIDE m3fa2c-p4 on screen" means the teacher moved to that slide then, so what follows was said about it — use these for the {src: …} tags and to place each slide's figures), and the task.
 
 FAITHFULNESS (most important)
 - Follow what the teacher actually said, in the order taught, in the teacher's style. Not a textbook summary.
@@ -626,6 +648,9 @@ interface RecordingRow {
   title: string;
   topic_ids: string[];
   language: string;
+  /** Migration 018 (presented from the app); absent before it is run. */
+  material_id?: string | null;
+  slide_log?: unknown;
 }
 
 interface SegmentRow {
@@ -640,7 +665,13 @@ interface SegmentRow {
 }
 
 async function recording(c: Ctx, id: string): Promise<RecordingRow> {
-  const rows = await rest<RecordingRow[]>(c, `lecture_recordings?id=eq.${id}&course_id=eq.${c.courseId}&select=id,course_id,lecture_date,title,topic_ids,language`);
+  const base = `lecture_recordings?id=eq.${id}&course_id=eq.${c.courseId}&select=id,course_id,lecture_date,title,topic_ids,language`;
+  let rows: RecordingRow[];
+  try {
+    rows = await rest<RecordingRow[]>(c, `${base},material_id,slide_log`);
+  } catch {
+    rows = await rest<RecordingRow[]>(c, base); // migration 018 not run yet
+  }
   if (!rows[0]) throw new AiError("not_found", "Recording not found.");
   return rows[0];
 }
@@ -1004,14 +1035,18 @@ async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[];
   if (!segs.length) throw new AiError("empty_transcript", "The transcript is empty.");
 
   const topicIds = b.topicIds.length ? b.topicIds : rec.topic_ids;
+  // The file presented in class is always one of the note's sources.
+  const materialIds = [...new Set([...(rec.material_id && isUuid(rec.material_id) ? [rec.material_id] : []), ...b.materialIds])].slice(0, 20);
   const [course, topics, style, slides, names] = await Promise.all([
     courseInfo(c),
     topicTitles(c, topicIds),
     styleOf(c),
-    slidesOf(c, b.materialIds),
+    slidesOf(c, materialIds),
     rosterNames(c),
   ]);
-  const scrubbed = removeNames(transcriptBlock(segs), names);
+  const presented = slides.find((x) => x.id === rec.material_id);
+  const marks = slideMarks(rec.slide_log, rec.material_id, presented?.pages.length ?? 2);
+  const scrubbed = removeNames(transcriptBlock(segs, 30, marks), names);
 
   const p: Prompt = {
     system: CLASSNOTE_RULES,
@@ -1035,7 +1070,7 @@ async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[];
     course_id: c.courseId,
     recording_id: rec.id,
     topic_ids: topicIds.slice(0, 30),
-    material_ids: b.materialIds.filter(isUuid).slice(0, 20),
+    material_ids: materialIds.filter(isUuid).slice(0, 20),
     instruction: clean(b.instruction, 1000),
     draft_md: checked.md,
     model: r.model,
