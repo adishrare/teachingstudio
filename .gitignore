@@ -4,6 +4,7 @@ node_modules/
 # Next.js build & static export
 .next/
 out/
+out.keep/
 next-env.d.ts
 *.tsbuildinfo
 
