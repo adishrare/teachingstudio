@@ -62,6 +62,10 @@ describe("transcription (Groq Whisper)", () => {
     const terms = keyTerms("Digital Signal Processing", ["Z-transform", "Z-transform", "x".repeat(100)], ["Analyse LTI systems"]);
     expect(terms).toEqual(["Digital Signal Processing", "Z-transform", "x".repeat(64), "Analyse LTI systems"]);
     expect(keyTerms("c", Array.from({ length: 80 }, (_, i) => `t${i}`))).toHaveLength(50);
+    // The paid service refuses a term with a comma or semicolon: such titles become separate terms.
+    const split = keyTerms("Analog Circuit", ["Analog, discrete and digital signals.", "Diode: clipping; clamping"]);
+    expect(split).toEqual(["Analog Circuit", "Analog", "discrete and digital signals", "Diode: clipping", "clamping"]);
+    expect(split.some((t) => /[,;]/.test(t))).toBe(false);
     expect(paidLanguage("en")).toEqual({ language_code: "en-IN", mode: "transcribe" });
     expect(paidLanguage("bn")).toEqual({ language_code: "bn-IN", mode: "codemix" });
     expect(paidLanguage("auto")).toEqual({ language_code: "unknown", mode: "transcribe" });

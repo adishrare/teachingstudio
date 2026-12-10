@@ -570,13 +570,19 @@ async function courseInfo(c: Ctx) {
 
 // ---- transcribe -------------------------------------------------------------------------------
 
-/** Up to 50 key terms of at most 64 characters (course name, topic titles, CO wording) for the paid service. */
+/**
+ * Up to 50 key terms of at most 64 characters (course name, topic titles, CO wording) for the paid
+ * service. It refuses a term with a comma or semicolon in it, so a title like "Analog, discrete and
+ * digital signals." becomes two terms, "Analog" and "discrete and digital signals".
+ */
 export function keyTerms(courseName: string, topics: string[], terms: string[] = []): string[] {
   const out: string[] = [];
   for (const t of [courseName, ...topics, ...terms]) {
-    const v = clean(t, 64);
-    if (v && !out.includes(v)) out.push(v);
-    if (out.length >= 50) break;
+    for (const part of String(t ?? "").split(/[,;]/)) {
+      const v = clean(part.replace(/[.:!?\s]+$/, ""), 64).replace(/[,;]/g, " ").trim();
+      if (v && !out.includes(v)) out.push(v);
+      if (out.length >= 50) return out;
+    }
   }
   return out;
 }
