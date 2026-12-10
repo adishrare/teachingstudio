@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4183;
 const BASE = `http://localhost:${PORT}`;
@@ -42,7 +43,7 @@ await page.evaluate(() => {
   if (location.search.includes("dark")) localStorage.setItem("ts_theme", "dark");
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
-await page.getByRole("button", { name: "Evaluation rubrics" }).click();
+await openSection(page, "Evaluation rubrics");
 await page.getByRole("heading", { name: "Evaluation rubrics" }).waitFor();
 
 const internal = page.locator('section[aria-labelledby="rb-theory-internal"]');
@@ -156,7 +157,7 @@ await page.mouse.move(0, 0);
 await shot("rubrics");
 
 await step("attainment: load NBA's 11 POs, map COs, read CO and PO levels", async () => {
-  await page.getByRole("button", { name: "Attainment", exact: true }).click();
+  await openSection(page, "Attainment");
   await page.getByRole("heading", { name: "Attainment", exact: true }).waitFor();
   await page.getByRole("button", { name: /NBA's 11 POs/ }).click();
   await page.getByLabel("PO11 statement").waitFor();
@@ -184,9 +185,9 @@ await shot("attainment");
 
 await step("data survives a reload", async () => {
   await page.reload();
-  await page.getByRole("button", { name: "Evaluation rubrics" }).click();
+  await openSection(page, "Evaluation rubrics");
   await page.getByText("Viva").first().waitFor();
-  await page.getByRole("button", { name: "Attainment", exact: true }).click();
+  await openSection(page, "Attainment");
   await page.getByLabel("PO11 statement").waitFor();
 });
 

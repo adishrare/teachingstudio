@@ -10,6 +10,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4195;
 const BASE = `http://localhost:${PORT}`;
@@ -170,7 +171,7 @@ console.log("AI questions for Continuous Assessment, in Chrome (fake Supabase)")
 
 await step("only topics with material can be chosen; COs default to the topic's mapping", async () => {
   await page.goto(`${BASE}/course/?id=${COURSE}`);
-  await page.getByRole("button", { name: "Continuous assessment" }).click();
+  await openSection(page, "Continuous assessment");
   await page.getByRole("button", { name: "Add Assessment" }).click();
   assert.equal(await page.getByRole("checkbox", { name: "FIR filters" }).isDisabled(), true);
   await page.getByText("· no material uploaded").waitFor();
@@ -290,7 +291,7 @@ await step("Syllabus: COs are mapped to topics by AI, with the teacher's instruc
     await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true, provider: "gemini", map: { 0: ["CO2"], 1: ["CO1", "CO2"], 2: ["CO2"] } }) });
   });
   await page.goto(`${BASE}/course/?id=${COURSE}`);
-  await page.getByRole("button", { name: "Syllabus" }).click();
+  await openSection(page, "Syllabus");
   await page.getByRole("button", { name: "Map COs with AI" }).click();
   await page.getByLabel("Instruction for the AI (optional)").fill("FIR filters serve both COs");
   await page.getByRole("button", { name: "Map 3 topics" }).click();

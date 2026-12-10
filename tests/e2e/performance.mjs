@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4187;
 const BASE = `http://localhost:${PORT}`;
@@ -114,13 +115,13 @@ await page.evaluate(() => {
   localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
-await page.getByRole("button", { name: "Overview" }).waitFor();
+await page.getByRole("navigation", { name: "Course sections" }).getByRole("button", { name: "Dashboard", exact: true }).waitFor();
 await page.evaluate((p) => {
   const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
   localStorage.setItem("ts_workspace_state_v1", JSON.stringify({ ...s, ...p }));
 }, patch);
 await page.reload();
-await page.getByRole("button", { name: "Performance tracking" }).click();
+await openSection(page, "Performance tracking");
 await page.getByRole("heading", { name: "Performance tracking" }).waitFor();
 
 await step("class view: lists, distributions, CO and Bloom bars, heat map", async () => {
@@ -193,7 +194,7 @@ if (SHOTS) {
   await page.screenshot({ path: `${SHOTS}/perf-teaching.png`, fullPage: true });
   await page.evaluate(() => localStorage.setItem("ts_theme", "dark"));
   await page.reload();
-  await page.getByRole("button", { name: "Performance tracking" }).click();
+  await openSection(page, "Performance tracking");
   await page.getByRole("heading", { name: "Students by CO" }).scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, -120));
   await page.waitForTimeout(300);

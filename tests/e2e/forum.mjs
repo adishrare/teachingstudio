@@ -6,6 +6,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4188;
 const BASE = `http://localhost:${PORT}`;
@@ -47,7 +48,7 @@ await page.evaluate(() => {
 });
 await as(...TEACHER);
 await page.goto(`${BASE}/course/?id=course-ece-501`);
-await page.getByRole("button", { name: "Overview" }).waitFor();
+await page.getByRole("navigation", { name: "Course sections" }).getByRole("button", { name: "Dashboard", exact: true }).waitFor();
 // a team with Aarav only
 await page.evaluate(() => {
   const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
@@ -58,7 +59,7 @@ await page.evaluate(() => {
 
 await step("teacher posts a notice to the class", async () => {
   await page.reload();
-  await page.getByRole("button", { name: "Forum discussion" }).click();
+  await openSection(page, "Forum discussion");
   await page.getByRole("button", { name: "New post" }).click();
   await page.getByLabel("Title").fill("Quiz on Friday");
   await page.getByLabel("Post", { exact: true }).fill("Covers Z-transform and ROC.");
@@ -118,7 +119,7 @@ await step("teacher: sees names, marks up, accepts the answer, pins and locks; s
   await as(...TEACHER);
   await page.goto(`${BASE}/course/?id=course-ece-501`);
   await page.getByText(/3 student posts waiting for an answer/).waitFor();
-  await page.getByRole("button", { name: "Forum discussion" }).click();
+  await openSection(page, "Forum discussion");
   await page.getByRole("button", { name: /Why is the ROC outside a circle/ }).click();
   await page.getByText(/Aarav Sen, .*Visible to: whole class\. Posted anonymously to classmates/).waitFor();
   await page.getByRole("button", { name: "Mark up +1" }).first().click();
@@ -140,13 +141,13 @@ await step("FD-13/14: roster shows scores; a rubric is filled from them", async 
   assert.match(await roster.innerText(), /Aarav Sen\s*1/);
   await roster.getByLabel("Rubric").selectOption("rb-cp");
   await roster.getByRole("button", { name: /Save these marks to Class participation/ }).click();
-  await page.getByRole("button", { name: "Evaluation rubrics" }).click();
+  await openSection(page, "Evaluation rubrics");
   await page.getByRole("button", { name: /^Class participation/ }).click();
   assert.equal(await page.getByLabel("Class participation marks for Aarav Sen").inputValue(), "5");
   assert.equal(await page.getByLabel("Class participation marks for Priya Chatterjee").inputValue(), "5");
 });
 if (SHOTS) {
-  await page.getByRole("button", { name: "Forum discussion" }).click();
+  await openSection(page, "Forum discussion");
   await page.getByRole("button", { name: /Why is the ROC outside a circle/ }).click();
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${SHOTS}/forum-thread.png`, fullPage: true });
@@ -165,7 +166,7 @@ await step("locked thread: the student can no longer reply", async () => {
 await step("archive downloads as a ZIP", async () => {
   await as(...TEACHER);
   await page.goto(`${BASE}/course/?id=course-ece-501`);
-  await page.getByRole("button", { name: "Forum discussion" }).click();
+  await openSection(page, "Forum discussion");
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "Archive" }).click();
   assert.match((await dl).suggestedFilename(), /EC501-forum-archive\.zip/);

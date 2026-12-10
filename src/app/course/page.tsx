@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronRight,
   Download,
   Plus,
   Upload,
@@ -50,24 +51,74 @@ import { TrashToast } from "@/components/TrashToast";
 import { restoreFromTrash } from "@/lib/trash";
 import { forumBackend } from "@/lib/forum-backend";
 
+// The course side panel is a tree: a few groups that open and close, so the list stays short.
 // Sections still being built are listed under "Coming soon" and cannot be opened.
-const SIDE_PANEL_SECTIONS = [
-  { id: "dashboard", label: "Overview", ready: true },
-  { id: "students", label: "Students", ready: true },
-  { id: "framework", label: "COs and assessment framework", ready: true },
-  { id: "syllabus", label: "Syllabus", ready: true },
-  { id: "lesson-plan", label: "Lesson plan", ready: true },
-  { id: "attendance", label: "Attendance", ready: true },
-  { id: "ca", label: "Continuous assessment", ready: true },
-  { id: "tests", label: "Tests", ready: true },
-  { id: "assignments", label: "Assignments", ready: true },
-  { id: "rubrics", label: "Evaluation rubrics", ready: true },
-  { id: "attainments", label: "Attainment", ready: true },
-  { id: "materials", label: "Study materials", ready: true },
-  { id: "lectures", label: "Lectures and class notes", ready: true },
-  { id: "performance", label: "Performance tracking", ready: true },
+interface SideSection {
+  id: string;
+  label: string;
+  ready: boolean;
+}
+type SideNode = SideSection | { group: string; label: string; items: SideSection[] };
+const SIDE_TREE: SideNode[] = [
+  { id: "dashboard", label: "Dashboard", ready: true },
+  {
+    group: "overview",
+    label: "Course Overview",
+    items: [
+      { id: "framework", label: "COs and assessment framework", ready: true },
+      { id: "syllabus", label: "Syllabus", ready: true },
+      { id: "lesson-plan", label: "Lesson plan", ready: true },
+      { id: "students", label: "Students", ready: true },
+    ],
+  },
+  {
+    group: "assessments",
+    label: "Tests and Assessments",
+    items: [
+      { id: "attendance", label: "Attendance", ready: true },
+      { id: "ca", label: "Continuous assessment", ready: true },
+      { id: "tests", label: "Tests", ready: true },
+      { id: "assignments", label: "Assignments", ready: true },
+    ],
+  },
+  {
+    group: "attainment",
+    label: "Attainment and Performance",
+    items: [
+      { id: "rubrics", label: "Evaluation rubrics", ready: true },
+      { id: "attainments", label: "Attainment", ready: true },
+      { id: "performance", label: "Performance tracking", ready: true },
+    ],
+  },
+  {
+    group: "learning",
+    label: "Learning Materials",
+    items: [
+      { id: "materials", label: "Study materials", ready: true },
+      { id: "lectures", label: "Lectures and class notes", ready: true },
+    ],
+  },
   { id: "forum", label: "Forum discussion", ready: true },
 ];
+const isGroup = (n: SideNode): n is Extract<SideNode, { group: string }> => "group" in n;
+/** The group a section belongs to (undefined for top-level items). */
+const groupOf = (sectionId: string) => SIDE_TREE.find((n) => isGroup(n) && n.items.some((i) => i.id === sectionId));
+const COMING_SOON = SIDE_TREE.flatMap((n) => (isGroup(n) ? n.items : [n])).filter((x) => !x.ready);
+
+function SideButton({ sec, active, onOpen }: { sec: SideSection; active: boolean; onOpen: (id: string) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(sec.id)}
+      aria-current={active ? "page" : undefined}
+      className={`w-full rounded-lg border-l-2 px-3 py-2 text-left text-sm transition-colors ${
+        active ? "border-clay bg-white font-semibold text-ink shadow-xs dark:border-sand" : "border-transparent text-muted hover:bg-white/60 hover:text-ink dark:hover:bg-white"
+      }`}
+    >
+      {sec.label}
+    </button>
+  );
+}
 
 function CourseWorkspaceInner() {
   const router = useRouter();
@@ -81,6 +132,15 @@ function CourseWorkspaceInner() {
   useEffect(() => {
     if (sectionParam) setActiveSection(sectionParam);
   }, [sectionParam]);
+  // Open groups of the side panel: the group of the section being shown opens when the section changes.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
+    const g = groupOf(searchParams.get("section") ?? "dashboard");
+    return new Set(g && isGroup(g) ? [g.group] : []);
+  });
+  useEffect(() => {
+    const g = groupOf(activeSection);
+    if (g && isGroup(g)) setOpenGroups((prev) => (prev.has(g.group) ? prev : new Set(prev).add(g.group)));
+  }, [activeSection]);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Student form
@@ -329,37 +389,64 @@ function CourseWorkspaceInner() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Course side panel (Section 3.8): quiet navigation, so the work area leads */}
         <nav aria-label="Course sections" className="min-w-0 print:hidden lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
-          <ul className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
-            {SIDE_PANEL_SECTIONS.filter((sec) => sec.ready).map((sec) => {
-              const active = activeSection === sec.id;
+          <ul className="flex flex-col gap-0.5">
+            {SIDE_TREE.map((node) => {
+              if (!isGroup(node)) {
+                return node.ready ? (
+                  <li key={node.id}>
+                    <SideButton sec={node} active={activeSection === node.id} onOpen={setActiveSection} />
+                  </li>
+                ) : null;
+              }
+              const items = node.items.filter((i) => i.ready);
+              const open = openGroups.has(node.group);
+              const hasActive = items.some((i) => i.id === activeSection);
               return (
-                <li key={sec.id} className="shrink-0">
+                <li key={node.group}>
                   <button
                     type="button"
-                    onClick={() => setActiveSection(sec.id)}
-                    aria-current={active ? "page" : undefined}
-                    className={`w-full whitespace-nowrap rounded-lg border-l-2 px-3 py-2 text-left text-sm transition-colors ${
-                      active
-                        ? "border-clay bg-white font-semibold text-ink shadow-xs dark:border-sand"
-                        : "border-transparent text-muted hover:bg-white/60 hover:text-ink dark:hover:bg-white"
+                    aria-expanded={open}
+                    aria-controls={`side-group-${node.group}`}
+                    onClick={() =>
+                      setOpenGroups((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(node.group)) next.delete(node.group);
+                        else next.add(node.group);
+                        return next;
+                      })
+                    }
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border-l-2 px-3 py-2 text-left text-sm transition-colors hover:bg-white/60 dark:hover:bg-white ${
+                      hasActive && !open ? "border-clay font-semibold text-ink dark:border-sand" : "border-transparent font-semibold text-ink"
                     }`}
                   >
-                    {sec.label}
+                    {node.label}
+                    <ChevronRight aria-hidden className={`h-4 w-4 shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
                   </button>
+                  {open && (
+                    <ul id={`side-group-${node.group}`} className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-line pl-1.5">
+                      {items.map((sec) => (
+                        <li key={sec.id}>
+                          <SideButton sec={sec} active={activeSection === sec.id} onOpen={setActiveSection} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}
           </ul>
-          <div className="mt-6 hidden lg:block">
-            <p className="px-3 text-xs font-semibold text-muted">Coming soon</p>
-            <ul className="mt-1.5 space-y-0.5">
-              {SIDE_PANEL_SECTIONS.filter((sec) => !sec.ready).map((sec) => (
-                <li key={sec.id} aria-disabled="true" className="px-3 py-1.5 text-sm text-muted/60">
-                  {sec.label}
-                </li>
-              ))}
-            </ul>
-          </div>
+          {COMING_SOON.length > 0 && (
+            <div className="mt-6 hidden lg:block">
+              <p className="px-3 text-xs font-semibold text-muted">Coming soon</p>
+              <ul className="mt-1.5 space-y-0.5">
+                {COMING_SOON.map((sec) => (
+                  <li key={sec.id} aria-disabled="true" className="px-3 py-1.5 text-sm text-muted/60">
+                    {sec.label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </nav>
 
         {/* Main Course Panel */}

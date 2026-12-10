@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import {  } from "./sidebar.mjs";
 
 const PORT = 4190;
 const BASE = `http://localhost:${PORT}`;
@@ -103,7 +104,7 @@ await step("credits can be edited later, and appear at the top of the course pag
   await card("Microwave Engineering").getByText("L-2", { exact: true }).waitFor();
   await card("Microwave Engineering").locator("a").click();
   await page.waitForURL(/\/course\/?\?id=/);
-  await page.getByRole("button", { name: "Overview" }).waitFor();
+  await page.getByRole("navigation", { name: "Course sections" }).getByRole("button", { name: "Dashboard", exact: true }).waitFor();
   await page.getByText("T-3", { exact: true }).waitFor();
   await page.getByText("L-2", { exact: true }).waitFor();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/course-credits-header.png`, clip: { x: 0, y: 60, width: 1280, height: 80 } });

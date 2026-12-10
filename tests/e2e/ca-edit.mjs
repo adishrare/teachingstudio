@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4194;
 const BASE = `http://localhost:${PORT}`;
@@ -51,7 +52,7 @@ await page.evaluate(() => {
 await page.reload();
 
 await step("Study Materials: one topic takes several links and notes in a row", async () => {
-  await page.getByRole("button", { name: "Study materials" }).click();
+  await openSection(page, "Study materials");
   const topic = "Sampling theorem, aliasing, and LTI system properties";
   await page.getByRole("button", { name: `Add a link to ${topic}` }).click();
   await page.getByLabel("Web address").fill("https://nptel.ac.in/courses/117102060");
@@ -81,7 +82,7 @@ await step("Study Materials: one topic takes several links and notes in a row", 
   assert.equal(s.materials.filter((m) => m.topicIds.includes(t.id)).length, 5);
 });
 
-await page.getByRole("button", { name: "Continuous assessment" }).click();
+await openSection(page, "Continuous assessment");
 
 await step("an assessment can be edited: title, date, time per question, topics", async () => {
   await page.getByRole("button", { name: "Edit Lecture 1 Quick Check — Sampling & Z-Transform" }).click();
@@ -187,7 +188,7 @@ await step("a held assessment: only title and date can change", async () => {
     localStorage.setItem("ts_workspace_state_v1", JSON.stringify(s));
   });
   await page.reload();
-  await page.getByRole("button", { name: "Continuous assessment" }).click();
+  await openSection(page, "Continuous assessment");
   await page.getByRole("button", { name: "Edit Held check" }).click();
   const form = page.getByRole("form", { name: "Edit assessment" });
   await form.getByText("only its title and date can change").waitFor();

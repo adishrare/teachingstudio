@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4197;
 const BASE = `http://localhost:${PORT}`;
@@ -43,7 +44,7 @@ await page.evaluate(() => {
   localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
-await page.getByRole("button", { name: "Continuous assessment" }).click();
+await openSection(page, "Continuous assessment");
 const s0 = await stored();
 const sess = s0.caSessions.find((x) => x.id === "ca-sess-demo");
 const qs = sess.questionIds.map((id) => s0.questions.find((q) => q.id === id));
