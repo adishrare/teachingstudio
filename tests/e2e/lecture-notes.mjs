@@ -55,6 +55,8 @@ const T2 = "33333333-3333-4333-8333-333333333332"; // a topic with no study mate
 const CO2 = "44444444-4444-4444-8444-444444444442";
 const MAT = "3fa2c9d1-5555-4555-8555-555555555555";
 const PDF = fs.readFileSync(new URL("../fixtures/syllabus-text.pdf", import.meta.url));
+// The lecture's slides: page 2 has a stem plot (a picture) and a pole-zero diagram (drawn shapes).
+const SLIDES = fs.readFileSync(new URL("../fixtures/z-slides-figures.pdf", import.meta.url));
 
 const db = {
   academic_years: [{ id: "a1", teacher_id: USER_ID, label: "2026-2027", created_at: "2026-07-01" }],
@@ -68,7 +70,7 @@ const db = {
   materials: [
     {
       id: MAT, course_id: COURSE, kind: "file", title: "Z slides", topic_ids: [T1], url: null, note_text: null,
-      versions: [{ version: 1, storagePath: `${COURSE}/${MAT}/v1-z.pdf`, fileName: "z.pdf", mimeType: "application/pdf", size: PDF.length, uploadedAt: "2026-07-20", scanned: false, pageCount: 2 }],
+      versions: [{ version: 1, storagePath: `${COURSE}/${MAT}/v1-z.pdf`, fileName: "z.pdf", mimeType: "application/pdf", size: SLIDES.length, uploadedAt: "2026-07-20", scanned: false, pageCount: 2 }],
       current_version: 1, visibility: "hidden", visible_from: null, allow_download: true, sort_order: 1, created_at: "2026-07-20",
     },
   ],
@@ -84,10 +86,11 @@ const removed = []; // app-storage paths removed (bucket/path)
 // A fake Google: the teacher's Drive (drive.file: only files EduLoom made)
 const drive = { connected: false, folders: [], files: new Map(), shared: new Set(), trashed: new Set(), downloads: [], n: 0 };
 const fnCalls = [];
+let lastFigures = [];
 const writes = [];
 let rateLimitOnce = true;
 
-const NOTE = `# The Z-transform and its ROC
+const NOTE_TEXT = `# The Z-transform and its ROC
 *2026-12-08 · EC501 · Topics: Z-transform and ROC · COs: CO2*
 
 ## After this lecture you should be able to
@@ -231,7 +234,7 @@ const page = await (async () => {
           return send({ Key: rest });
         }
         const up = uploads.get(rest.slice("materials/".length));
-        return route.fulfill({ status: 200, contentType: "application/pdf", headers: hdr, body: up ?? PDF });
+        return route.fulfill({ status: 200, contentType: "application/pdf", headers: hdr, body: up ?? (rest.endsWith("-z.pdf") ? SLIDES : PDF) });
       }
       if (rest === "lectures" && req.method() === "DELETE") {
         for (const pth of JSON.parse(req.postData()).prefixes) audio.delete(pth);
@@ -290,6 +293,11 @@ const page = await (async () => {
       }
       if (body.task === "note") {
         await new Promise((r) => setTimeout(r, 800));
+        // As the function does: the AI names a figure of the page; its box is written into the note.
+        // (A later note on the same slides keeps the figure's box, as a teacher's saved note would.)
+        if (body.figures?.["m3fa2c-p2"]) lastFigures = body.figures["m3fa2c-p2"];
+        const fig = lastFigures.find((f) => f.kind === "drawing");
+        const NOTE = fig ? NOTE_TEXT.replace('{"page": "m3fa2c-p2", "caption": "The ROC of a causal sequence"}', JSON.stringify({ page: "m3fa2c-p2", figure: fig.n, caption: "The ROC of a causal sequence", box: fig.box })) : NOTE_TEXT;
         const row = {
           id: `99999999-9999-4999-8999-${body.recordingId.slice(-12)}`, course_id: COURSE, recording_id: body.recordingId, topic_ids: body.topicIds, material_ids: body.materialIds,
           instruction: body.instruction, draft_md: NOTE, approved_md: null, status: "draft", model: "gemini-flash-latest", material_item_id: null,
@@ -480,8 +488,19 @@ await step("the AI note is asked for with the lecture's slides and the teacher's
   await openSection(page, "Study materials");
   const done = page.getByRole("status").filter({ hasText: "Class note ready" });
   await done.waitFor({ timeout: 20000 });
-  const n = fnCalls.find((c) => c.task === "note");
+  const { figures, ...n } = fnCalls.find((c) => c.task === "note");
   assert.deepEqual({ ...n }, { task: "note", courseId: COURSE, recordingId: db.lecture_recordings[0].id, materialIds: [MAT], topicIds: [T1], instruction: "Keep it to 3 pages" });
+  // The figures on the slides were found in the browser: on page 2 the stem plot (a picture) and the
+  // pole-zero diagram (drawn), with its labels and caption; page 1 has text only (its logo is too small).
+  assert.deepEqual(Object.keys(figures), ["m3fa2c-p2"], JSON.stringify(figures));
+  const p2 = figures["m3fa2c-p2"];
+  assert.deepEqual(p2.map((f) => f.kind).sort(), ["drawing", "image"], JSON.stringify(p2));
+  const pz = p2.find((f) => f.kind === "drawing");
+  assert.match(pz.words, /Re\(z\)/);
+  assert.match(pz.words, /Fig\. 1 ROC of a causal sequence/);
+  assert.ok(pz.box[0] > 0.45 && pz.box[2] > 0.9 && pz.box[3] > 0.8, `pole-zero box ${pz.box}`);
+  const stem = p2.find((f) => f.kind === "image");
+  assert.ok(stem.box[0] < 0.1 && stem.box[2] < 0.5, `stem plot box ${stem.box}`);
   // Its topic already has study material, so no PDF is added.
   await page.waitForTimeout(500);
   assert.equal(uploads.size, 0);
@@ -502,7 +521,17 @@ await step("the note shows equations, callouts, a graph, a diagram, a slide page
   const labels = await preview.locator(".note-diagram svg").first().textContent();
   assert.match(labels, /x of n/);
   assert.match(labels, /X of z with ROC/);
-  await preview.getByRole("img", { name: "The ROC of a causal sequence" }).waitFor({ timeout: 15000 });
+  const roc = preview.getByRole("img", { name: "The ROC of a causal sequence" });
+  await roc.waitFor({ timeout: 15000 });
+  // Only the figure, cut out of the slide (a square diagram, not a 16:9 slide), sharp enough for print.
+  const size = await roc.evaluate((i) => (i.complete ? { w: i.naturalWidth, h: i.naturalHeight } : null));
+  assert.ok(size && size.w >= 1200 && size.w / size.h < 1.4, `figure size ${JSON.stringify(size)}`);
+  // Book layout: numbered sections, equations and figures.
+  await preview.locator(".note-secno", { hasText: /^1$/ }).first().waitFor();
+  await preview.locator(".note-eqno", { hasText: "(1.1)" }).waitFor();
+  await preview.locator(".note-figlabel", { hasText: "Figure 1.1" }).waitFor();
+  await preview.locator(".note-figlabel", { hasText: "Figure 1.2" }).waitFor();
+  await preview.locator(".note-h-outcomes").waitFor();
   await preview.getByText("Figure to add").waitFor();
   await preview.getByRole("button", { name: "▶ 0:02" }).waitFor();
   await preview.getByText("Slide 1").waitFor();

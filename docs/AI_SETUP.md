@@ -159,8 +159,30 @@ Optional settings (leave them out to use the defaults):
 Title, date, topics and COs; what students should be able to do; sections in the order you taught, each
 with ▶ time links into the recording and the slide it came from; equations (LaTeX); derivations step by
 step; your examples and analogies; "The teacher emphasised" boxes; a summary; and 3–5 practice questions
-tagged with CO and Bloom's level. Figures are added where they help: **slide pages** from your PDFs,
+tagged with CO and Bloom's level. Figures are added where they help: **your own slide figures**,
 **graphs** of functions (drawn by the app from the formula), and **block diagrams and flowcharts**.
+
+### Figures from your slides
+Before the note is written, the app looks through the chosen slides and PDFs **in your browser** and
+finds each figure on every page: pictures (photos, plots, screenshots) and drawings made of shapes
+(circuits, pole-zero plots, field patterns), with their labels and any "Fig. 2 …" caption under them.
+Slide backgrounds, rules, bullets and the logo or header bar repeated on every slide are left out. The
+AI is told where each figure is and what its labels say, and places the figure, **cut out of its
+slide**, right after the paragraph that explains it. The crop is drawn sharp enough for print and is
+written into the note, so it stays the same later. A figure the AI cannot match is shown as the whole
+slide; a drawing that is not on any slide is still marked **Figure to add**.
+- PDFs: pictures and drawn shapes are both found. Export PowerPoint slides as PDF for the best result.
+- .pptx files: the pictures on each slide are found (shapes drawn in PowerPoint are not; use a PDF).
+- Only the boxes of the figures (a few numbers each) go to the server; the files stay where they are.
+
+### The note as a book chapter
+The note is set like a chapter of a textbook, on screen, in the PDF and when printed: a serif text
+face, numbered sections (1, 1.1), equations numbered at the right margin (2.3), numbered figures with
+captions (Figure 2.1), the learning outcomes, summary and practice questions in boxed panels. The PDF
+added to Study Materials has a chapter opener (EduLoom mark, course, title), a running head with the
+course and title from page 2, page numbers, and the **EduLoom bird watermark** on every page. Pages
+break between paragraphs, never through a figure, an equation, a table row or a box, and never right
+after a heading.
 
 ## Paid transcription (optional, only when you ask for it)
 Free transcription uses Groq's Whisper Large v3. With a paid speech-to-text account you can transcribe

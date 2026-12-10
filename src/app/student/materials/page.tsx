@@ -12,7 +12,7 @@ import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
 import { getFile } from "@/lib/material-storage";
-import { ClassNoteView, type SlideSource } from "@/components/notes/ClassNoteView";
+import { ClassNoteView, type FigureBox, type SlideSource } from "@/components/notes/ClassNoteView";
 import { printReport } from "@/components/reports/print";
 import { classNoteBody, isClassNoteText, materialLabel } from "@/lib/class-notes";
 import { youtubeId, youtubeThumbnail } from "@/lib/materials";
@@ -49,11 +49,19 @@ function MaterialsInner() {
 
   // A class note's slide figures: the page of a visible PDF of this course (SM-27).
   const resolveSlide = useCallback(
-    async (pageId: string): Promise<SlideSource> => {
+    async (pageId: string, box?: FigureBox): Promise<SlideSource> => {
       const m = pageId.match(/^(m[0-9a-f]{5})(?:-p(\d{1,4}))?$/i);
       const it = m && data?.items.find((x) => materialLabel(x.id) === m[1]!.toLowerCase());
-      if (!m || !it?.file || !/pdf/i.test(it.file.mimeType)) return null;
-      return { kind: "pdf", blob: await getFile(it.file.storagePath), page: m[2] ? Number(m[2]) : 1, title: it.title };
+      if (!m || !it?.file) return null;
+      const page = m[2] ? Number(m[2]) : 1;
+      if (/pdf/i.test(it.file.mimeType)) return { kind: "pdf", blob: await getFile(it.file.storagePath), page, title: it.title };
+      // A figure on a .pptx slide: the picture itself.
+      if (box && (/presentationml/.test(it.file.mimeType) || /\.pptx$/i.test(it.file.fileName))) {
+        const { pptxFigureImage } = await import("@/lib/slide-figures");
+        const img = await pptxFigureImage(await getFile(it.file.storagePath), page, box);
+        return img ? { kind: "image", blob: img, page, title: it.title } : null;
+      }
+      return null;
     },
     [data]
   );

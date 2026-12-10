@@ -13,7 +13,29 @@ import { Marked, type Tokens } from "marked";
 import { CLASS_NOTE_MARK } from "./class-notes";
 
 export type FigureKind = "slide" | "plot" | "mermaid" | "figure";
-export type NotePart = { kind: "html"; html: string } | { kind: FigureKind; body: string; key: string };
+/** `label` is the figure's number in book style ("2.1"; empty for a placeholder still to be drawn). */
+export type NotePart = { kind: "html"; html: string } | { kind: FigureKind; body: string; key: string; label: string };
+
+/**
+ * Book-style numbering, as in a textbook chapter: sections 1, 2 …, subsections 1.1, equations and
+ * figures numbered within their section (2.3). The learning outcomes, summary and practice questions
+ * are not numbered. Reset for every note.
+ */
+const num = { sec: 0, sub: 0, eq: 0, fig: 0 };
+const within = (k: number) => (num.sec ? `${num.sec}.${k}` : String(k));
+
+const SPECIAL: [RegExp, string][] = [
+  [/^(after this (lecture|class)|learning (outcomes|objectives)|objectives|you should be able to)/i, "outcomes"],
+  [/^(summary|key (points|takeaways|ideas)|in (brief|short)|recap)/i, "summary"],
+  [/^(practice|exercise|questions|problems|self[- ]?(test|check)|review questions)/i, "practice"],
+  [/^(references|further reading|reading)/i, "refs"],
+];
+
+/** Which unnumbered part a heading starts ("outcomes", "summary", …), or "" for a numbered section. */
+export function specialHeading(text: string): string {
+  const t = text.replace(/<[^>]*>/g, "").trim();
+  return SPECIAL.find(([re]) => re.test(t))?.[1] ?? "";
+}
 
 export const CALLOUTS: Record<string, string> = {
   emphasis: "The teacher emphasised",
@@ -73,7 +95,13 @@ function makeMarked(): Marked {
           if (r) return { type: "mathBlock", raw: r[0], text: r[1]!.trim() };
           return undefined;
         },
-        renderer: (t) => `<div class="note-math">${tex((t as unknown as { text: string }).text, true)}</div>\n`,
+        renderer: (t) => {
+          const src = (t as unknown as { text: string }).text;
+          // An equation the teacher tagged keeps its own label; the others are numbered (2.3).
+          if (/\\(tag|notag|nonumber)\b/.test(src)) return `<div class="note-math">${tex(src.replace(/\\(notag|nonumber)\b/g, ""), true)}</div>\n`;
+          num.eq++;
+          return `<div class="note-math note-math-numbered">${tex(src, true)}<span class="note-eqno">(${within(num.eq)})</span></div>\n`;
+        },
       },
       {
         name: "mathInline",
@@ -93,6 +121,24 @@ function makeMarked(): Marked {
       },
     ],
     renderer: {
+      heading(this: { parser: { parseInline(t: Tokens.Generic[]): string } }, token: Tokens.Heading) {
+        const inner = this.parser.parseInline(token.tokens as Tokens.Generic[]);
+        const d = token.depth;
+        if (d === 2) {
+          const kind = specialHeading(inner);
+          if (kind) return `<h2 class="note-h-special note-h-${kind}">${inner}</h2>\n`;
+          num.sec++;
+          num.sub = 0;
+          num.eq = 0;
+          num.fig = 0;
+          return `<h2 class="note-h2"><span class="note-secno">${num.sec}</span> ${inner}</h2>\n`;
+        }
+        if (d === 3 && num.sec && !specialHeading(inner)) {
+          num.sub++;
+          return `<h3 class="note-h3"><span class="note-secno">${num.sec}.${num.sub}</span> ${inner}</h3>\n`;
+        }
+        return `<h${d}>${inner}</h${d}>\n`;
+      },
       blockquote(this: { parser: { parse(t: Tokens.Generic[]): string } }, token: Tokens.Blockquote) {
         const body = this.parser.parse(token.tokens as Tokens.Generic[]);
         const m = body.match(/^\s*<p>\s*\[!([a-z]+)(?:\s+([0-9:]+))?\]\s*(?:<br\s*\/?>)?\s*/i);
@@ -128,6 +174,7 @@ export function renderNote(raw: string): NotePart[] {
   const parts: NotePart[] = [];
   let last = 0;
   let n = 0;
+  num.sec = num.sub = num.eq = num.fig = 0;
   const pushMd = (text: string) => {
     if (!text.trim()) return;
     // Source tags at the end of headings become chips.
@@ -136,7 +183,9 @@ export function renderNote(raw: string): NotePart[] {
   };
   for (const m of md.matchAll(FIG)) {
     pushMd(md.slice(last, m.index));
-    parts.push({ kind: m[1] as FigureKind, body: m[2]!.trim(), key: `${m[1]}-${n++}` });
+    const kind = m[1] as FigureKind;
+    const label = kind === "figure" ? "" : within(++num.fig);
+    parts.push({ kind, body: m[2]!.trim(), key: `${kind}-${n++}`, label });
     last = m.index! + m[0].length;
   }
   pushMd(md.slice(last));

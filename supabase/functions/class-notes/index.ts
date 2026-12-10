@@ -166,8 +166,58 @@ export function materialLabel(id: string): string {
   return `m${id.replace(/[^0-9a-f]/gi, "").slice(0, 5).toLowerCase()}`;
 }
 
+/** A figure found on a slide or PDF page by the app (src/lib/slide-figures.ts). */
+export interface PageFigure {
+  n: number;
+  /** [x0, y0, x1, y1] as fractions of the page, from the top-left corner. */
+  box: [number, number, number, number];
+  kind: "image" | "drawing";
+  words: string;
+}
+export type FigureMap = Record<string, PageFigure[]>;
+
+const PAGE_ID = /^m[0-9a-f]{5}(?:-p\d{1,4})?$/;
+
+/** The app's figure list, checked: known page ids, at most 4 figures a page and 120 in all, sane boxes. */
+export function cleanFigures(v: unknown): FigureMap {
+  const out: FigureMap = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  let total = 0;
+  for (const [page, list] of Object.entries(v as Record<string, unknown>).slice(0, 400)) {
+    if (!PAGE_ID.test(page) || !Array.isArray(list)) continue;
+    const figs: PageFigure[] = [];
+    for (const f of list.slice(0, 4)) {
+      const x = f as Partial<PageFigure>;
+      const n = Number(x?.n);
+      const b = Array.isArray(x?.box) ? x.box.map(Number) : [];
+      if (!Number.isInteger(n) || n < 1 || n > 9 || b.length !== 4 || b.some((q) => !Number.isFinite(q) || q < 0 || q > 1) || b[2]! <= b[0]! || b[3]! <= b[1]!) continue;
+      figs.push({ n, box: b.map((q) => Math.round(q * 1000) / 1000) as PageFigure["box"], kind: x.kind === "image" ? "image" : "drawing", words: clean(x.words, 140) });
+    }
+    if (!figs.length || total + figs.length > 120) continue;
+    out[page] = figs;
+    total += figs.length;
+  }
+  return out;
+}
+
+const fpos = (b: PageFigure["box"]) => {
+  const cx = (b[0] + b[2]) / 2;
+  const cy = (b[1] + b[3]) / 2;
+  return [cx < 0.4 ? "left" : cx > 0.6 ? "right" : "centre", cy < 0.38 ? "upper" : cy > 0.62 ? "lower" : ""].filter(Boolean).join(", ");
+};
+
+/** "FIGURES: #1 drawing, right (38% of the page): "Vs R1 C"; #2 …" for one page. */
+export function figureNote(figs: PageFigure[] | undefined): string {
+  if (!figs?.length) return "";
+  const list = figs.map((f) => {
+    const pct = Math.round((f.box[2] - f.box[0]) * (f.box[3] - f.box[1]) * 100);
+    return `#${f.n} ${f.kind === "image" ? "picture" : "drawing"}, ${fpos(f.box)} (${pct}% of the page)${f.words ? `: "${f.words.replace(/"/g, "'")}"` : ""}`;
+  });
+  return ` || FIGURES: ${list.join("; ")}`;
+}
+
 /** Slides/PDF text with a page id before each page, capped, page furniture dropped. */
-export function slidesBlock(items: { id: string; title: string; pages: string[] }[], maxChars = 60000): string {
+export function slidesBlock(items: { id: string; title: string; pages: string[] }[], maxChars = 60000, figures: FigureMap = {}): string {
   const out: string[] = [];
   let budget = maxChars;
   for (const it of items) {
@@ -180,9 +230,10 @@ export function slidesBlock(items: { id: string; title: string; pages: string[] 
         .map((l) => l.replace(/\s+/g, " ").trim())
         .filter((l) => l && !/^(slide|page)?\s*\d{1,3}(\s*(of|\/)\s*\d{1,3})?$/i.test(l))
         .join(" / ");
-      if (!body) return;
       const pid = it.pages.length > 1 ? `${label}-p${i + 1}` : label;
-      const chunk = `[${pid}] ${body}`.slice(0, Math.min(budget, 3000));
+      const figs = figureNote(figures[pid]);
+      if (!body && !figs) return;
+      const chunk = `[${pid}] ${body.slice(0, 2600)}${figs}`.slice(0, Math.min(budget, 3400));
       budget -= chunk.length;
       out.push(chunk);
     });
@@ -226,6 +277,12 @@ FAITHFULNESS (most important)
 - Ignore classroom management (attendance, noise, "[student]" mentions, jokes unrelated to the topic).
 - Spoken Bengali or mixed Bengali–English is translated faithfully into the note language; keep the teacher's technical terms.
 
+WRITING (the note is read like a chapter of a good textbook)
+- Polished, complete sentences in paragraphs; lists only for genuinely list-like content (outcomes, properties, steps).
+- Open each section with one or two sentences saying what it is about and why it matters, in the teacher's framing.
+- After a key equation, say what each new symbol means and its unit ("where $R$ is the resistance in ohms").
+- Every figure is referred to in the text where it is discussed ("as the figure below shows").
+
 FORMAT: Markdown only, no preamble.
 # <lecture title>
 *<date> · <course code> · Topics: … · COs: …*
@@ -246,11 +303,11 @@ BOXES (a blockquote whose first line is the tag):
 > [!ai]        your own short addition (see above)
 > [!unclear 12:34]
 
-FIGURES: add one wherever a picture helps a student. Use exactly these fenced blocks:
+FIGURES: show every figure the teacher taught from (circuit, graph, waveform, field pattern, device structure, block diagram), placed right after the paragraph that explains it, plus any other figure that helps a student. Captions are short and descriptive, in sentence case, without "Figure 3" (figures are numbered automatically). Use exactly these fenced blocks:
 \`\`\`slide
-{"page": "m3fa2c-p4", "caption": "…"}
+{"page": "m3fa2c-p4", "figure": 2, "caption": "…"}
 \`\`\`
-  a slide or PDF page from the list, by its exact id. Prefer this when the slide already shows the figure.
+  a figure from the slides — the teacher's own figure, so always the first choice when the slides have it. A page's "FIGURES:" list numbers the figures found on it (#1, #2 …) with their position and labels: give that number as "figure" to show just that figure, cut out of the slide. Leave "figure" out to show the whole page, only when the whole page is the picture or the page has no FIGURES list but clearly shows the figure. Never give a number that is not in the page's list.
 \`\`\`plot
 {"title": "…", "x": {"label": "t (s)", "min": -4, "max": 4}, "y": {"label": "x(t)"}, "curves": [{"expr": "exp(-abs(x))", "label": "…"}]}
 \`\`\`
@@ -317,6 +374,36 @@ export function checkNote(raw: string): { ok: true; md: string; warnings: string
     }
   });
   return { ok: true, md: md.slice(0, 100000), warnings };
+}
+
+/**
+ * Write the box of each slide figure into the note ({"page": …, "figure": 2} gets "box": […]), so the
+ * note shows the same crop later even if the file is replaced. A number not in the page's list is
+ * dropped (the whole page is shown) and reported.
+ */
+export function attachFigureBoxes(md: string, figures: FigureMap): { md: string; cropped: number; warnings: string[] } {
+  let cropped = 0;
+  const warnings: string[] = [];
+  const out = md.replace(/```slide[^\n]*\n([\s\S]*?)```/g, (all, body: string) => {
+    let d: Record<string, unknown>;
+    try {
+      d = JSON.parse(body);
+    } catch {
+      return all;
+    }
+    if (d.figure === undefined || d.figure === null || Array.isArray(d.box)) return all;
+    const page = String(d.page ?? "").toLowerCase();
+    const f = figures[page]?.find((x) => x.n === Number(d.figure));
+    if (!f) {
+      warnings.push(`Figure ${String(d.figure)} of ${page} was not found; the whole page is shown.`);
+      delete d.figure;
+    } else {
+      d.box = f.box;
+      cropped++;
+    }
+    return "```slide\n" + JSON.stringify(d) + "\n```";
+  });
+  return { md: out, cropped, warnings };
 }
 
 export const STYLE_RULES = `You describe how one teacher teaches, as a short "style card" that another writer will follow to write class notes that sound like this teacher.
@@ -905,7 +992,7 @@ async function slidesOf(c: Ctx, materialIds: string[]): Promise<{ id: string; ti
   });
 }
 
-async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[]; topicIds: string[]; instruction: string; replaceNoteId?: string }) {
+async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[]; topicIds: string[]; instruction: string; replaceNoteId?: string; figures: FigureMap }) {
   const rec = await recording(c, b.recordingId);
   const { segs, missing } = await transcriptOf(c, rec.id);
   if (missing.length) throw new AiError("not_transcribed", `Transcribe all parts first (missing ${missing.length}).`);
@@ -926,7 +1013,7 @@ async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[];
     parts: [
       styleBlock(style.card, style.prefs),
       courseBlock(course.code, course.name, course.cos),
-      slides.length ? `SLIDES AND FILES SHOWN IN CLASS\n${slidesBlock(slides)}` : "SLIDES AND FILES SHOWN IN CLASS\n(none: the lecture was on the board)",
+      slides.length ? `SLIDES AND FILES SHOWN IN CLASS\n${slidesBlock(slides, 60000, b.figures)}` : "SLIDES AND FILES SHOWN IN CLASS\n(none: the lecture was on the board)",
       `TRANSCRIPT (times are mm:ss from the start of the lecture)\n${scrubbed.text}`,
       noteTaskBlock({ title: rec.title || topics.join(", "), date: rec.lecture_date, courseCode: course.code, topics, instruction: b.instruction }),
     ],
@@ -935,6 +1022,9 @@ async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[];
   const r = await ask(c, "classnote", p);
   const checked = checkNote(r.text);
   if (!checked.ok) throw new AiError("ai_failed", checked.reason);
+  const placed = attachFigureBoxes(checked.md, b.figures);
+  checked.md = placed.md;
+  checked.warnings.push(...placed.warnings);
 
   const row = {
     course_id: c.courseId,
@@ -956,7 +1046,7 @@ async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[];
   } else {
     saved = await rest(c, "class_notes", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
   }
-  return { ok: true, noteId: saved[0]?.id, markdown: checked.md, warnings: checked.warnings, namesRemoved: scrubbed.removed, model: r.model };
+  return { ok: true, noteId: saved[0]?.id, markdown: checked.md, warnings: checked.warnings, namesRemoved: scrubbed.removed, model: r.model, figuresCropped: placed.cropped };
 }
 
 // ---- style --------------------------------------------------------------------------------------
@@ -1075,6 +1165,7 @@ async function handler(req: Request): Promise<Response> {
         topicIds: ids(body.topicIds, 30),
         instruction: clean(body.instruction, 1000),
         replaceNoteId: body.replaceNoteId ? clean(body.replaceNoteId, 64) : undefined,
+        figures: cleanFigures(body.figures),
       });
       return json({ ...r, usage: summarise(c.usage) });
     }

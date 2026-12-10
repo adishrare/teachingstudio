@@ -20,6 +20,7 @@
     "@fontsource/inter": "^5.3.1",
     "@fontsource/noto-serif-devanagari": "^5.3.1",
     "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/source-serif-4": "^5.3.2",
     "@supabase/supabase-js": "^2.49.1",
     "@tesseract.js-data/eng": "^1.0.0",
     "dompurify": "^3.2.4",

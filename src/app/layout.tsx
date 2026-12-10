@@ -36,6 +36,20 @@ const notoDevanagari = localFont({
   preload: false,
 });
 
+// Class notes are set like a textbook chapter: a book serif for the text (with italics for emphasis).
+const bookSerif = localFont({
+  src: [
+    { path: "../../node_modules/@fontsource/source-serif-4/files/source-serif-4-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "../../node_modules/@fontsource/source-serif-4/files/source-serif-4-latin-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "../../node_modules/@fontsource/source-serif-4/files/source-serif-4-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "../../node_modules/@fontsource/source-serif-4/files/source-serif-4-latin-700-normal.woff2", weight: "700", style: "normal" },
+    { path: "../../node_modules/@fontsource/source-serif-4/files/source-serif-4-latin-700-italic.woff2", weight: "700", style: "italic" },
+  ],
+  variable: "--font-book-serif",
+  display: "swap",
+  preload: false,
+});
+
 // LP-10 & LP-17: Page title and description
 export const metadata: Metadata = {
   title: "EduLoom — Weaving Intelligence into Education",
@@ -63,7 +77,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable} ${notoDevanagari.variable}`}>
+    <html lang="en" className={`${inter.variable} ${jakarta.variable} ${notoDevanagari.variable} ${bookSerif.variable}`}>
       <body className="min-h-screen antialiased">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
