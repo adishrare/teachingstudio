@@ -207,3 +207,52 @@ describe("figures when there are no slides", () => {
     expect(CLASSNOTE_RULES).toMatch(/redraw it as a mermaid diagram from those labels/);
   });
 });
+
+describe("mastery questions", () => {
+  const q = (n: number, extra: Record<string, unknown> = {}) => ({
+    text: `What happens to the ROC when pole ${n} moves?`,
+    options: ["It grows", "It shrinks", "It is unchanged", "It vanishes"].map((o) => `${o} ${n}`),
+    correct: n % 4,
+    explanation: "Because poles bound the ROC.",
+    bloom: 2,
+    ...extra,
+  });
+  const item = (n: number) => ({ versions: [q(n), q(n + 100), q(n + 200)] });
+  it("keeps good questions with their spare versions", async () => {
+    const { checkMastery } = await import("../../supabase/functions/class-notes/index");
+    const r = checkMastery(JSON.stringify({ questions: Array.from({ length: 10 }, (_, i) => item(i)) }), 1, 10);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.qs.filter((x) => x.variant === 0).map((x) => x.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(r.qs).toHaveLength(30);
+    }
+  });
+  it("numbers the second half from slot 11", async () => {
+    const { checkMastery } = await import("../../supabase/functions/class-notes/index");
+    const r = checkMastery(JSON.stringify([...Array.from({ length: 10 }, (_, i) => item(i))]), 11, 10);
+    expect(r.ok && r.qs[0]!.slot).toBe(11);
+  });
+  it("drops questions with a wrong shape or 'all of the above'", async () => {
+    const { checkMastery } = await import("../../supabase/functions/class-notes/index");
+    const bad = [
+      { versions: [q(1, { options: ["a", "b", "c"] })] },
+      { versions: [q(2, { correct: 7 })] },
+      { versions: [q(3, { options: ["x1", "y1", "z1", "All of the above"] })] },
+      { versions: [q(4, { options: ["same", "same", "c1", "d1"] })] },
+      ...Array.from({ length: 8 }, (_, i) => item(i + 10)),
+    ];
+    const r = checkMastery(JSON.stringify({ questions: bad }), 1, 10);
+    expect(r.ok).toBe(false);
+  });
+  it("accepts a set when at least 70% survive, and keeps only slots that have a first question", async () => {
+    const { checkMastery } = await import("../../supabase/functions/class-notes/index");
+    const list = [...Array.from({ length: 8 }, (_, i) => item(i)), { versions: [q(50, { correct: 9 })] }, { versions: [q(51, { options: [] })] }];
+    const r = checkMastery(JSON.stringify({ questions: list }), 1, 10);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(new Set(r.qs.map((x) => x.slot)).size).toBe(8);
+  });
+  it("rejects text that is not JSON", async () => {
+    const { checkMastery } = await import("../../supabase/functions/class-notes/index");
+    expect(checkMastery("sorry", 1, 10).ok).toBe(false);
+  });
+});
