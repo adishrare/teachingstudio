@@ -1,5 +1,6 @@
 "use client";
 
+import { OrcidImport } from "@/components/OrcidImport";
 import { DriveCard } from "@/components/DriveCard";
 import { useEffect, useState } from "react";
 import { Eye, X } from "lucide-react";
@@ -330,13 +331,14 @@ export default function ProfilePage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-bold">List of Publications ({p.publications.length})</p>
-                  <p className="text-[11px] text-muted">Upload a .bib (LaTeX bibliography) or .json file; sorted newest first.</p>
+                  <p className="text-[11px] text-muted">Import from your ORCID record, or upload a .bib (LaTeX bibliography) or .json file; sorted newest first.</p>
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white">
                   <Upload className="h-3.5 w-3.5" /> Import .bib / .json
                   <input type="file" accept=".bib,.json" onChange={handlePublicationsUpload} className="hidden" />
                 </label>
               </div>
+              <OrcidImport orcid={p.orcid} publications={p.publications} onChange={(next) => updateField("publications", next)} />
               {pubMsg && <p className="text-xs font-semibold text-deep-sage">{pubMsg}</p>}
               {p.publications.length > 0 && (
                 <ul className="max-h-32 overflow-y-auto space-y-1 text-xs text-muted">
@@ -387,7 +389,7 @@ export default function ProfilePage() {
               4. Researcher IDs &amp; Academic Contributions
             </h2>
             <div className="grid gap-3 sm:grid-cols-5">
-              <input type="text" placeholder="ORCID" value={p.orcid} onChange={(e) => updateField("orcid", e.target.value)} className="rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
+              <input type="text" placeholder="ORCID" aria-label="ORCID iD" value={p.orcid} onChange={(e) => updateField("orcid", e.target.value)} className="rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
               <input type="text" placeholder="Google Scholar URL" value={p.googleScholarUrl} onChange={(e) => updateField("googleScholarUrl", e.target.value)} className="rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
               <input type="text" placeholder="Scopus ID" value={p.scopusId} onChange={(e) => updateField("scopusId", e.target.value)} className="rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
               <input type="text" placeholder="Web of Science ID" value={p.webOfScienceId} onChange={(e) => updateField("webOfScienceId", e.target.value)} className="rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
