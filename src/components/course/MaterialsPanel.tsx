@@ -3,6 +3,9 @@
 import { DriveNote } from "@/components/DriveNote";
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useEffect, useRef, useState } from "react";
+import { MonitorPlay } from "lucide-react";
+import { ClassPresenter } from "@/components/present/ClassPresenter";
+import { presentable } from "@/lib/class-session";
 import {
   AlertTriangle,
   ChevronDown,
@@ -86,6 +89,7 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
   const [adding, setAdding] = useState<null | { kind: "link" | "note"; topicId: string }>(null);
   const [copyOpen, setCopyOpen] = useState(false);
   const [viewer, setViewer] = useState<ViewerFile | null>(null);
+  const [presenting, setPresenting] = useState<MaterialItem | null>(null);
   const [drag, setDrag] = useState(false);
   const [newTopic, setNewTopic] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -236,7 +240,16 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
     announceTrashed(r.item);
   }
 
-  const rowProps = { state, openId, setOpenId, onOpen: openItem, onPatch: patch, onRemove: remove, onReplace: (m: MaterialItem, f: File) => uploadOne(f, UNSORTED, m.sortOrder, m) };
+  const rowProps = {
+    state,
+    openId,
+    setOpenId,
+    onOpen: openItem,
+    onPatch: patch,
+    onRemove: remove,
+    onReplace: (m: MaterialItem, f: File) => uploadOne(f, UNSORTED, m.sortOrder, m),
+    onPresent: (m: MaterialItem) => setPresenting(m),
+  };
 
   return (
     <div
@@ -470,6 +483,7 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
       )}
 
       {viewer && <MaterialViewer file={viewer} onClose={() => setViewer(null)} />}
+      {presenting && <ClassPresenter course={course} state={state} material={presenting} onApply={onApply} onClose={() => setPresenting(null)} />}
     </div>
   );
 }
@@ -483,6 +497,8 @@ type RowProps = {
   onPatch: (id: string, p: Partial<MaterialItem>) => void;
   onRemove: (m: MaterialItem) => void;
   onReplace: (m: MaterialItem, f: File) => void;
+  /** CA-16: start the class by presenting this file. */
+  onPresent: (m: MaterialItem) => void;
 };
 
 function TopicRow({
@@ -545,7 +561,7 @@ function TopicRow({
   );
 }
 
-function ItemRow({ item: m, state, openId, setOpenId, onOpen, onPatch, onRemove, onReplace }: RowProps & { item: MaterialItem }) {
+function ItemRow({ item: m, state, openId, setOpenId, onOpen, onPatch, onRemove, onReplace, onPresent }: RowProps & { item: MaterialItem }) {
   const open = openId === m.id;
   const v = currentVersion(m);
   const views = viewsOf(state, m);
@@ -589,6 +605,11 @@ function ItemRow({ item: m, state, openId, setOpenId, onOpen, onPatch, onRemove,
           </span>
           <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
+        {m.kind === "file" && presentable(v) && (
+          <button type="button" onClick={() => onPresent(m)} className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-xs font-semibold text-cocoa hover:bg-mist" aria-label={`Start presentation: ${m.title}`}>
+            <MonitorPlay className="h-3.5 w-3.5" /> Start presentation
+          </button>
+        )}
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${visible ? "bg-slate text-white" : "border border-line text-muted"}`}>
           {visibilityLabel(m)}
         </span>

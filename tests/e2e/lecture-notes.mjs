@@ -724,6 +724,65 @@ await step("deleting a lecture needs the two-step confirmation and removes its a
   assert.equal(audio.has(pth), false);
 });
 
+await step("a class taught from the app: Start presentation starts it, slides are timed, End class ends it", async () => {
+  await openSection(page, "Study materials");
+  await page.getByRole("button", { name: "Start presentation: Z slides" }).click();
+  const setup = page.getByRole("dialog", { name: "Start presentation" });
+  if (SHOTS) await setup.getByRole("button", { name: "Start presentation" }).waitFor().then(() => page.screenshot({ path: `${SHOTS}/class-start.png` }));
+  assert.equal(await setup.getByRole("checkbox", { name: "Z-transform and ROC" }).isChecked(), true); // the file's topic
+  assert.equal(await setup.getByRole("checkbox", { name: /Record the lecture audio/ }).isChecked(), true);
+  const before = db.lecture_recordings.length;
+  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  await setup.getByRole("button", { name: "Start presentation" }).click();
+  const show = page.getByRole("dialog", { name: "Presenting Z slides" });
+  await show.getByRole("img", { name: "Slide 1 of 2" }).waitFor({ timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector("canvas[data-page='1']")?.width > 300);
+  assert.equal(db.lecture_recordings.length, before + 1); // the recording started with the class
+  await page.waitForTimeout(2600); // slide 1 is taught, not flipped past
+  await page.keyboard.press("ArrowRight"); // a presentation clicker sends the same key
+  await show.getByRole("img", { name: "Slide 2 of 2" }).waitFor();
+  await page.waitForFunction(() => document.querySelector("canvas[data-page='2']"));
+  await page.keyboard.press("b");
+  await show.getByLabel("Black screen").waitFor();
+  await page.keyboard.press("ArrowLeft"); // any key brings the slide back, without moving
+  await show.getByLabel("Black screen").waitFor({ state: "detached" });
+  await show.getByRole("img", { name: "Slide 2 of 2" }).waitFor();
+  await page.keyboard.press("l");
+  await page.mouse.move(400, 300);
+  await show.getByRole("button", { name: /Laser/ }).waitFor();
+  assert.equal(await show.getByRole("button", { name: /Laser/ }).getAttribute("aria-pressed"), "true");
+  await page.waitForTimeout(2500); // a recording part (2 s in tests) is uploaded during the class
+  await page.mouse.move(420, 320);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/presenter.png` });
+  await show.getByRole("button", { name: "End class" }).click();
+  await page.getByRole("alertdialog", { name: "End the class?" }).getByRole("button", { name: "End class" }).click();
+  const ended = page.getByRole("region", { name: "Class ended" });
+  await ended.waitFor({ timeout: 20000 });
+  await ended.getByText(/2 slides shown/).waitFor();
+  await ended.getByText(/Marked as covered on .*: Z-transform and ROC/).waitFor();
+  await ended.getByText(/Recording saved: \d+ parts?/).waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/class-ended.png` });
+  const rec = db.lecture_recordings[db.lecture_recordings.length - 1];
+  assert.equal(rec.material_id, MAT);
+  assert.ok(rec.started_at && rec.ended_at, "start and end of the class kept");
+  assert.deepEqual(rec.slide_log.map((m) => m.page), [1, 2]);
+  assert.equal(rec.slide_log[0].t, 0);
+  assert.ok(rec.slide_log[1].t >= 2, `slide 2 at ${rec.slide_log[1].t} s`);
+  assert.ok(db.lecture_segments.some((x) => x.recording_id === rec.id), "audio parts uploaded");
+  // The lesson plan: the topic is covered on the class's date.
+  await page.waitForTimeout(1500);
+  const topicWrite = writes.filter((w) => w.table === "topics" && w.method !== "DELETE").flatMap((w) => (Array.isArray(w.body) ? w.body : [w.body])).find((t) => t?.id === T1 && t.actual_date === today);
+  assert.ok(topicWrite, `the topic was marked as covered on ${today}`);
+  // The note can be written at once; the presented slides are among its sources.
+  const calls = fnCalls.length;
+  await ended.getByRole("button", { name: "Write the class note now" }).click();
+  await page.getByRole("status").filter({ hasText: "Class note ready" }).last().waitFor({ timeout: 30000 });
+  const req = fnCalls.slice(calls).find((c) => c.task === "note");
+  assert.equal(req.recordingId, rec.id);
+  assert.ok(req.materialIds.includes(MAT));
+  assert.ok(req.figures["m3fa2c-p2"]?.length >= 2, "figures of the presented slides found");
+});
+
 await step("Google Drive: connect the teacher's own Drive, move existing files, new recordings go there", async () => {
   await page.goto(`${BASE}/profile/`);
   await page.getByRole("heading", { name: /Google Drive storage/ }).waitFor();

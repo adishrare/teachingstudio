@@ -216,3 +216,12 @@ deleting a test still works, but it can be restored only in the browser where it
 Migration `017_drive_connections.sql` stores, for each teacher who connects Google Drive, the lasting
 permission Google gives EduLoom. Only the Edge Functions can read it; browsers cannot. Run it after 016.
 It is safe to run again. Full Drive set-up: docs/AI_SETUP.md, part D.
+
+# Applying migration 018 (presenting a class from the app)
+
+Migration `018_class_presentation.sql` adds four columns to `lecture_recordings`: the file presented
+(`material_id`), the start and end of the class (`started_at`, `ended_at`) and the slide timeline
+(`slide_log`, the time of every slide change). Run it once in the **SQL Editor**; it is safe to run
+again. Without it, classes can still be presented, recorded and ended, but the slide timeline is not
+kept, so the class note cannot tell which slide was on the screen. Then redeploy the **class-notes**
+Edge Function.
