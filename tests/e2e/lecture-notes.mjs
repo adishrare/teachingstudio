@@ -552,6 +552,34 @@ await step("the note shows equations, callouts, a graph, a diagram, a slide page
   });
 });
 
+await step("each slide figure shows its source; the teacher rewords, changes or removes it", async () => {
+  const preview = page.locator(".note-prose");
+  await preview.locator(".note-source", { hasText: /^Source: .+, slide 2$/ }).waitFor();
+  const area = page.getByLabel("Note text (Markdown)");
+  const before = await area.inputValue();
+  const labelsBefore = await preview.locator(".note-figlabel").count();
+  await page.getByRole("button", { name: /Figures from your slides \(1\)/ }).click();
+  const caption = page.getByLabel("Caption");
+  await caption.fill("The region of convergence of a causal sequence");
+  await caption.blur();
+  await preview.getByText("The region of convergence of a causal sequence").waitFor();
+  assert.match(await area.inputValue(), /"caption":"The region of convergence of a causal sequence"/);
+  // Choosing "Whole slide" shows the page; the figure's box is dropped from the note.
+  const pick = page.getByLabel("Figure shown");
+  await pick.waitFor();
+  await page.waitForFunction(() => !document.querySelector("select[disabled]"));
+  await pick.selectOption("page");
+  assert.doesNotMatch(await area.inputValue(), /"box"/);
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: /Figures from your slides/ }).waitFor({ state: "detached" });
+  assert.doesNotMatch(await area.inputValue(), /```slide/);
+  // The other figures are renumbered: one label fewer.
+  await page.waitForFunction((n) => document.querySelectorAll(".note-prose .note-figlabel").length === n, labelsBefore - 1);
+  // Put the note back as it was for the steps that follow.
+  await area.fill(before);
+  await page.waitForFunction((n) => document.querySelectorAll(".note-prose .note-figlabel").length === n, labelsBefore);
+});
+
 await step("the teacher edits, approves and publishes the note to Study Materials", async () => {
   const area = page.getByLabel("Note text (Markdown)");
   await area.fill((await area.inputValue()).replace("The ROC never contains a pole.", "Remember: the ROC never contains a pole."));
