@@ -14,7 +14,7 @@
  * later and the class's assessment.
  */
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Eraser, Expand, Mic, MousePointer2, Palette, Pencil, Square, Trash2, Undo2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eraser, Expand, Mic, MousePointer2, Palette, Pause, Pencil, Play, Square, Trash2, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiJobs } from "@/lib/ai-jobs";
 import { addSegment, createRecording, fmtTime, noteInputs, saveClassLog, type Language, type LectureRecording } from "@/lib/class-notes";
@@ -27,6 +27,8 @@ import type { Course, MaterialItem, WorkspaceState } from "@/lib/store";
 import { inputCls, primaryBtn, secondaryBtn } from "../course/ui";
 import { BOARDS, boardById, defaultPen, PENS, SIZES, type Stroke } from "./boards";
 import { Sketch, type SketchHandle } from "./Sketch";
+import { AnimLayer } from "./AnimLayer";
+import { scanAnimations, type PdfAnimation } from "@/lib/pdf-animations";
 
 type Phase = "setup" | "live" | "ending" | "ended";
 /** The board on screen (an id from BOARDS), or null when the slides are showing. */
@@ -85,6 +87,13 @@ export function ClassPresenter({
   const [pages, setPages] = useState(0);
   const [blank, setBlank] = useState<Blank>(null);
   const [laser, setLaser] = useState(false);
+  // Animations inside the PDF (made with the LaTeX animate package), found after the file is opened.
+  const [anims, setAnims] = useState<{ list: PdfAnimation[]; frames: PdfDoc } | null>(null);
+  const [animOn, setAnimOn] = useState<Record<string, boolean>>({});
+  const [pageView, setPageView] = useState<number[] | null>(null);
+  const animCache = useRef(new Map<string, ImageBitmap[]>());
+  const animCount = useRef(0);
+  const toggleAnimRef = useRef<() => void>(() => undefined);
   const [pen, setPen] = useState<PenMode>("none");
   const [penColor, setPenColor] = useState("red");
   const [penSize, setPenSize] = useState<(typeof SIZES)[number]["id"]>("m");
@@ -122,7 +131,8 @@ export function ClassPresenter({
     const draw = async () => {
       const p = await doc.getPage(page);
       if (!live || !canvas.current) return;
-      const box = canvas.current.parentElement!.getBoundingClientRect();
+      const box = canvas.current.closest("[data-slide-box]")!.getBoundingClientRect();
+      setPageView(p.view);
       const vp1 = p.getViewport({ scale: 1 });
       const fit = Math.min(box.width / vp1.width, box.height / vp1.height);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -154,6 +164,11 @@ export function ClassPresenter({
       window.removeEventListener("resize", onResize);
     };
   }, [doc, page, phase]);
+
+  // Each visit to a slide starts its animation again, as the author set it.
+  useEffect(() => {
+    setAnimOn({});
+  }, [page]);
 
   const openBoard = useCallback((id: string) => {
     const def = boardById(id);
@@ -204,6 +219,7 @@ export function ClassPresenter({
       else if (k === "End") go(pages);
       else if (k === "b" || k === "B" || k === ".") (blank === "black" ? setBlank(null) : openBoard("black"));
       else if (k === "w" || k === "W" || k === ",") (blank === "white" ? setBlank(null) : openBoard("white"));
+      else if ((k === "a" || k === "A") && animCount.current) toggleAnimRef.current();
       else if (k === "d" || k === "D") setPen((m) => (m === "pen" ? "none" : "pen"));
       else if (k === "e" || k === "E") setPen((m) => (m === "eraser" ? "pen" : "eraser"));
       else if (k === "l" || k === "L") setLaser((x) => !x);
@@ -277,14 +293,21 @@ export function ClassPresenter({
       try {
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
+        const bytes = new Uint8Array(await blob.arrayBuffer());
         const d = await pdfjs.getDocument({
-          data: new Uint8Array(await blob.arrayBuffer()),
+          data: bytes.slice(),
           cMapUrl: "/pdfjs/cmaps/",
           cMapPacked: true,
           standardFontDataUrl: "/pdfjs/standard_fonts/",
         } as Parameters<typeof pdfjs.getDocument>[0]).promise;
         setDoc(d);
         setPages(d.numPages);
+        // Animations are looked for in the background; the slides can be shown at once.
+        void scanAnimations(bytes).then(async (scan) => {
+          if (!scan.frameFile || !scan.animations.length) return;
+          const frames = await pdfjs.getDocument({ data: scan.frameFile, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/pdfjs/standard_fonts/" } as Parameters<typeof pdfjs.getDocument>[0]).promise;
+          setAnims({ list: scan.animations, frames });
+        });
       } catch {
         document.fullscreenElement && void document.exitFullscreen().catch(() => undefined);
         setError("This PDF could not be read for presenting.");
@@ -366,6 +389,11 @@ export function ClassPresenter({
   }
 
   const recording = Boolean(recorder.current) && phase === "live";
+  const pageAnims = anims ? anims.list.filter((a) => a.page === page) : [];
+  const animPlaying = pageAnims.some((a) => animOn[a.id] ?? a.autoplay);
+  const toggleAnim = () => setAnimOn((m) => Object.fromEntries(pageAnims.map((a) => [a.id, !(m[a.id] ?? a.autoplay)])) as Record<string, boolean>);
+  animCount.current = pageAnims.length;
+  toggleAnimRef.current = toggleAnim;
   const board = boardById(blank);
   const penHex = PENS.find((x) => x.id === penColor)?.color ?? "#ef4444";
   const penPx = SIZES.find((x) => x.id === penSize)?.px ?? 6;
@@ -474,7 +502,7 @@ export function ClassPresenter({
           </div>
           {kind === "pdf" && (
             <p className="text-xs text-muted">
-              Keys: → or a clicker for the next slide, ← back, type a number and Enter to jump, B black board, W white board (more colours under Board), D pen, E eraser, L laser pointer, Ctrl+Z to undo a line.
+              Keys: → or a clicker for the next slide, ← back, type a number and Enter to jump, B black board, W white board (more colours under Board), D pen, E eraser, A play or pause an animation, L laser pointer, Ctrl+Z to undo a line.
             </p>
           )}
         </section>
@@ -495,8 +523,13 @@ export function ClassPresenter({
             go(e.clientX < window.innerWidth * 0.25 ? page - 1 : page + 1);
           }}
         >
-          <div className="flex h-full w-full items-center justify-center">
-            <canvas ref={canvas} aria-label={`Slide ${page} of ${pages}`} role="img" />
+          <div data-slide-box className="flex h-full w-full items-center justify-center">
+            <div className="relative">
+              <canvas ref={canvas} aria-label={`Slide ${page} of ${pages}`} role="img" />
+              {anims &&
+                pageView &&
+                pageAnims.map((a) => <AnimLayer key={`${page}:${a.id}`} anim={a} view={pageView} frames={anims.frames} cache={animCache.current} play={animOn[a.id] ?? a.autoplay} />)}
+            </div>
           </div>
           {board && <div className="absolute inset-0" style={{ background: board.color }} role="img" aria-label={board.label} />}
           <Sketch
@@ -528,6 +561,9 @@ export function ClassPresenter({
             laser={laser}
             blank={blank}
             pen={pen}
+            hasAnim={pageAnims.length > 0}
+            animPlaying={animPlaying}
+            onAnim={toggleAnim}
             recError={recError}
             onPrev={() => go(page - 1)}
             onNext={() => go(page + 1)}
@@ -651,6 +687,9 @@ function PresenterBar(p: {
   laser: boolean;
   blank: Blank;
   pen: PenMode;
+  hasAnim: boolean;
+  animPlaying: boolean;
+  onAnim: () => void;
   recError: string | null;
   onPrev: () => void;
   onNext: () => void;
@@ -690,6 +729,11 @@ function PresenterBar(p: {
       )}
       {p.recError && <span className="text-xs text-red-300">{p.recError}</span>}
       <span className="ml-auto" />
+      {p.hasAnim && (
+        <button type="button" onClick={p.onAnim} className={btn} aria-pressed={p.animPlaying} title="Play or pause the animation on this slide (A)">
+          {p.animPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} Animation
+        </button>
+      )}
       <button type="button" onClick={p.onLaser} className={`${btn} ${p.laser ? "bg-white/20" : ""}`} aria-pressed={p.laser} title="Laser pointer (L)">
         <MousePointer2 className="h-4 w-4" /> Laser
       </button>
