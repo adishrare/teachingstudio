@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4186;
 const BASE = `http://localhost:${PORT}`;
@@ -45,7 +46,7 @@ await page.evaluate(() => {
   localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
-await page.getByRole("button", { name: "Study materials" }).click();
+await openSection(page, "Study materials");
 await page.getByRole("heading", { name: "Study materials" }).waitFor();
 
 await step("SM-1: topics come from the syllabus, grouped by module", async () => {
@@ -168,13 +169,13 @@ await page.mouse.move(0, 0);
 if (SHOTS) await page.screenshot({ path: `${SHOTS}/materials.png`, fullPage: true });
 
 await step("SM-13: the lesson plan shows the topic's materials", async () => {
-  await page.getByRole("button", { name: "Lesson plan" }).click();
+  await openSection(page, "Lesson plan");
   await page.getByText(/2 materials/).first().waitFor();
 });
 
 await step("materials survive a reload, with their files", async () => {
   await page.reload();
-  await page.getByRole("button", { name: "Study materials" }).click();
+  await openSection(page, "Study materials");
   await page.getByRole("button", { name: /^slides/i }).click();
   await page.getByRole("button", { name: "Preview" }).click();
   await page.getByRole("dialog").getByText("This file type opens in its own app").waitFor();

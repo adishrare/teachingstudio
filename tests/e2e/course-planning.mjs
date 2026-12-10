@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection, sectionButton } from "./sidebar.mjs";
 
 const PORT = 4197;
 const BASE = `http://localhost:${PORT}`;
@@ -71,7 +72,7 @@ await step("the Overview shows the course, key figures and a timetable grid with
 });
 
 await step("a student is edited and another removed (two-step confirmation)", async () => {
-  await page.getByRole("button", { name: "Students" }).click();
+  await openSection(page, "Students");
   await page.getByRole("button", { name: "Edit Aarav Sen" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Aarav Kumar Sen");
   await page.getByRole("button", { name: "Save Aarav Sen" }).click();
@@ -98,7 +99,7 @@ await step("a student is edited and another removed (two-step confirmation)", as
 });
 
 await step("attendance: only topics with study material can be chosen; 'All present' sits above each class", async () => {
-  await page.getByRole("button", { name: "Attendance" }).click();
+  await openSection(page, "Attendance");
   const add = async (date, topics) => {
     await page.getByLabel("Class date").fill(date);
     await page.locator("summary", { hasText: "Topics taught" }).click();
@@ -134,7 +135,7 @@ await step("attendance: only topics with study material can be chosen; 'All pres
 });
 
 await step("the lesson plan has one row per lecture hour, actual dates from Attendance and extended rows", async () => {
-  await page.getByRole("button", { name: "Lesson plan" }).click();
+  await openSection(page, "Lesson plan");
   const sampling = page.getByRole("rowgroup", { name: /Sampling theorem/ });
   assert.equal(await sampling.getByRole("row").count(), 3 + 1, "3 planned hours + 1 extended (Fri class shared with Z-transform)");
   await sampling.getByText("Extended / remedial 1").waitFor();
@@ -149,7 +150,7 @@ await step("the lesson plan has one row per lecture hour, actual dates from Atte
 });
 
 await step("a class day goes to the Trash (no code), comes back with Undo or from the Trash page", async () => {
-  await page.getByRole("button", { name: "Attendance" }).click();
+  await openSection(page, "Attendance");
   await page.getByLabel("Class date").fill("2026-07-27");
   await page.locator("summary", { hasText: "Topics taught" }).click();
   await page.getByRole("checkbox", { name: /Sampling theorem/ }).first().check();
@@ -193,13 +194,13 @@ await step("a class day goes to the Trash (no code), comes back with Undo or fro
   // Back returns to the course the Trash was opened from
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.waitForURL(new RegExp(`/course/?\\?id=${COURSE}`));
-  await page.getByRole("button", { name: "Attendance" }).waitFor();
+  await (await sectionButton(page, "Attendance")).waitFor();
   s = await state();
   assert.equal(s.attendanceEntries.filter((e) => e.sessionId === extra.id).length, entries);
 
   // 3. Delete again and remove it for good
   await page.goto(`${BASE}/course/?id=${COURSE}`);
-  await page.getByRole("button", { name: "Attendance" }).click();
+  await openSection(page, "Attendance");
   await bin().click();
   await page.goto(`${BASE}/trash/`);
   await page.getByRole("button", { name: /^Delete Class on .* for good$/ }).click();
@@ -211,11 +212,11 @@ await step("a class day goes to the Trash (no code), comes back with Undo or fro
   assert.equal(s.attendanceEntries.filter((e) => e.sessionId === extra.id).length, 0);
 
   await page.goto(`${BASE}/course/?id=${COURSE}`);
-  await page.getByRole("button", { name: "Lesson plan" }).click();
+  await openSection(page, "Lesson plan");
 });
 
 await step("tests: one tab per test; questions offer only the levels their CO allows; edit; delete to the Trash with Undo", async () => {
-  await page.getByRole("button", { name: "Tests" }).click();
+  await openSection(page, "Tests");
   const tabs = page.getByRole("tablist", { name: "Tests" });
   await tabs.getByRole("tab", { name: "Class Test 1" }).waitFor();
   assert.equal(await tabs.getByRole("tab", { name: "Class Test 1" }).getAttribute("aria-selected"), "true");
@@ -280,7 +281,7 @@ await step("tests: one tab per test; questions offer only the levels their CO al
   s = await state();
   assert.equal(s.testMarks.filter((m) => m.testId === ct2.id).length, 1);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/tests-tabs.png` });
-  await page.getByRole("button", { name: "Lesson plan" }).click();
+  await openSection(page, "Lesson plan");
 });
 
 await step("printed reports carry the bird watermark and the EduLoom header", async () => {
@@ -318,7 +319,7 @@ await step("with no name on the Profile, the lesson plan says so beside Print", 
     localStorage.setItem("ts_workspace_state_v1", JSON.stringify(s));
   });
   await page.reload();
-  await page.getByRole("button", { name: "Lesson plan" }).click();
+  await openSection(page, "Lesson plan");
   await page.getByRole("note").getByRole("link", { name: "Add your name on the Profile page" }).waitFor();
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));

@@ -14,6 +14,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4196;
 const BASE = `http://localhost:${PORT}`;
@@ -396,7 +397,7 @@ console.log("Lecture recording and AI class notes, in Chrome (fake Supabase, fak
 
 await step("the microphones are listed; the lecture records in parts that upload while recording", async () => {
   await page.goto(`${BASE}/course/?id=${COURSE}`);
-  await page.getByRole("button", { name: "Lectures and class notes" }).click();
+  await openSection(page, "Lectures and class notes");
   await page.getByRole("heading", { name: "Lectures and class notes" }).waitFor();
   await page.getByRole("button", { name: "Add a lecture" }).click();
   await page.getByLabel("Lecture title").fill("The Z-transform");
@@ -476,7 +477,7 @@ await step("the AI note is asked for with the lecture's slides and the teacher's
   await page.getByRole("button", { name: "Write with AI" }).click();
   // The dialog closes at once; the teacher goes elsewhere while the note is written.
   await page.getByRole("dialog").waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Study materials" }).click();
+  await openSection(page, "Study materials");
   const done = page.getByRole("status").filter({ hasText: "Class note ready" });
   await done.waitFor({ timeout: 20000 });
   const n = fnCalls.find((c) => c.task === "note");
@@ -541,12 +542,12 @@ await step("the teacher edits, approves and publishes the note to Study Material
   assert.ok(mat.note_text.startsWith("<!-- eduloom:class-note -->\n# The Z-transform"));
   assert.equal(db.class_notes[0].material_item_id, mat.id);
   await page.getByRole("button", { name: "Close" }).first().click();
-  await page.getByRole("button", { name: "Study materials" }).click();
+  await openSection(page, "Study materials");
   await page.getByText("Class note: The Z-transform and its ROC").first().waitFor();
 });
 
 await step("the style card is drafted from the lectures and saved", async () => {
-  await page.getByRole("button", { name: "Lectures and class notes" }).click();
+  await openSection(page, "Lectures and class notes");
   await page.getByRole("button", { name: "My teaching style" }).click();
   await page.getByRole("button", { name: "Draft it from my lectures" }).click();
   await page.getByText("Proposed style card").waitFor();
@@ -584,8 +585,8 @@ await step("a note on a topic with no study material is added there as a hidden 
   // The uploaded lecture, on the topic "Inverse Z-transform", which has no material yet
   const rec = db.lecture_recordings.find((r) => r.title === "Uploaded lecture");
   rec.topic_ids = [T2];
-  await page.getByRole("button", { name: "Study materials" }).click();
-  await page.getByRole("button", { name: "Lectures and class notes" }).click();
+  await openSection(page, "Study materials");
+  await openSection(page, "Lectures and class notes");
   const card = page.getByRole("listitem").filter({ hasText: "Uploaded lecture" });
   await card.getByRole("button", { name: "Write class note" }).click();
   await page.getByRole("button", { name: "Transcribe and write with AI" }).click();

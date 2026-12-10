@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { openSection } from "./sidebar.mjs";
 
 const PORT = 4173;
 const BASE = `http://localhost:${PORT}`;
@@ -46,7 +47,7 @@ async function openSyllabus() {
     localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Test Teacher", role: "teacher" }));
   });
   await page.goto(`${BASE}/course/?id=course-ece-501`);
-  await page.getByRole("button", { name: /Syllabus/ }).first().click();
+  await openSection(page, "Syllabus");
   // The demo course already has topics, so the import area opens on request.
   await page.getByRole("button", { name: /Add from a syllabus file/ }).click();
   await page.getByLabel("Syllabus text").waitFor();
