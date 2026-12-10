@@ -221,6 +221,7 @@
   html.dark .note-book:not(.note-light) .note-slide-crop .note-slide-img { background: #fff; border-radius: 4px; padding: 4px; }
   .note-caption { font-family: var(--font-book); font-size: 13.5px; line-height: 1.5; color: #4a2c24; margin: 0.6rem auto 0; max-width: 60ch; text-align: center; }
   html.dark .note-book:not(.note-light) .note-caption { color: var(--color-stone, #BDB3AC); }
+  .note-source { display: block; margin-top: 0.15rem; font-size: 11.5px; font-style: italic; color: #895E53; }
   .note-figlabel { font-family: var(--font-heading); font-weight: 700; color: var(--color-cocoa); margin-right: 0.55em; font-size: 12.5px; letter-spacing: 0.02em; }
   html.dark .note-book:not(.note-light) .note-figlabel { color: var(--color-sand); }
 

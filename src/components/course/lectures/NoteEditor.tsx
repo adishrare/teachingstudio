@@ -14,6 +14,7 @@ import { currentVersion } from "@/lib/materials";
 import { noteWords } from "@/lib/note-markdown";
 import type { WorkspaceState } from "@/lib/store";
 import { LecturePlayer, type PlayerHandle } from "./LecturePlayer";
+import { NoteFiguresPanel } from "./NoteFiguresPanel";
 import { printReport } from "@/components/reports/print";
 import { downloadText, inputCls, primaryBtn, secondaryBtn } from "../ui";
 
@@ -210,6 +211,8 @@ export function NoteEditor({
           <LecturePlayer ref={player} recording={recording} compact />
         </div>
       )}
+
+      <NoteFiguresPanel md={md} onChange={setMd} materialIds={note.materialIds} state={state} />
 
       <div className={`grid min-h-0 flex-1 gap-0 ${view === "both" ? "lg:grid-cols-2" : ""}`}>
         {view !== "preview" && (

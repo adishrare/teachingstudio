@@ -67,12 +67,13 @@ export function ClassNoteView({
 }
 
 /** "Figure 2.1  The RC low-pass filter" — the book-style caption under every figure. */
-function Caption({ label, text }: { label: string; text?: string }) {
-  if (!label && !text) return null;
+function Caption({ label, text, source }: { label: string; text?: string; source?: string }) {
+  if (!label && !text && !source) return null;
   return (
     <figcaption className="note-caption">
       {label && <span className="note-figlabel">Figure {label}</span>}
       {text ? <span>{text}</span> : null}
+      {source ? <span className="note-source">Source: {source}</span> : null}
     </figcaption>
   );
 }
@@ -301,7 +302,7 @@ function SlideFigure({ body, resolve, label }: { body: string; resolve?: SlideRe
         </div>
       )}
       {state === "missing" && <p className="rounded-lg border border-dashed border-line p-3 text-xs text-muted">Slide {spec.page} is not available here.</p>}
-      <Caption label={label} text={spec.caption || undefined} />
+      <Caption label={label} text={spec.caption || undefined} source={text?.title ? `${text.title}, slide ${text.page}` : undefined} />
     </figure>
   );
 }
