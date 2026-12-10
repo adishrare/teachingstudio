@@ -23,6 +23,7 @@ import { BarList, DistributionChart, ProfileScatter, TrendChart, heatStyle } fro
 import { downloadText, inputCls, primaryBtn, secondaryBtn, sectionTitle, thCls } from "./ui";
 import { PerformanceReport } from "@/components/reports/PerformanceReport";
 import { preparedBy, printReport } from "@/components/reports/print";
+import { NameMissingNote } from "@/components/reports/NameMissingNote";
 
 type Props = { course: Course; state: WorkspaceState };
 type Tab = "class" | "student" | "teaching";
@@ -68,6 +69,7 @@ export function PerformancePanel({ course, state }: Props) {
           </button>
         </div>
       </header>
+      <NameMissingNote profile={state.profile} />
       {printing && <PerformanceReport id="performance-report" course={course} state={state} />}
 
       <div role="tablist" aria-label="Views" className="inline-flex rounded-lg border border-line p-0.5 print:hidden">
