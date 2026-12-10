@@ -6,6 +6,7 @@ import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { coveredDates } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
 import { preparedBy, printReport } from "@/components/reports/print";
+import { NameMissingNote } from "@/components/reports/NameMissingNote";
 import {
   cleanText,
   createId,
@@ -407,6 +408,9 @@ export function AttendancePanel({
                 <Printer className="h-3.5 w-3.5" /> Export / Print PDF
               </button>
             </div>
+          </div>
+          <div data-print-hide>
+            <NameMissingNote profile={state.profile} />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">

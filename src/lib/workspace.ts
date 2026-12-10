@@ -43,7 +43,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     return {
       id: user.id,
       email: profile?.email ?? user.email ?? "",
-      fullName: profile?.full_name ?? "",
+      // The Profile's name; else the name given at sign-up (or by Google).
+      fullName: profile?.full_name || String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? ""),
       role: (profile?.role as AppRole) ?? "student",
       local: false,
     };
@@ -59,6 +60,7 @@ export async function loadWorkspace(user: CurrentUser): Promise<WorkspaceState> 
   const client = getSupabaseClient()!;
   const state = await loadWorkspaceFromSupabase(client, user.id);
   if (!state.profile.email) state.profile.email = user.email;
+  if (!state.profile.fullName && user.fullName) state.profile.fullName = user.fullName;
   if (!syncer || syncerUser !== user.id) {
     syncer = new WorkspaceSyncer(client, { userId: user.id }, state);
     syncerUser = user.id;

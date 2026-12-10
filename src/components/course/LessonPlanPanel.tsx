@@ -11,6 +11,7 @@ import { coveredDates, generateLessonPlanDates, lessonPlan, type TopicPlan } fro
 import { materialCountByTopic } from "@/lib/materials";
 import { type Course, type WorkspaceState } from "@/lib/store";
 import { preparedBy, printReport } from "@/components/reports/print";
+import { NameMissingNote } from "@/components/reports/NameMissingNote";
 import { primaryBtn, secondaryBtn } from "./ui";
 
 export const fmtDay = (iso?: string) =>
@@ -72,6 +73,7 @@ export function LessonPlanPanel({ course, state, onUpdateState }: { course: Cour
           </button>
         </div>
       </div>
+      {courseTopics.length > 0 && <NameMissingNote profile={state.profile} />}
 
       {courseTopics.length > 0 && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">

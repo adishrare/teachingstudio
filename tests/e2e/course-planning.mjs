@@ -306,6 +306,26 @@ await step("printed reports carry the bird watermark and the EduLoom header", as
   assert.ok(r.printing);
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   assert.equal(await page.locator("#print-root").count(), 0);
+  assert.equal(await page.getByRole("note").filter({ hasText: "Your name is not on your Profile" }).count(), 0);
+});
+
+await step("with no name on the Profile, the lesson plan says so beside Print", async () => {
+  const url = page.url();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
+    window.__savedName = s.profile.fullName;
+    s.profile.fullName = "";
+    localStorage.setItem("ts_workspace_state_v1", JSON.stringify(s));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Lesson plan" }).click();
+  await page.getByRole("note").getByRole("link", { name: "Add your name on the Profile page" }).waitFor();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
+    s.profile.fullName = "Dr. Pilot Faculty";
+    localStorage.setItem("ts_workspace_state_v1", JSON.stringify(s));
+  });
+  await page.goto(url);
 });
 
 await step("the CV previews in an academic layout and prints without watermark or app header", async () => {
