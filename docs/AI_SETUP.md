@@ -155,6 +155,23 @@ Optional settings (leave them out to use the defaults):
 6. **My teaching style**: set your preferences, then **Draft it from my lectures**. After a few notes you
    have edited, **Suggest changes from my edits** proposes updates. Nothing changes until you save.
 
+## Teaching a class from the app (Start presentation → End class)
+1. In **Study materials**, press **Start presentation** beside a PDF or slide file. Check the date, the
+   topics you will teach (the file's topics are ticked) and whether to record the lecture audio.
+2. **Start presentation** starts the class. A PDF opens full screen in EduLoom's presenter: → or a
+   presentation clicker for the next slide, ← back, a number and Enter to jump, **B** black screen,
+   **W** white screen, **L** laser pointer, a click on the slide for the next one. The class clock and
+   the recording light are in the bar at the bottom (move the mouse to show it). Every slide change is
+   timed, so the class note knows which slide you were talking about.
+   PowerPoint and Keynote files open in the presentation app on your computer (a browser cannot run
+   them); EduLoom keeps the class clock, the recording and End class. Upload a PDF export to get the
+   built-in presenter and the slide timing.
+3. **End class** (bottom right) stops the presentation and the recording, keeps the slide timeline
+   with the lecture, and marks the chosen topics as covered on that date in the lesson plan. It then
+   offers **Write the class note now** (or later, from Lectures and class notes) and **Start the
+   assessment**.
+Run migration **018** once so the slide timeline is kept (docs/SUPABASE_SETUP.md).
+
 ## What the note contains
 Title, date, topics and COs; what students should be able to do; sections in the order you taught, each
 with ▶ time links into the recording and the slide it came from; equations (LaTeX); derivations step by
