@@ -6,7 +6,7 @@
  * Used in the teacher's editor preview, the Study Materials preview and the students' view.
  */
 import "katex/dist/katex.min.css";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { renderNote } from "@/lib/note-markdown";
 import { parsePlot, sample, yRange } from "@/lib/plot-expr";
 import { SafeHtml } from "./SafeHtml";
@@ -14,7 +14,20 @@ import { SafeHtml } from "./SafeHtml";
 const NOTE_HTML = { ADD_ATTR: ["target"], FORBID_TAGS: ["style", "form", "input"] };
 const DIAGRAM_SVG = { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ["style"] };
 
-export type SlideSource = { kind: "pdf"; blob: Blob; page: number; title: string } | { kind: "text"; text: string; page: number; title: string } | null;
+/** A figure's box on its slide: [x0, y0, x1, y1] as fractions of the page, from the top-left corner. */
+export type FigureBox = [number, number, number, number];
+
+/**
+ * Where a slide figure comes from: a PDF page (cropped to the figure's box when there is one), the
+ * picture itself (a .pptx slide's picture), or the slide's text when there is no file to draw.
+ */
+export type SlideSource =
+  | { kind: "pdf"; blob: Blob; page: number; title: string }
+  | { kind: "image"; blob: Blob; page: number; title: string }
+  | { kind: "text"; text: string; page: number; title: string }
+  | null;
+
+export type SlideResolver = (pageId: string, box?: FigureBox) => Promise<SlideSource>;
 
 export function ClassNoteView({
   md,
@@ -23,14 +36,14 @@ export function ClassNoteView({
   className = "",
 }: {
   md: string;
-  resolveSlide?: (pageId: string) => Promise<SlideSource>;
+  resolveSlide?: SlideResolver;
   onSeek?: (seconds: number) => void;
   className?: string;
 }) {
   const parts = useMemo(() => renderNote(md), [md]);
   return (
     <div
-      className={`note-prose ${onSeek ? "note-can-seek" : ""} ${className}`}
+      className={`note-prose note-book ${onSeek ? "note-can-seek" : ""} ${className}`}
       onClick={(e) => {
         const t = (e.target as HTMLElement).closest("[data-time]") as HTMLElement | null;
         if (t && onSeek) onSeek(Number(t.dataset.time));
@@ -40,16 +53,27 @@ export function ClassNoteView({
         p.kind === "html" ? (
           <SafeHtml key={`h${i}`} html={p.html} config={NOTE_HTML} />
         ) : p.kind === "plot" ? (
-          <PlotFigure key={p.key} body={p.body} />
+          <PlotFigure key={p.key} body={p.body} label={p.label} />
         ) : p.kind === "mermaid" ? (
-          <MermaidFigure key={p.key} code={p.body} />
+          <MermaidFigure key={p.key} code={p.body} label={p.label} />
         ) : p.kind === "slide" ? (
-          <SlideFigure key={p.key} body={p.body} resolve={resolveSlide} />
+          <SlideFigure key={p.key} body={p.body} resolve={resolveSlide} label={p.label} />
         ) : (
           <PlaceholderFigure key={p.key} body={p.body} />
         )
       )}
     </div>
+  );
+}
+
+/** "Figure 2.1  The RC low-pass filter" — the book-style caption under every figure. */
+function Caption({ label, text }: { label: string; text?: string }) {
+  if (!label && !text) return null;
+  return (
+    <figcaption className="note-caption">
+      {label && <span className="note-figlabel">Figure {label}</span>}
+      {text ? <span>{text}</span> : null}
+    </figcaption>
   );
 }
 
@@ -71,7 +95,7 @@ function niceTicks(lo: number, hi: number, n = 5): number[] {
 }
 const fmt = (v: number) => (Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(1) : String(+v.toPrecision(4)));
 
-function PlotFigure({ body }: { body: string }) {
+function PlotFigure({ body, label: num }: { body: string; label: string }) {
   const parsed = useMemo(() => parsePlot(body), [body]);
   if ("error" in parsed) return <FigureProblem title="Graph" message={parsed.error} code={body} />;
   const { spec, fns } = parsed;
@@ -79,7 +103,7 @@ function PlotFigure({ body }: { body: string }) {
   const H = 300;
   const L = 54;
   const R = 14;
-  const T = spec.title ? 30 : 14;
+  const T = 14;
   const B = 44;
   const series = sample(fns, spec.x.min, spec.x.max);
   const [ylo, yhi] = yRange(series, spec.y);
@@ -107,11 +131,6 @@ function PlotFigure({ body }: { body: string }) {
   return (
     <figure className="note-figure">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="h-auto w-full max-w-[560px]">
-        {spec.title && (
-          <text x={W / 2} y={18} textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor">
-            {spec.title}
-          </text>
-        )}
         {yt.map((v) => (
           <g key={`y${v}`}>
             <line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="var(--color-line)" strokeWidth="1" />
@@ -143,7 +162,7 @@ function PlotFigure({ body }: { body: string }) {
         )}
       </svg>
       {spec.curves.length > 1 && (
-        <figcaption className="note-legend">
+        <div className="note-legend">
           {spec.curves.map((c, i) => (
             <span key={i}>
               <svg width="22" height="6" aria-hidden="true">
@@ -152,8 +171,9 @@ function PlotFigure({ body }: { body: string }) {
               {c.label ?? c.expr}
             </span>
           ))}
-        </figcaption>
+        </div>
       )}
+      <Caption label={num} text={spec.title} />
     </figure>
   );
 }
@@ -188,7 +208,7 @@ function loadMermaid() {
   return mermaidReady;
 }
 
-function MermaidFigure({ code }: { code: string }) {
+function MermaidFigure({ code, label }: { code: string; label: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -207,6 +227,7 @@ function MermaidFigure({ code }: { code: string }) {
   return (
     <figure className="note-figure note-diagram" aria-label="Diagram">
       {svg ? <SafeHtml html={svg} config={DIAGRAM_SVG} /> : <p className="text-xs text-muted">Drawing the diagram…</p>}
+      <Caption label={label} />
     </figure>
   );
 }
@@ -214,11 +235,13 @@ function MermaidFigure({ code }: { code: string }) {
 // ---------------------------------------------------------------------------
 // Slide page
 // ---------------------------------------------------------------------------
-function SlideFigure({ body, resolve }: { body: string; resolve?: (pageId: string) => Promise<SlideSource> }) {
+function SlideFigure({ body, resolve, label }: { body: string; resolve?: SlideResolver; label: string }) {
   const spec = useMemo(() => {
     try {
-      const d = JSON.parse(body) as { page?: string; caption?: string };
-      return { page: String(d.page ?? ""), caption: String(d.caption ?? "").slice(0, 300) };
+      const d = JSON.parse(body) as { page?: string; caption?: string; box?: unknown };
+      const b = Array.isArray(d.box) ? d.box.map(Number) : [];
+      const box = b.length === 4 && b.every((v) => Number.isFinite(v) && v >= 0 && v <= 1) && b[2]! > b[0]! && b[3]! > b[1]! ? (b as FigureBox) : undefined;
+      return { page: String(d.page ?? ""), caption: String(d.caption ?? "").slice(0, 300), box };
     } catch {
       return null;
     }
@@ -226,15 +249,17 @@ function SlideFigure({ body, resolve }: { body: string; resolve?: (pageId: strin
   const [img, setImg] = useState<string | null>(null);
   const [text, setText] = useState<{ title: string; text: string; page: number } | null>(null);
   const [state, setState] = useState<"loading" | "done" | "missing">("loading");
-  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const boxKey = spec?.box?.join(",") ?? "";
 
   useEffect(() => {
     let live = true;
+    let url: string | null = null;
     if (!spec?.page || !resolve) {
       setState("missing");
       return;
     }
-    resolve(spec.page)
+    setState("loading");
+    resolve(spec.page, spec.box)
       .then(async (src) => {
         if (!live) return;
         if (!src) return setState("missing");
@@ -242,33 +267,31 @@ function SlideFigure({ body, resolve }: { body: string; resolve?: (pageId: strin
           setText({ title: src.title, text: src.text, page: src.page });
           return setState("done");
         }
-        const pdfjs = await import("pdfjs-dist");
-        pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(await src.blob.arrayBuffer()) }).promise;
-        const page = await doc.getPage(Math.min(Math.max(1, src.page), doc.numPages));
-        const vp1 = page.getViewport({ scale: 1 });
-        const vp = page.getViewport({ scale: Math.min(2, 1100 / vp1.width) });
-        const c = canvas.current ?? document.createElement("canvas");
-        c.width = vp.width;
-        c.height = vp.height;
-        await page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp }).promise;
+        if (src.kind === "image") {
+          url = URL.createObjectURL(src.blob);
+          setImg(url);
+          setText({ title: src.title, text: "", page: src.page });
+          return setState("done");
+        }
+        setImg(await renderPdfFigure(src.blob, src.page, spec.box));
         if (!live) return;
-        setImg(c.toDataURL("image/png"));
         setText({ title: src.title, text: "", page: src.page });
         setState("done");
-        void doc.cleanup?.();
       })
       .catch(() => live && setState("missing"));
     return () => {
       live = false;
+      if (url) URL.revokeObjectURL(url);
     };
-  }, [spec?.page, resolve]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spec?.page, boxKey, resolve]);
 
   if (!spec) return <FigureProblem title="Slide" message="The slide reference could not be read." code={body} />;
+  const cropped = Boolean(spec.box);
   return (
-    <figure className="note-figure note-slide">
-      {state === "loading" && <p className="text-xs text-muted">Loading slide…</p>}
-      {img && <img src={img} alt={spec.caption || `Slide ${text?.page ?? ""}`} className="w-full rounded-lg border border-line" />}
+    <figure className={`note-figure note-slide ${cropped ? "note-slide-crop" : "note-slide-page"}`} data-loading={state === "loading" ? "true" : undefined}>
+      {state === "loading" && <p className="text-xs text-muted">Loading the slide…</p>}
+      {img && <img src={img} alt={spec.caption || `Slide ${text?.page ?? ""}`} className="note-slide-img" />}
       {!img && text?.text && (
         <div className="rounded-lg border border-line bg-mist/50 p-4 text-sm whitespace-pre-wrap dark:bg-dark-bg">
           <p className="mb-2 text-xs font-semibold text-muted">
@@ -278,9 +301,45 @@ function SlideFigure({ body, resolve }: { body: string; resolve?: (pageId: strin
         </div>
       )}
       {state === "missing" && <p className="rounded-lg border border-dashed border-line p-3 text-xs text-muted">Slide {spec.page} is not available here.</p>}
-      {spec.caption && <figcaption>{spec.caption}</figcaption>}
+      <Caption label={label} text={spec.caption || undefined} />
     </figure>
   );
+}
+
+/**
+ * A PDF page as a picture, or only the figure's box cut out of it. The crop is drawn at a resolution
+ * that keeps about 1,600 pixels across the figure, so lines and labels stay sharp in print.
+ */
+async function renderPdfFigure(blob: Blob, pageNo: number, box?: FigureBox): Promise<string> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  try {
+    const page = await doc.getPage(Math.min(Math.max(1, pageNo), doc.numPages));
+    const vp1 = page.getViewport({ scale: 1 });
+    const frac = box ? Math.max(0.05, box[2] - box[0]) : 1;
+    const scale = Math.min(box ? 5 : 2, Math.max(1, (box ? 1600 : 1100) / (vp1.width * frac)));
+    const vp = page.getViewport({ scale });
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(vp.width);
+    c.height = Math.ceil(vp.height);
+    await page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp }).promise;
+    if (!box) return c.toDataURL("image/png");
+    const x = Math.floor(box[0] * c.width);
+    const y = Math.floor(box[1] * c.height);
+    const w = Math.max(1, Math.ceil((box[2] - box[0]) * c.width));
+    const h = Math.max(1, Math.ceil((box[3] - box[1]) * c.height));
+    const out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext("2d")!;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(c, x, y, w, h, 0, 0, w, h);
+    return out.toDataURL("image/png");
+  } finally {
+    void doc.cleanup?.();
+  }
 }
 
 // ---------------------------------------------------------------------------

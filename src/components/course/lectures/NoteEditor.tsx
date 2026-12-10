@@ -7,7 +7,7 @@
  */
 import { Download, Printer, Sparkles, X } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ClassNoteView, type SlideSource } from "@/components/notes/ClassNoteView";
+import { ClassNoteView, type FigureBox, type SlideResolver, type SlideSource } from "@/components/notes/ClassNoteView";
 import { generateNote, NoteAiError, resolvePageId, updateNote, type ClassNote, type LectureRecording, type NoteStage } from "@/lib/class-notes";
 import { getFile } from "@/lib/material-storage";
 import { currentVersion } from "@/lib/materials";
@@ -20,15 +20,27 @@ import { downloadText, inputCls, primaryBtn, secondaryBtn } from "../ui";
 import { stageText } from "@/lib/class-notes";
 export { stageText };
 
-/** Finds the slide page a note refers to: the PDF page, or the page's text when there is no PDF. */
-export function slideResolver(state: Pick<WorkspaceState, "materials" | "materialTexts">) {
-  return async (pageId: string): Promise<SlideSource> => {
+/**
+ * Finds the slide a note refers to: the PDF page (the viewer crops it to the figure's box), the picture
+ * on a .pptx slide that the box marks, or the page's text when there is no file to draw.
+ */
+export function slideResolver(state: Pick<WorkspaceState, "materials" | "materialTexts">): SlideResolver {
+  return async (pageId: string, box?: FigureBox): Promise<SlideSource> => {
     const hit = resolvePageId(pageId, state.materials);
     if (!hit) return null;
     const v = currentVersion(hit.item);
     if (v && /pdf/i.test(v.mimeType)) {
       try {
         return { kind: "pdf", blob: await getFile(v.storagePath), page: hit.page, title: hit.item.title };
+      } catch {
+        /* fall back to the slide's text */
+      }
+    }
+    if (v && box && (/\.pptx$/i.test(v.fileName) || /presentationml/.test(v.mimeType))) {
+      try {
+        const { pptxFigureImage } = await import("@/lib/slide-figures");
+        const img = await pptxFigureImage(await getFile(v.storagePath), hit.page, box);
+        if (img) return { kind: "image", blob: img, page: hit.page, title: hit.item.title };
       } catch {
         /* fall back to the slide's text */
       }

@@ -579,6 +579,7 @@ export type NoteStage =
   | { step: "clean"; part: number; of: number }
   | { step: "transcribe"; part: number; of: number; provider?: Provider; piece?: number; pieces?: number }
   | { step: "wait"; seconds: number }
+  | { step: "figures" }
   | { step: "write" }
   | { step: "pdf" }
   | { step: "style" };
@@ -594,6 +595,7 @@ export function stageText(s: NoteStage | null): string {
   if (s.step === "wait") return `The AI allows only a few requests a minute. Continuing in ${s.seconds} s…`;
   if (s.step === "style") return "Reading your lectures…";
   if (s.step === "pdf") return "Adding the note to Study Materials as a PDF…";
+  if (s.step === "figures") return "Finding the figures on your slides…";
   return "Writing the class note (this can take a minute)…";
 }
 
@@ -764,15 +766,35 @@ export interface NoteResult {
   warnings: string[];
   namesRemoved: number;
   model: string;
+  /** Slide figures shown cut out of their slides. */
+  figuresCropped?: number;
+}
+
+/**
+ * The figures on the chosen slides and PDFs (pictures and drawings, with where they are and their
+ * labels), so the note can show each figure cropped from its slide. Read in this browser: the files
+ * may be in the teacher's Google Drive, and nothing extra goes to the server but small boxes.
+ */
+async function slideFigures(materialIds: string[]) {
+  if (!materialIds.length || typeof window === "undefined") return {};
+  try {
+    const [{ currentWorkspace }, { figuresForMaterials }] = await Promise.all([import("./workspace"), import("./slide-figures")]);
+    const state = await currentWorkspace();
+    return state ? await figuresForMaterials(materialIds, state, (p) => getFile(p)) : {};
+  } catch {
+    return {}; // the note is still written, with whole slides where needed
+  }
 }
 
 export async function generateNote(
   r: { courseId: string; recordingId: string; materialIds: string[]; topicIds: string[]; instruction: string; replaceNoteId?: string },
   onStage: (s: NoteStage) => void
 ): Promise<NoteResult> {
+  onStage({ step: "figures" });
+  const figures = await slideFigures(r.materialIds);
   const stage = () => onStage({ step: "write" });
   stage();
-  return withRetry(() => invoke<NoteResult>({ task: "note", ...r }), onStage, stage);
+  return withRetry(() => invoke<NoteResult>({ task: "note", ...r, figures }), onStage, stage);
 }
 
 export async function proposeStyle(courseId: string, mode: "draft" | "update", onStage: (s: NoteStage) => void): Promise<{ card: string; changes: string[]; nothing?: boolean }> {

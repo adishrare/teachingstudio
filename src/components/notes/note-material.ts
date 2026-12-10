@@ -15,6 +15,7 @@ import { createId, type MaterialItem, type MaterialText, type WorkspaceState } f
 import { applyToWorkspace, currentWorkspace } from "@/lib/workspace";
 import { slideResolver } from "@/components/course/lectures/NoteEditor";
 import { classNotePdf } from "./note-pdf";
+import { preparedBy } from "@/components/reports/print";
 
 /** Marks the PDF's file name so the note's PDF can be found again: "(1a2b3c4d)". */
 export const notePdfTag = (noteId: string) => `(${noteId.slice(0, 8)})`;
@@ -44,6 +45,8 @@ async function makePdf(state: WorkspaceState, courseId: string, noteId: string, 
   const { blob, pages } = await classNotePdf(md, {
     title,
     footer: [course?.code, title, date].filter(Boolean).join(" · "),
+    course: course ? [course.code, course.name].filter(Boolean).join(" · ") : undefined,
+    author: preparedBy(state.profile) || undefined,
     resolveSlide: slideResolver(state),
   });
   const safe = title.replace(/[^\w .,()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Class note";
