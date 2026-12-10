@@ -14,7 +14,7 @@
  * later and the class's assessment.
  */
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Expand, Mic, MousePointer2, Square, Sun, Moon, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eraser, Expand, Mic, MousePointer2, Palette, Pencil, Square, Trash2, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiJobs } from "@/lib/ai-jobs";
 import { addSegment, createRecording, fmtTime, noteInputs, saveClassLog, type Language, type LectureRecording } from "@/lib/class-notes";
@@ -25,9 +25,13 @@ import { getFile, saveBlob } from "@/lib/material-storage";
 import { currentVersion, topicTree } from "@/lib/materials";
 import type { Course, MaterialItem, WorkspaceState } from "@/lib/store";
 import { inputCls, primaryBtn, secondaryBtn } from "../course/ui";
+import { BOARDS, boardById, defaultPen, PENS, SIZES, type Stroke } from "./boards";
+import { Sketch, type SketchHandle } from "./Sketch";
 
 type Phase = "setup" | "live" | "ending" | "ended";
-type Blank = null | "black" | "white";
+/** The board on screen (an id from BOARDS), or null when the slides are showing. */
+type Blank = null | string;
+type PenMode = "none" | "pen" | "eraser";
 type PdfDoc = Awaited<ReturnType<typeof import("pdfjs-dist").getDocument>["promise"]>;
 
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -81,6 +85,13 @@ export function ClassPresenter({
   const [pages, setPages] = useState(0);
   const [blank, setBlank] = useState<Blank>(null);
   const [laser, setLaser] = useState(false);
+  const [pen, setPen] = useState<PenMode>("none");
+  const [penColor, setPenColor] = useState("red");
+  const [penSize, setPenSize] = useState<(typeof SIZES)[number]["id"]>("m");
+  const [inkCount, setInkCount] = useState(0);
+  const penChosen = useRef(false);
+  const ink = useRef(new Map<string, Stroke[]>());
+  const sketch = useRef<SketchHandle | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [barVisible, setBarVisible] = useState(true);
   const [typed, setTyped] = useState("");
@@ -144,6 +155,18 @@ export function ClassPresenter({
     };
   }, [doc, page, phase]);
 
+  const openBoard = useCallback((id: string) => {
+    const def = boardById(id);
+    if (!def) return;
+    setBlank(id);
+    setPen("pen");
+    if (!penChosen.current) setPenColor(defaultPen(def));
+  }, []);
+  // Leaving the board ends writing, so a click on the slide goes on to the next slide again.
+  useEffect(() => {
+    if (!blank) setPen("none");
+  }, [blank]);
+
   const go = useCallback(
     (to: number) => {
       if (!pages) return;
@@ -163,11 +186,12 @@ export function ClassPresenter({
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
       const k = e.key;
-      if (blank && !["b", "B", "w", "W", "."].includes(k)) {
-        setBlank(null);
+      if ((e.ctrlKey || e.metaKey) && (k === "z" || k === "Z")) {
+        sketch.current?.undo();
         e.preventDefault();
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (/^[0-9]$/.test(k)) return setTyped((t) => (t + k).slice(-4));
       if (k === "Enter" && typed) {
         go(Number(typed));
@@ -178,8 +202,10 @@ export function ClassPresenter({
       else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "p", "P"].includes(k)) go(page - 1);
       else if (k === "Home") go(1);
       else if (k === "End") go(pages);
-      else if (k === "b" || k === "B" || k === ".") setBlank((b) => (b === "black" ? null : "black"));
-      else if (k === "w" || k === "W" || k === ",") setBlank((b) => (b === "white" ? null : "white"));
+      else if (k === "b" || k === "B" || k === ".") (blank === "black" ? setBlank(null) : openBoard("black"));
+      else if (k === "w" || k === "W" || k === ",") (blank === "white" ? setBlank(null) : openBoard("white"));
+      else if (k === "d" || k === "D") setPen((m) => (m === "pen" ? "none" : "pen"));
+      else if (k === "e" || k === "E") setPen((m) => (m === "eraser" ? "pen" : "eraser"));
       else if (k === "l" || k === "L") setLaser((x) => !x);
       else return;
       e.preventDefault();
@@ -187,7 +213,7 @@ export function ClassPresenter({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, kind, page, pages, blank, typed, go, confirmEnd]);
+  }, [phase, kind, page, pages, blank, typed, go, confirmEnd, openBoard]);
 
   function wake() {
     setBarVisible(true);
@@ -340,7 +366,9 @@ export function ClassPresenter({
   }
 
   const recording = Boolean(recorder.current) && phase === "live";
-  const blankBg = blank === "white" ? "#ffffff" : "#000000";
+  const board = boardById(blank);
+  const penHex = PENS.find((x) => x.id === penColor)?.color ?? "#ef4444";
+  const penPx = SIZES.find((x) => x.id === penSize)?.px ?? 6;
 
   return (
     <div
@@ -446,7 +474,7 @@ export function ClassPresenter({
           </div>
           {kind === "pdf" && (
             <p className="text-xs text-muted">
-              Keys: → or a clicker for the next slide, ← back, type a number and Enter to jump, B black screen, W white screen, L laser pointer, Esc to leave full screen.
+              Keys: → or a clicker for the next slide, ← back, type a number and Enter to jump, B black board, W white board (more colours under Board), D pen, E eraser, L laser pointer, Ctrl+Z to undo a line.
             </p>
           )}
         </section>
@@ -457,19 +485,31 @@ export function ClassPresenter({
           className="relative flex h-full w-full items-center justify-center overflow-hidden"
           style={{ cursor: laser ? "none" : barVisible ? "default" : "none" }}
           onMouseMove={(e) => {
+            if (e.buttons && pen !== "none") return; // drawing: keep the bar out of the way
             wake();
             if (laser) setPointer({ x: e.clientX, y: e.clientY });
           }}
           onClick={(e) => {
             if ((e.target as HTMLElement).closest("[data-bar]")) return;
-            if (blank) return setBlank(null);
+            if (blank || pen !== "none") return;
             go(e.clientX < window.innerWidth * 0.25 ? page - 1 : page + 1);
           }}
         >
           <div className="flex h-full w-full items-center justify-center">
             <canvas ref={canvas} aria-label={`Slide ${page} of ${pages}`} role="img" />
           </div>
-          {blank && <div className="absolute inset-0" style={{ background: blankBg }} aria-label={blank === "black" ? "Black screen" : "White screen"} />}
+          {board && <div className="absolute inset-0" style={{ background: board.color }} role="img" aria-label={board.label} />}
+          <Sketch
+            key={board ? `board:${board.id}` : `slide:${page}`}
+            ref={sketch}
+            layer={board ? `board:${board.id}` : `slide:${page}`}
+            store={ink.current}
+            active={pen !== "none"}
+            color={penHex}
+            size={penPx}
+            erase={pen === "eraser"}
+            onChange={setInkCount}
+          />
           {laser && pointer && !blank && (
             <span
               aria-hidden="true"
@@ -487,14 +527,36 @@ export function ClassPresenter({
             level={level}
             laser={laser}
             blank={blank}
+            pen={pen}
             recError={recError}
             onPrev={() => go(page - 1)}
             onNext={() => go(page + 1)}
             onLaser={() => setLaser((x) => !x)}
-            onBlank={(b) => setBlank((x) => (x === b ? null : b))}
+            onBoard={(id) => (id === null || id === blank ? setBlank(null) : openBoard(id))}
+            onPen={() => setPen((m) => (m === "none" ? "pen" : "none"))}
             onFullscreen={() => (document.fullscreenElement ? void document.exitFullscreen() : root.current?.requestFullscreen?.().catch(() => undefined))}
             onEnd={() => setConfirmEnd(true)}
           />
+          {pen !== "none" && (
+            <DrawBar
+              pen={pen}
+              color={penColor}
+              size={penSize}
+              count={inkCount}
+              onPen={() => setPen("pen")}
+              onEraser={() => setPen("eraser")}
+              onColor={(c) => {
+                penChosen.current = true;
+                setPenColor(c);
+                setPen("pen");
+              }}
+              onSize={setPenSize}
+              onUndo={() => sketch.current?.undo()}
+              onClear={() => sketch.current?.clear()}
+              onDone={() => (blank ? setBlank(null) : setPen("none"))}
+              onBoard={Boolean(blank)}
+            />
+          )}
         </div>
       )}
 
@@ -588,19 +650,22 @@ function PresenterBar(p: {
   level: number;
   laser: boolean;
   blank: Blank;
+  pen: PenMode;
   recError: string | null;
   onPrev: () => void;
   onNext: () => void;
   onLaser: () => void;
-  onBlank: (b: "black" | "white") => void;
+  onBoard: (id: string | null) => void;
+  onPen: () => void;
   onFullscreen: () => void;
   onEnd: () => void;
 }) {
   const btn = "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-white hover:bg-white/15";
+  const [menu, setMenu] = useState(false);
   return (
     <div
       data-bar
-      className={`absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-2 bg-black/75 px-4 py-2 text-white transition-opacity duration-300 ${p.visible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      className={`absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-2 bg-black/75 px-4 py-2 text-white transition-opacity duration-300 ${p.visible || menu ? "opacity-100" : "pointer-events-none opacity-0"}`}
       onClick={(e) => e.stopPropagation()}
     >
       <button type="button" onClick={p.onPrev} className={btn} aria-label="Previous slide" disabled={p.page <= 1}>
@@ -628,17 +693,108 @@ function PresenterBar(p: {
       <button type="button" onClick={p.onLaser} className={`${btn} ${p.laser ? "bg-white/20" : ""}`} aria-pressed={p.laser} title="Laser pointer (L)">
         <MousePointer2 className="h-4 w-4" /> Laser
       </button>
-      <button type="button" onClick={() => p.onBlank("black")} className={`${btn} ${p.blank === "black" ? "bg-white/20" : ""}`} aria-pressed={p.blank === "black"} title="Black screen (B)">
-        <Moon className="h-4 w-4" /> Black
+      <button type="button" onClick={p.onPen} className={`${btn} ${p.pen !== "none" && !p.blank ? "bg-white/20" : ""}`} aria-pressed={p.pen !== "none" && !p.blank} title="Write on the slide (D)">
+        <Pencil className="h-4 w-4" /> Pen
       </button>
-      <button type="button" onClick={() => p.onBlank("white")} className={`${btn} ${p.blank === "white" ? "bg-white/20" : ""}`} aria-pressed={p.blank === "white"} title="White screen (W)">
-        <Sun className="h-4 w-4" /> White
-      </button>
+      <div className="relative">
+        <button type="button" onClick={() => setMenu((m) => !m)} className={`${btn} ${p.blank ? "bg-white/20" : ""}`} aria-expanded={menu} aria-haspopup="menu" title="Boards (B black, W white)">
+          <Palette className="h-4 w-4" /> Board
+        </button>
+        {menu && (
+          <div role="menu" aria-label="Boards" className="absolute bottom-full right-0 mb-2 w-52 rounded-xl border border-white/20 bg-black/90 p-2 shadow-xl">
+            {BOARDS.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={p.blank === b.id}
+                onClick={() => {
+                  p.onBoard(b.id);
+                  setMenu(false);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-white hover:bg-white/15"
+              >
+                <span className="h-5 w-5 shrink-0 rounded border border-white/50" style={{ background: b.color }} aria-hidden="true" />
+                {b.label}
+                {p.blank === b.id && <span className="ml-auto text-xs text-white/70">on screen</span>}
+              </button>
+            ))}
+            {p.blank && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  p.onBoard(null);
+                  setMenu(false);
+                }}
+                className="mt-1 w-full rounded-lg border-t border-white/20 px-2.5 py-2 text-left text-sm font-semibold text-white hover:bg-white/15"
+              >
+                Back to the slides
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       <button type="button" onClick={p.onFullscreen} className={btn} title="Full screen">
         <Expand className="h-4 w-4" />
       </button>
       <button type="button" onClick={p.onEnd} className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700">
         <Square className="h-4 w-4" /> End class
+      </button>
+    </div>
+  );
+}
+
+/** Pens, eraser, thickness, undo and clear, at the left edge while the teacher is writing. */
+function DrawBar(p: {
+  pen: PenMode;
+  color: string;
+  size: string;
+  count: number;
+  onBoard: boolean;
+  onPen: () => void;
+  onEraser: () => void;
+  onColor: (id: string) => void;
+  onSize: (id: (typeof SIZES)[number]["id"]) => void;
+  onUndo: () => void;
+  onClear: () => void;
+  onDone: () => void;
+}) {
+  const tool = "inline-flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/15 disabled:opacity-40";
+  return (
+    <div data-bar role="toolbar" aria-label="Pens" className="absolute left-3 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-2xl border border-white/20 bg-black/80 p-2 text-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+      {PENS.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          onClick={() => p.onColor(c.id)}
+          aria-label={`${c.label} pen`}
+          aria-pressed={p.pen === "pen" && p.color === c.id}
+          className={`h-8 w-8 rounded-full border-2 ${p.pen === "pen" && p.color === c.id ? "scale-110 border-white ring-2 ring-white/60" : "border-white/40"}`}
+          style={{ background: c.color }}
+        />
+      ))}
+      <span className="my-1 h-px w-8 bg-white/25" aria-hidden="true" />
+      {SIZES.map((z) => (
+        <button key={z.id} type="button" onClick={() => p.onSize(z.id)} aria-label={`${z.label} line`} aria-pressed={p.size === z.id} className={`${tool} ${p.size === z.id ? "bg-white/20" : ""}`}>
+          <span className="rounded-full bg-white" style={{ width: z.px + 3, height: z.px + 3 }} aria-hidden="true" />
+        </button>
+      ))}
+      <span className="my-1 h-px w-8 bg-white/25" aria-hidden="true" />
+      <button type="button" onClick={p.onPen} aria-label="Pen" aria-pressed={p.pen === "pen"} className={`${tool} ${p.pen === "pen" ? "bg-white/20" : ""}`}>
+        <Pencil className="h-5 w-5" />
+      </button>
+      <button type="button" onClick={p.onEraser} aria-label="Eraser" aria-pressed={p.pen === "eraser"} className={`${tool} ${p.pen === "eraser" ? "bg-white/20" : ""}`}>
+        <Eraser className="h-5 w-5" />
+      </button>
+      <button type="button" onClick={p.onUndo} aria-label="Undo" disabled={p.count === 0} className={tool}>
+        <Undo2 className="h-5 w-5" />
+      </button>
+      <button type="button" onClick={p.onClear} aria-label="Clear" disabled={p.count === 0} className={tool}>
+        <Trash2 className="h-5 w-5" />
+      </button>
+      <button type="button" onClick={p.onDone} className="mt-1 rounded-lg bg-white/15 px-2 py-1.5 text-xs font-bold hover:bg-white/25">
+        {p.onBoard ? "Slides" : "Done"}
       </button>
     </div>
   );
