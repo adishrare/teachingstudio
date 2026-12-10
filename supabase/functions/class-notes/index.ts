@@ -1089,6 +1089,128 @@ async function noteTask(c: Ctx, b: { recordingId: string; materialIds: string[];
   return { ok: true, noteId: saved[0]?.id, markdown: checked.md, warnings: checked.warnings, namesRemoved: scrubbed.removed, model: r.model, figuresCropped: placed.cropped };
 }
 
+// ---- mastery check ------------------------------------------------------------------------------
+
+export const MASTERY_RULES = `You write objective practice questions that check whether a student has really read and understood one class note.
+
+RULES
+- Every question is a multiple-choice question with exactly four options and exactly one correct option.
+- A student can answer only after reading the note: ask about the ideas, reasoning, conditions, steps and worked results in it. Do not ask for trivia, page numbers, or things the note does not say.
+- Mix the levels: about 40% remember/understand, 40% apply (small calculations, choosing the right method, reading a figure described in the note), 20% analyse (why, what changes if, which is wrong).
+- Plausible wrong options: the common mistakes a student really makes. Never "all of the above" or "none of the above". Do not make the correct option always the longest. Spread the correct option across A, B, C and D.
+- Every question stands alone: do not refer to "the note", "the text", "Figure 2.3" or "above". Write any formula in plain text (for example H(z) = 1/(1 - a z^-1)).
+- Each question has two spare versions that test the SAME idea in a different way (different numbers, different wording, different angle), for a student who got it wrong the first time. A spare version must not be a copy with the options shuffled.
+- The explanation is one or two sentences saying why the correct option is right.
+- Write in the language of the note.`;
+
+export interface MasteryQ {
+  slot: number;
+  variant: number;
+  text: string;
+  options: string[];
+  correct: number;
+  explanation: string;
+  bloom: number;
+}
+
+/** Checks the AI's questions: drops broken ones, never trusts the model's shape. */
+export function checkMastery(raw: string, firstSlot: number, count: number): { ok: true; qs: MasteryQ[] } | { ok: false; reason: string } {
+  let d: unknown;
+  try {
+    d = JSON.parse(raw.replace(/^```(?:json)?|```$/g, "").trim());
+  } catch {
+    return { ok: false, reason: "The AI did not return questions in the expected form." };
+  }
+  const list = Array.isArray(d) ? d : Array.isArray((d as { questions?: unknown })?.questions) ? (d as { questions: unknown[] }).questions : null;
+  if (!list) return { ok: false, reason: "The AI did not return a list of questions." };
+  const out: MasteryQ[] = [];
+  const seen = new Set<string>();
+  const one = (x: unknown, slot: number, variant: number) => {
+    const o = x as { text?: unknown; options?: unknown; correct?: unknown; explanation?: unknown; bloom?: unknown };
+    const text = clean(o?.text, 1100);
+    const options = Array.isArray(o?.options) ? o.options.map((t) => clean(t, 400)) : [];
+    const correct = Number(o?.correct);
+    if (text.length < 8 || options.length !== 4 || options.some((t) => !t) || new Set(options.map((t) => t.toLowerCase())).size !== 4) return;
+    if (!Number.isInteger(correct) || correct < 0 || correct > 3) return;
+    if (/all of the above|none of the above/i.test(options.join(" "))) return;
+    const key = text.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    const bl = Number(o?.bloom);
+    out.push({ slot, variant, text, options, correct, explanation: clean(o?.explanation, 1100), bloom: Number.isInteger(bl) && bl >= 1 && bl <= 6 ? bl : 2 });
+  };
+  list.slice(0, count).forEach((item, i) => {
+    const it = item as { versions?: unknown };
+    const vs = Array.isArray(it?.versions) ? it.versions : [item];
+    vs.slice(0, 3).forEach((v, k) => one(v, firstSlot + i, k));
+  });
+  // A slot needs its first question; spare versions are optional.
+  const slots = new Set(out.filter((q) => q.variant === 0).map((q) => q.slot));
+  const kept = out.filter((q) => slots.has(q.slot));
+  if (slots.size < Math.ceil(count * 0.7)) return { ok: false, reason: `Only ${slots.size} of ${count} questions were usable.` };
+  return { ok: true, qs: kept };
+}
+
+async function masteryTask(c: Ctx, b: { noteId: string; force: boolean }) {
+  const notes = await rest<{ id: string; draft_md: string; approved_md: string | null; topic_ids: string[]; recording_id: string | null }[]>(
+    c,
+    `class_notes?id=eq.${b.noteId}&course_id=eq.${c.courseId}&select=id,draft_md,approved_md,topic_ids,recording_id`
+  );
+  const note = notes[0];
+  if (!note) throw new AiError("not_found", "The class note was not found.");
+  const md = (note.approved_md ?? note.draft_md).slice(0, 60000);
+  const [course, topics] = await Promise.all([courseInfo(c), topicTitles(c, note.topic_ids)]);
+
+  const existing = await rest<{ id: string; status: string }[]>(c, `mastery_sets?class_note_id=eq.${note.id}&select=id,status`);
+  if (existing[0]?.status === "ready" && !b.force) return { ok: true, setId: existing[0].id, reused: true };
+  const title = (topics.join(", ") || course.name || "Class note").slice(0, 200);
+  let setId = existing[0]?.id;
+  if (setId) {
+    await rest(c, `mastery_questions?set_id=eq.${setId}`, { method: "DELETE" });
+    await rest(c, `mastery_sets?id=eq.${setId}`, { method: "PATCH", body: JSON.stringify({ status: "generating", error: null, title, topic_ids: note.topic_ids.slice(0, 30), updated_at: new Date().toISOString() }) });
+  } else {
+    const made = await rest<{ id: string }[]>(c, "mastery_sets", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ course_id: c.courseId, class_note_id: note.id, topic_ids: note.topic_ids.slice(0, 30), title, status: "generating" }),
+    });
+    setId = made[0]!.id;
+  }
+
+  try {
+    const all: MasteryQ[] = [];
+    for (const [first, count] of [[1, 10], [11, 10]] as const) {
+      const p: Prompt = {
+        system: MASTERY_RULES,
+        parts: [
+          courseBlock(course.code, course.name, course.cos),
+          `CLASS NOTE\n${md}`,
+          `TASK\nWrite ${count} questions (numbered ${first} to ${first + count - 1}) that together cover the whole note, in the order the ideas appear. ${
+            first > 1 ? "Do not repeat the ideas already covered by questions 1 to 10: take the later and remaining parts of the note. " : "Take the first half of the note's ideas. "
+          }For each question give three versions of the same idea.\nReply only as JSON: {"questions":[{"versions":[{"text":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","bloom":2},{...second version...},{...third version...}]}]}. "correct" is the index 0 to 3 of the right option.`,
+        ],
+        json: true,
+        maxOutput: 14000,
+      };
+      const r = await ask(c, "mastery", p);
+      const checked = checkMastery(r.text, first, count);
+      if (!checked.ok) throw new AiError("ai_failed", checked.reason);
+      all.push(...checked.qs);
+    }
+    const rows = all.map((q) => ({ set_id: setId, slot: q.slot, variant: q.variant, text: q.text, options: q.options, correct_index: q.correct, explanation: q.explanation, bloom_level: q.bloom }));
+    await rest(c, "mastery_questions", { method: "POST", body: JSON.stringify(rows) });
+    const slotCount = new Set(all.filter((q) => q.variant === 0).map((q) => q.slot)).size;
+    await rest(c, `mastery_sets?id=eq.${setId}`, { method: "PATCH", body: JSON.stringify({ status: "ready", error: null, updated_at: new Date().toISOString() }) });
+    return { ok: true, setId, questions: slotCount, versions: all.length, title };
+  } catch (e) {
+    await rest(c, `mastery_sets?id=eq.${setId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "failed", error: (e instanceof Error ? e.message : String(e)).slice(0, 500), updated_at: new Date().toISOString() }),
+    }).catch(() => undefined);
+    throw e;
+  }
+}
+
 // ---- style --------------------------------------------------------------------------------------
 
 async function styleTask(c: Ctx, mode: "draft" | "update") {
@@ -1207,6 +1329,12 @@ async function handler(req: Request): Promise<Response> {
         replaceNoteId: body.replaceNoteId ? clean(body.replaceNoteId, 64) : undefined,
         figures: cleanFigures(body.figures),
       });
+      return json({ ...r, usage: summarise(c.usage) });
+    }
+    if (body.task === "mastery") {
+      const noteId = clean(body.noteId, 64);
+      if (!isUuid(noteId)) return json({ ok: false, error: "bad_request" }, 400);
+      const r = await masteryTask(c, { noteId, force: body.force === true });
       return json({ ...r, usage: summarise(c.usage) });
     }
     if (body.task === "style") {

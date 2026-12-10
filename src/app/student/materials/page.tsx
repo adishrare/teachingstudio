@@ -7,7 +7,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, FileText, Link2, NotebookPen } from "lucide-react";
+import { ArrowLeft, FileText, Link2, Lock, NotebookPen } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
@@ -17,11 +17,12 @@ import { printReport } from "@/components/reports/print";
 import { classNoteBody, isClassNoteText, materialLabel } from "@/lib/class-notes";
 import { youtubeId, youtubeThumbnail } from "@/lib/materials";
 import { getSupabaseClient } from "@/lib/supabase";
+import { percent, studentMastery, type StudentMasterySet, type TopicLock } from "@/lib/mastery";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
 interface PageData {
   course: { code: string; name: string } | null;
-  topics: { id: string; module: string; title: string; taughtOn: string | null }[];
+  topics: { id: string; module: string; title: string; taughtOn: string | null; lock?: TopicLock | null }[];
   extraTopics: { id: string; title: string }[];
   items: {
     id: string;
@@ -46,6 +47,7 @@ function MaterialsInner() {
   const [viewer, setViewer] = useState<ViewerFile | null>(null);
   const [note, setNote] = useState<Item | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [checks, setChecks] = useState<StudentMasterySet[]>([]);
 
   // A class note's slide figures: the page of a visible PDF of this course (SM-27).
   const resolveSlide = useCallback(
@@ -77,6 +79,7 @@ function MaterialsInner() {
       const { data: d, error: e } = await supabase.rpc("my_course_materials", { p_course: courseId });
       if (e) return setError(e.message);
       setData(d as PageData);
+      setChecks(await studentMastery(courseId).catch(() => []));
     })();
   }, [router, courseId]);
 
@@ -105,7 +108,7 @@ function MaterialsInner() {
   if (!data || !user) return <LoadingScreen />;
 
   const known = new Set([...data.topics.map((t) => t.id), ...data.extraTopics.map((t) => t.id)]);
-  const groups: { module: string; topics: { id: string; title: string; taughtOn?: string | null }[] }[] = [];
+  const groups: { module: string; topics: { id: string; title: string; taughtOn?: string | null; lock?: TopicLock | null }[] }[] = [];
   for (const t of data.topics) {
     let g = groups.find((x) => x.module === t.module);
     if (!g) groups.push((g = { module: t.module, topics: [] }));
@@ -154,8 +157,25 @@ function MaterialsInner() {
             {data.items.length === 0 ? "Your teacher has not shared any materials yet." : newCount > 0 ? `${newCount} new since you last looked.` : "You have opened everything shared so far."}
           </p>
         </header>
+        {checks.length > 0 && (
+          <section aria-label="Mastery checks">
+            <h2 className="border-b border-line pb-2 text-base font-bold">Mastery checks</h2>
+            <ul className="mt-2 space-y-2">
+              {checks.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/student/mastery/?course=${courseId}&set=${c.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-mist">
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.title}</span>
+                    <span className="text-xs text-muted">
+                      {c.status === "not_started" ? "Not started" : c.status === "in_progress" ? `${percent(c.correctCount, c.total)}% · round ${c.round}` : c.status === "passed" ? "Passed" : "Ended early"}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {groups.map((g) => {
-          const topics = g.topics.map((t) => ({ t, items: data.items.filter((i) => i.topicIds.includes(t.id)) })).filter((x) => x.items.length > 0);
+          const topics = g.topics.map((t) => ({ t, items: data.items.filter((i) => i.topicIds.includes(t.id)) })).filter((x) => x.items.length > 0 || x.t.lock);
           if (topics.length === 0) return null;
           return (
             <section key={g.module} aria-label={g.module}>
@@ -163,7 +183,23 @@ function MaterialsInner() {
               {topics.map(({ t, items }) => (
                 <div key={t.id} className="mt-3">
                   <p className="text-sm font-semibold">{t.title}</p>
-                  <ul className="mt-1">{items.map(row)}</ul>
+                  {t.lock ? (
+                    <p className="mt-1 flex flex-wrap items-center gap-2 rounded-lg bg-mist px-3 py-2 text-sm text-muted">
+                      <Lock className="h-4 w-4 shrink-0" aria-hidden />
+                      {t.lock.reason === "mastery" ? (
+                        <>
+                          Finish the Mastery check <strong>{t.lock.setTitle}</strong> to open this topic.{" "}
+                          <Link href={`/student/mastery/?course=${courseId}&set=${t.lock.setId}`} className="font-bold text-slate underline dark:text-sky">
+                            Start
+                          </Link>
+                        </>
+                      ) : (
+                        "Opens after this topic has been taught in class."
+                      )}
+                    </p>
+                  ) : (
+                    <ul className="mt-1">{items.map(row)}</ul>
+                  )}
                 </div>
               ))}
             </section>
