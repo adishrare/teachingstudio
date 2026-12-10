@@ -10,7 +10,7 @@
 //               upload a cleaned copy of the audio (cleanPath, same folder); it is used instead.
 //   paid-chunk  "Paid transcription", only when the teacher asks for it: one ≤ 30-second piece of a
 //               segment (cleaned and cut at a pause by the app) → the paid speech-to-text service
-//               (Sarvam Saaras; key PAID_TRANSCRIPTION_API_KEY). The app saves the segment when all
+//               (ElevenLabs Scribe, or Sarvam Saaras with PAID_TRANSCRIPTION_PROVIDER=sarvam; key PAID_TRANSCRIPTION_API_KEY). The app saves the segment when all
 //               its pieces are done. The service's name is never shown in the app.
 //   providers   whether paid transcription is set up (true/false only; the key never leaves the server).
 //   note        transcript + slides/PDF text + teaching-style card → class note in Markdown (Gemini;
@@ -619,6 +619,89 @@ export function paidToSegments(d: { transcript?: string; segments?: PaidSegment[
   return out;
 }
 
+/** Which paid service the key is for: PAID_TRANSCRIPTION_PROVIDER = "elevenlabs" (default) or "sarvam". */
+export function paidProvider(setting: string | undefined): "elevenlabs" | "sarvam" {
+  return String(setting ?? "").trim().toLowerCase() === "sarvam" ? "sarvam" : "elevenlabs";
+}
+
+/** The model for a provider: PAID_TRANSCRIPTION_MODEL when it belongs to that provider, else its default. */
+export function paidModel(provider: "elevenlabs" | "sarvam", setting: string | undefined): string {
+  const m = String(setting ?? "").trim();
+  if (provider === "elevenlabs") return m.startsWith("scribe") ? m : "scribe_v2";
+  return m.startsWith("saaras") || m.startsWith("saarika") ? m : "saaras:v4";
+}
+
+/** ElevenLabs' language code for the lecture's language (null: let it detect the language). */
+export function elevenLanguage(language: string): string | null {
+  return language === "en" ? "en" : language === "bn" ? "bn" : language === "hi" ? "hi" : null;
+}
+
+/**
+ * Key terms in the form ElevenLabs takes: at most 50 characters and 5 words each, none of
+ * < > { } [ ] \ (it refuses them), up to 50 terms.
+ */
+export function elevenKeyTerms(terms: string[]): string[] {
+  const out: string[] = [];
+  for (const t of terms) {
+    const v = String(t ?? "")
+      .replace(/[<>{}\[\]\\]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 5)
+      .join(" ")
+      .slice(0, 50)
+      .trim();
+    if (v && !out.includes(v)) out.push(v);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+interface ElevenWord {
+  text?: string;
+  start?: number | null;
+  end?: number | null;
+  type?: string;
+}
+
+/**
+ * ElevenLabs' answer for one piece, moved to lecture time: its words are joined into sentences
+ * (a new segment after . ? ! or । , a pause over 1 s, or 20 s of speech); sound tags like
+ * "(laughter)" are left out.
+ */
+export function elevenToSegments(d: { text?: string; words?: ElevenWord[] }, offset: number, duration: number): Seg[] {
+  const out: Seg[] = [];
+  let text = "";
+  let s0: number | null = null;
+  let e0 = 0;
+  const flush = () => {
+    const t = clean(text, 2000);
+    if (t && s0 !== null) out.push({ s: +(offset + s0).toFixed(2), e: +(offset + Math.max(s0, e0)).toFixed(2), t });
+    text = "";
+    s0 = null;
+  };
+  for (const w of d?.words ?? []) {
+    if (w.type === "audio_event") continue;
+    const start = Number.isFinite(Number(w.start)) && w.start !== null ? Number(w.start) : null;
+    const end = Number.isFinite(Number(w.end)) && w.end !== null ? Number(w.end) : start;
+    if (w.type === "spacing") {
+      if (text) text += w.text ?? " ";
+      continue;
+    }
+    if (s0 !== null && start !== null && (start - e0 > 1 || start - s0 > 20)) flush();
+    if (s0 === null) s0 = start ?? e0;
+    text += w.text ?? "";
+    if (end !== null) e0 = end;
+    if (/[.?!।]["')\]]*$/.test(String(w.text ?? "").trim())) flush();
+  }
+  flush();
+  if (!out.length) {
+    const t = clean(d?.text, 4000);
+    if (t) out.push({ s: +offset.toFixed(2), e: +(offset + duration).toFixed(2), t });
+  }
+  return out;
+}
+
 export const PAID_MAX_SECONDS = 30;
 export const PAID_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -638,26 +721,48 @@ async function paidChunkTask(c: Ctx, b: { recordingId: string; idx: number; offs
 
   const { name: courseName, cos } = await courseInfo(c);
   const topics = await topicTitles(c, rec.topic_ids);
-  const lang = paidLanguage(rec.language);
-  const model = Deno.env.get("PAID_TRANSCRIPTION_MODEL") ?? "saaras:v4";
+  const provider = paidProvider(Deno.env.get("PAID_TRANSCRIPTION_PROVIDER"));
+  const model = paidModel(provider, Deno.env.get("PAID_TRANSCRIPTION_MODEL"));
+  const terms = keyTerms(courseName, topics, cos.map((x) => x.statement.split(/[,.;:]/)[0] ?? "").slice(0, 6));
+  const file = new File([bytes as unknown as BlobPart], `piece-${b.idx}-${Math.round(b.offset)}.mp3`, { type: "audio/mpeg" });
   const form = new FormData();
-  form.append("file", new File([bytes as unknown as BlobPart], `piece-${b.idx}-${Math.round(b.offset)}.mp3`, { type: "audio/mpeg" }));
-  form.append("model", model);
-  form.append("mode", lang.mode);
-  form.append("language_code", lang.language_code);
-  form.append("timestamp_granularity", "segment");
-  if (model.startsWith("saaras:v4")) form.append("keyterms", JSON.stringify(keyTerms(courseName, topics, cos.map((x) => x.statement.split(/[,.;:]/)[0] ?? "").slice(0, 6))));
+  form.append("file", file);
+  form.append(provider === "elevenlabs" ? "model_id" : "model", model);
+  let url: string;
+  let headers: Record<string, string>;
+  if (provider === "elevenlabs") {
+    url = "https://api.elevenlabs.io/v1/speech-to-text";
+    headers = { "xi-api-key": key };
+    const lc = elevenLanguage(rec.language);
+    if (lc) form.append("language_code", lc);
+    form.append("timestamps_granularity", "word");
+    form.append("tag_audio_events", "false");
+    form.append("diarize", "false");
+    // Key terms help with technical words (ElevenLabs adds about 20% to the cost); "off" leaves them out.
+    if ((Deno.env.get("PAID_TRANSCRIPTION_KEYTERMS") ?? "").toLowerCase() !== "off") for (const t of elevenKeyTerms(terms)) form.append("keyterms", t);
+  } else {
+    url = "https://api.sarvam.ai/speech-to-text";
+    headers = { "api-subscription-key": key };
+    const lang = paidLanguage(rec.language);
+    form.append("mode", lang.mode);
+    form.append("language_code", lang.language_code);
+    form.append("timestamp_granularity", "segment");
+    if (model.startsWith("saaras:v4")) form.append("keyterms", JSON.stringify(terms));
+  }
 
-  const res = await fetch("https://api.sarvam.ai/speech-to-text", { method: "POST", headers: { "api-subscription-key": key }, body: form });
+  const res = await fetch(url, { method: "POST", headers, body: form });
   if (!res.ok) {
     const body = await res.text();
-    if (res.status === 401 || res.status === 403) throw new AiError("paid_key_invalid", `Paid transcription ${res.status}: ${body.slice(0, 200)}`);
+    const which = provider === "elevenlabs" ? "an ElevenLabs" : "a Sarvam";
+    if (/quota_exceeded|insufficient|credits/i.test(body) && res.status !== 422) throw new AiError("paid_quota", `Paid transcription ${res.status}: out of credits. ${body.slice(0, 200)}`);
+    if (/missing_permissions/i.test(body)) throw new AiError("paid_key_invalid", `Paid transcription ${res.status}: the key does not have Speech to Text access. ${body.slice(0, 200)}`);
+    if (res.status === 401 || res.status === 403) throw new AiError("paid_key_invalid", `Paid transcription ${res.status}: the key is not ${which} key, or it was revoked. ${body.slice(0, 200)}`);
     if (res.status === 402) throw new AiError("paid_quota", `Paid transcription 402: ${body.slice(0, 200)}`);
     if (res.status === 429) throw new AiError("rate_limited", `Paid transcription 429: ${body.slice(0, 200)}`, Math.min(120, Number(res.headers.get("retry-after")) || 20));
     throw new AiError("ai_failed", `Paid transcription ${res.status}: ${body.slice(0, 300)}`);
   }
   const d = await res.json();
-  const transcript = paidToSegments(d, b.offset, b.duration);
+  const transcript = provider === "elevenlabs" ? elevenToSegments(d, b.offset, b.duration) : paidToSegments(d, b.offset, b.duration);
   const usage: Usage = { provider: "paid", model, input: 0, cached: 0, output: 0, audio: b.duration };
   c.usage.push(usage);
   await logUsage(c, "transcribe", usage);

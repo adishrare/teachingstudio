@@ -163,18 +163,24 @@ tagged with CO and Bloom's level. Figures are added where they help: **slide pag
 **graphs** of functions (drawn by the app from the formula), and **block diagrams and flowcharts**.
 
 ## Paid transcription (optional, only when you ask for it)
-Free transcription uses Groq's Whisper Large v3. If you have an account with a paid Indian speech-to-text
-service (EduLoom is set up for Sarvam AI's Saaras model, strong on Indian English and Bengali–English
-mixed speech), you can use it lecture by lecture:
+Free transcription uses Groq's Whisper Large v3. With a paid speech-to-text account you can transcribe
+lecture by lecture with it instead. EduLoom works with **ElevenLabs Scribe** (the default) or
+**Sarvam AI Saaras** (strong on Indian English and Bengali–English mixed speech).
 1. Run migration **015** (SQL Editor) so paid minutes are counted.
-2. In Supabase → **Edge Functions → Secrets**, add **PAID_TRANSCRIPTION_API_KEY** with your key.
-   Optional: **PAID_TRANSCRIPTION_MODEL** (default `saaras:v4`).
-3. Deploy the updated **class-notes** function.
+2. Create the key. For ElevenLabs: Developers → API keys → Create key, with **Speech to Text: Access**
+   and every other permission on **No Access**.
+3. In Supabase → **Edge Functions → Secrets**, add **PAID_TRANSCRIPTION_API_KEY** with the key.
+   Optional:
+   - **PAID_TRANSCRIPTION_PROVIDER**: `elevenlabs` (default) or `sarvam`.
+   - **PAID_TRANSCRIPTION_MODEL**: default `scribe_v2` for ElevenLabs, `saaras:v4` for Sarvam.
+   - **PAID_TRANSCRIPTION_KEYTERMS**: `off` to stop sending course and topic names as key terms
+     (ElevenLabs charges about 20% more for key terms; they help with technical words).
+4. Deploy the updated **class-notes** function.
 The lecture page then shows "Paid transcription: set up" and the minutes used this month. Nothing is sent
 to the paid service unless you press **Paid transcription** (or **Transcribe again (paid)**) for a
-lecture. The app cleans the audio and cuts each 10-minute part at pauses into pieces of at most 28 s
-(the service's limit is 30 s per request), with your course and topic names as key terms. The key stays
-in Supabase; the service's name is not shown in the app.
+lecture. The app cleans the audio and cuts each 10-minute part at pauses into pieces of at most 28 s,
+with your course and topic names as key terms. The key stays in Supabase; the service's name is not
+shown in the app.
 
 ## Free limits, privacy and storage
 - Groq Whisper (free): 20 requests a minute, 2,000 a day, 2 hours of audio per hour and 8 hours per day,

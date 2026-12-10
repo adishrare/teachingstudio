@@ -13,6 +13,11 @@ import {
   toLectureSegments,
   isUnsure,
   keyTerms,
+  elevenKeyTerms,
+  elevenLanguage,
+  elevenToSegments,
+  paidModel,
+  paidProvider,
   paidLanguage,
   paidToSegments,
   transcriptBlock,
@@ -154,4 +159,43 @@ describe("checking the model's note", () => {
   it("summarises the teacher's edits line by line (SM-26)", () => {
     expect(editSummary("# A\nold line\nsame", "# A\nnew line\nsame")).toBe("- old line\n+ new line");
   });
+
+  it("paid transcription with ElevenLabs: provider, model, language and key terms", () => {
+    expect(paidProvider(undefined)).toBe("elevenlabs");
+    expect(paidProvider(" Sarvam ")).toBe("sarvam");
+    expect(paidModel("elevenlabs", undefined)).toBe("scribe_v2");
+    expect(paidModel("elevenlabs", "saaras:v4")).toBe("scribe_v2");
+    expect(paidModel("elevenlabs", "scribe_v3")).toBe("scribe_v3");
+    expect(paidModel("sarvam", "scribe_v2")).toBe("saaras:v4");
+    expect(elevenLanguage("bn")).toBe("bn");
+    expect(elevenLanguage("auto")).toBeNull();
+    expect(elevenKeyTerms(["Analog Circuit", "BJT [biasing] {Q-point}", "one two three four five six seven", "x".repeat(80), "Analog Circuit"])).toEqual([
+      "Analog Circuit",
+      "BJT biasing Q-point",
+      "one two three four five",
+      "x".repeat(50),
+    ]);
+  });
+
+  it("paid transcription with ElevenLabs: words become sentences in lecture time", () => {
+    const words = [
+      { text: "Today", start: 0.1, end: 0.4, type: "word" },
+      { text: " ", type: "spacing" },
+      { text: "diodes.", start: 0.5, end: 0.9, type: "word" },
+      { text: " ", type: "spacing" },
+      { text: "(laughter)", start: 1.0, end: 1.5, type: "audio_event" },
+      { text: "Clipping", start: 1.6, end: 2.0, type: "word" },
+      { text: " ", type: "spacing" },
+      { text: "circuit", start: 2.1, end: 2.5, type: "word" },
+      { text: " ", type: "spacing" },
+      { text: "next", start: 4.0, end: 4.3, type: "word" },
+    ];
+    expect(elevenToSegments({ text: "x", words }, 60, 28)).toEqual([
+      { s: 60.1, e: 60.9, t: "Today diodes." },
+      { s: 61.6, e: 62.5, t: "Clipping circuit" },
+      { s: 64, e: 64.3, t: "next" },
+    ]);
+    expect(elevenToSegments({ text: "Only text", words: [] }, 30, 28)).toEqual([{ s: 30, e: 58, t: "Only text" }]);
+  });
 });
+
