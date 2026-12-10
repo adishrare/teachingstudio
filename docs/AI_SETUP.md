@@ -232,3 +232,17 @@ Notes: if your institute's Google Workspace does not allow "anyone with the link
 cannot open materials stored in Drive; ask the Workspace administrator to allow link sharing, or keep
 that teacher's materials in EduLoom's storage (do not connect Drive). Disconnecting stops EduLoom from
 opening the files in Drive until the teacher connects again; the files stay in the teacher's Drive.
+
+---
+
+# E. Publications from ORCID
+
+The Profile's **Import from ORCID** button lists the works on the teacher's ORCID record and adds the ones they tick to the List of Publications. No key or secret is needed: the ORCID public API and Crossref are free.
+
+1. Supabase → **Edge Functions** → **Deploy a new function** → **Via editor**, named exactly `publications`.
+2. Paste all of `supabase/functions/publications/index.ts` and click **Deploy**.
+3. In the function's settings, turn off **Verify JWT** like the other EduLoom functions (the function checks the sign-in itself).
+
+How it works: the function reads `pub.orcid.org/v3.0/<iD>/works`; for works with a DOI it completes authors, journal and year from `api.crossref.org`; for the rest it reads the authors from ORCID's full work records. Browsers cannot call ORCID directly, so this runs on the server. Works already in the list (same DOI or title) are marked and not added twice.
+
+Teachers whose papers are not on ORCID yet can add them at orcid.org (Works → Add → Search & link → Crossref or Scopus), then import.

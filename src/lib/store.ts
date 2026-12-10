@@ -90,6 +90,8 @@ export interface PublicationEntry {
   venue?: string;
   year: number;
   doi?: string;
+  /** Journal article, Conference paper, Book chapter, … (from ORCID or Crossref). */
+  type?: string;
 }
 
 export interface TeacherProfile {

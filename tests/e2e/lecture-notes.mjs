@@ -136,6 +136,7 @@ const filters = (url) => {
 };
 const match = (row, fs) => fs.every(([k, v]) => String(row[k]) === v);
 
+const savedProfiles = [];
 const page = await (async () => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 1000 }, permissions: ["microphone"] });
   const p = await ctx.newPage();
@@ -300,7 +301,26 @@ const page = await (async () => {
       return send({ ok: false, error: "bad_request" }, 400);
     }
 
-    if (url.pathname === "/rest/v1/profiles") return send({ id: USER_ID, email: EMAIL, full_name: "Dr. Susovan Mandal", role: "teacher" });
+    if (url.pathname === "/rest/v1/profiles") {
+      if (req.method() === "PATCH") savedProfiles.push(JSON.parse(req.postData() ?? "{}"));
+      return send({
+        id: USER_ID, email: EMAIL, full_name: "Dr. Susovan Mandal", role: "teacher",
+        researcher_ids: { orcid: "0000-0002-1825-0097" },
+        publications: [{ title: "Valley Hall edge states in photonic crystals", year: 2019, venue: "Optics Express" }],
+      });
+    }
+    if (url.pathname === "/functions/v1/publications") {
+      const body = JSON.parse(req.postData() ?? "{}");
+      assert.deepEqual(body, { task: "orcid", orcid: "0000-0002-1825-0097" });
+      return send({
+        ok: true,
+        works: [
+          { title: "Sharp bends in valley photonic crystal waveguides", year: 2025, authors: "S. Mandal, A. Sen", venue: "Optics Letters", doi: "10.1364/ol.50.000123", type: "Journal article" },
+          { title: "Bandgap tuning in metamaterials", year: 2022, authors: "S. Mandal", venue: "Proc. IEEE AEMC", type: "Conference paper" },
+          { title: "Valley-Hall edge states in photonic crystals.", year: 2019, venue: "Optics Express", doi: "10.1364/oe.27.000001", type: "Journal article" },
+        ],
+      });
+    }
     if (url.pathname.startsWith("/rest/v1/rpc/")) return send(null);
     if (url.pathname.startsWith("/rest/v1/")) {
       const table = url.pathname.slice("/rest/v1/".length);
@@ -710,6 +730,27 @@ await step("Google Drive: connect the teacher's own Drive, move existing files, 
   assert.equal(drive.shared.has(seg.storage_path.slice(7)), false);
   assert.match(drive.files.get(seg.storage_path.slice(7)).meta.name, /Drive lecture - part 1\.wav$/);
   await page.getByRole("button", { name: "Later" }).click();
+});
+
+await step("ORCID: works on the teacher's record are offered, the listed one is marked, the ticked ones are added and saved", async () => {
+  await page.goto(`${BASE}/profile/`);
+  await page.getByText("List of Publications (1)").waitFor();
+  await page.getByRole("button", { name: "Import from ORCID" }).click();
+  const box = page.getByRole("group", { name: "Works on your ORCID record" });
+  await box.getByText("Found 3 works on your ORCID record; 2 are not in your list yet.").waitFor();
+  await box.getByText("(already in your list)").waitFor();
+  const listed = box.getByRole("checkbox", { name: /Valley-Hall edge states/ });
+  assert.equal(await listed.isDisabled(), true);
+  await box.getByRole("checkbox", { name: /Bandgap tuning/ }).uncheck();
+  if (SHOTS) await box.screenshot({ path: `${SHOTS}/orcid-import.png` });
+  await box.getByRole("button", { name: "Add 1 publication" }).click();
+  await page.getByText("Added 1 publication. Click Save Profile to keep them.").waitFor();
+  await page.getByText("List of Publications (2)").waitFor();
+  await page.getByRole("button", { name: "Save Profile" }).first().click();
+  for (let i = 0; i < 50 && !savedProfiles.some((r) => (r.publications ?? []).length === 2); i++) await page.waitForTimeout(100);
+  const saved = savedProfiles.find((r) => (r.publications ?? []).length === 2);
+  assert.ok(saved, "the profile was saved with 2 publications");
+  assert.deepEqual(saved.publications[0], { title: "Sharp bends in valley photonic crystal waveguides", year: 2025, authors: "S. Mandal, A. Sen", venue: "Optics Letters", doi: "10.1364/ol.50.000123", type: "Journal article" });
 });
 
 await step("no security-policy violations or page errors", async () => {
