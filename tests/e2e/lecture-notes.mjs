@@ -743,14 +743,77 @@ await step("a class taught from the app: Start presentation starts it, slides ar
   await show.getByRole("img", { name: "Slide 2 of 2" }).waitFor();
   await page.waitForFunction(() => document.querySelector("canvas[data-page='2']"));
   await page.keyboard.press("b");
-  await show.getByLabel("Black screen").waitFor();
-  await page.keyboard.press("ArrowLeft"); // any key brings the slide back, without moving
-  await show.getByLabel("Black screen").waitFor({ state: "detached" });
+  await show.getByLabel("Blackboard").waitFor();
+  await page.keyboard.press("b"); // the same key brings the slide back, without moving
+  await show.getByLabel("Blackboard").waitFor({ state: "detached" });
   await show.getByRole("img", { name: "Slide 2 of 2" }).waitFor();
   await page.keyboard.press("l");
   await page.mouse.move(400, 300);
   await show.getByRole("button", { name: /Laser/ }).waitFor();
   assert.equal(await show.getByRole("button", { name: /Laser/ }).getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("l"); // laser off
+  // Boards and pens: choose a board, write with a coloured pen, undo, keep the writing, go back to the slides.
+  await page.mouse.move(600, 700);
+  await show.getByRole("button", { name: /Board/ }).click();
+  await page.getByRole("menuitemradio", { name: "Green board" }).click();
+  await show.getByLabel("Green board").waitFor();
+  const pens = show.getByRole("toolbar", { name: "Pens" });
+  await pens.getByRole("button", { name: "Yellow pen" }).click();
+  const inkCanvas = show.locator("canvas[data-sketch='board:green']");
+  const inkPixels = () => inkCanvas.evaluate((c) => {
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  });
+  const inkColour = () => inkCanvas.evaluate((c) => {
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 200) return [d[i - 3], d[i - 2], d[i - 1]];
+    return null;
+  });
+  assert.equal(await inkPixels(), 0, "the board starts empty");
+  await page.mouse.move(300, 300);
+  await page.mouse.down();
+  await page.mouse.move(520, 380, { steps: 8 });
+  await page.mouse.up();
+  assert.ok((await inkPixels()) > 200, "the pen wrote on the board");
+  const [r, g, b] = await inkColour();
+  assert.ok(r > 200 && g > 180 && b < 100, `yellow ink, got ${r},${g},${b}`);
+  await pens.getByRole("button", { name: "Undo" }).click();
+  assert.equal(await inkPixels(), 0, "undo took the line away");
+  await page.mouse.move(300, 300);
+  await page.mouse.down();
+  await page.mouse.move(520, 380, { steps: 8 });
+  await page.mouse.up();
+  await pens.getByRole("button", { name: "Red pen" }).click();
+  await page.mouse.move(300, 450);
+  await page.mouse.down();
+  await page.mouse.move(520, 450, { steps: 5 });
+  await page.mouse.up();
+  const written = await inkPixels();
+  assert.equal(await show.getByRole("img", { name: "Slide 2 of 2" }).count(), 1, "writing never moves to the next slide");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/presenter-board.png` });
+  await pens.getByRole("button", { name: "Slides" }).click();
+  await show.getByLabel("Green board").waitFor({ state: "detached" });
+  await show.getByRole("img", { name: "Slide 2 of 2" }).waitFor();
+  await page.mouse.move(600, 700);
+  await show.getByRole("button", { name: /Board/ }).click();
+  await page.getByRole("menuitemradio", { name: "Green board" }).click();
+  const kept = await inkPixels();
+  assert.ok(Math.abs(kept - written) < written * 0.03, `the board kept its writing (${kept} vs ${written})`);
+  await pens.getByRole("button", { name: "Clear" }).click();
+  assert.equal(await inkPixels(), 0, "clear wipes the board");
+  await pens.getByRole("button", { name: "Slides" }).click();
+  // A pen on the slide itself: writing does not turn the page.
+  await page.keyboard.press("d");
+  const slideInk = show.locator("canvas[data-sketch='slide:2']");
+  await page.mouse.move(400, 300);
+  await page.mouse.down();
+  await page.mouse.move(600, 350, { steps: 5 });
+  await page.mouse.up();
+  assert.ok(await slideInk.evaluate((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v)), "the pen wrote on the slide");
+  await show.getByRole("img", { name: "Slide 2 of 2" }).waitFor();
+  await page.keyboard.press("d");
   await page.waitForTimeout(2500); // a recording part (2 s in tests) is uploaded during the class
   await page.mouse.move(420, 320);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/presenter.png` });
