@@ -199,3 +199,11 @@ describe("checking the model's note", () => {
   });
 });
 
+
+describe("figures when there are no slides", () => {
+  it("tells the AI to draw plots and diagrams itself, and to redraw a slide of shape labels", () => {
+    expect(CLASSNOTE_RULES).toMatch(/When there are no slides, or a slide has no FIGURES list, draw 2 and 3 yourself/);
+    expect(CLASSNOTE_RULES).toMatch(/at least one figure in every section/);
+    expect(CLASSNOTE_RULES).toMatch(/redraw it as a mermaid diagram from those labels/);
+  });
+});

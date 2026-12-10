@@ -303,7 +303,12 @@ BOXES (a blockquote whose first line is the tag):
 > [!ai]        your own short addition (see above)
 > [!unclear 12:34]
 
-FIGURES: show every figure the teacher taught from (circuit, graph, waveform, field pattern, device structure, block diagram), placed right after the paragraph that explains it, plus any other figure that helps a student. Captions are short and descriptive, in sentence case, without "Figure 3" (figures are numbered automatically). Use exactly these fenced blocks:
+FIGURES: a good note has a figure for every concept that is normally drawn, placed right after the paragraph that explains it. For each such concept use the first of these that applies:
+  1. the teacher's own figure from the slides (the page's "FIGURES:" list below);
+  2. a plot, for any function, signal, spectrum, characteristic curve or response;
+  3. a mermaid diagram, for any block diagram, signal flow, process, classification, algorithm or state machine;
+  4. a figure placeholder, for a circuit, field pattern, device cross-section or photograph that cannot be drawn faithfully.
+When there are no slides, or a slide has no FIGURES list, draw 2 and 3 yourself: do not leave a section about something that is normally drawn without a figure; aim for at least one figure in every section except a pure definition. A slide whose text is only a few short labels (such as "Input / Filter / Output") is a diagram made of shapes that cannot be cut out: redraw it as a mermaid diagram from those labels. Captions are short and descriptive, in sentence case, without "Figure 3" (figures are numbered automatically). Use exactly these fenced blocks:
 \`\`\`slide
 {"page": "m3fa2c-p4", "figure": 2, "caption": "…"}
 \`\`\`
