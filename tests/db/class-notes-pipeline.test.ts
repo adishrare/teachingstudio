@@ -78,7 +78,7 @@ d("Lecture → Whisper transcript → class note → style card (real DB, PostgR
     await sql(`create or replace function auth.uid() returns uuid language sql stable as
       $$ select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
                          (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid $$`);
-    await sql(`do $$ begin if not exists (select 1 from pg_roles where rolname = 'authenticator') then create role authenticator login noinherit; end if; end $$`);
+    await sql(`do $$ begin if not exists (select 1 from pg_roles where rolname = 'authenticator') then begin create role authenticator login noinherit; exception when duplicate_object or unique_violation then null; end; end if; end $$`);
     await sql("grant anon, authenticated to authenticator");
 
     await sql("insert into public.role_grants (email, role) values ('t@institute.edu.in','teacher'), ('o@institute.edu.in','teacher')");

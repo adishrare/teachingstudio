@@ -48,8 +48,8 @@ d("Student first sign-in (real DB, PostgREST, function code)", () => {
     db = fresh.db;
     drop = fresh.drop;
     await sql(`do $$ begin
-      if not exists (select 1 from pg_roles where rolname = 'authenticator') then create role authenticator login noinherit; end if;
-      if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+      if not exists (select 1 from pg_roles where rolname = 'authenticator') then begin create role authenticator login noinherit; exception when duplicate_object or unique_violation then null; end; end if;
+      if not exists (select 1 from pg_roles where rolname = 'service_role') then begin create role service_role nologin bypassrls; exception when duplicate_object or unique_violation then null; end; end if;
     end $$`);
     await sql("grant anon, authenticated, service_role to authenticator");
     await sql("grant usage on schema public to service_role");

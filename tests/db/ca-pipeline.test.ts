@@ -90,7 +90,7 @@ d("PDF + PPTX in Study Materials → AI notes → CA questions (real DB, PostgRE
                          (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid $$`);
     await sql(`do $$ begin
       if not exists (select 1 from pg_roles where rolname = 'authenticator') then
-        create role authenticator login noinherit;
+        begin create role authenticator login noinherit; exception when duplicate_object or unique_violation then null; end;
       end if; end $$`);
     await sql("grant anon, authenticated to authenticator");
 
