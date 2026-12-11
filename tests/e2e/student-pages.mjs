@@ -92,6 +92,12 @@ async function newPage() {
           { id: "a2", prompt: "Explain aliasing", maxMarks: 5, bloom: 2, co: "CO1", answer: "", obtained: null, comment: "" },
         ] },
       ]);
+    if (p === "/rest/v1/rpc/my_exit_survey")
+      return send({ isOpen: true, cos: [{ id: "co-1", code: "CO1", statement: "Explain sampling" }, { id: "co-2", code: "CO2", statement: "Design a filter" }], mine: null });
+    if (p === "/rest/v1/rpc/submit_exit_survey") {
+      globalThis.__survey = route.request().postDataJSON();
+      return send(null);
+    }
     if (p === "/rest/v1/rpc/my_performance")
       return send([
         { source: "ca", title: "Continuous assessment", at: "2026-09-01T10:00:00Z", co: "CO1", bloom: 1, obtained: 2, max: 2 },
@@ -219,6 +225,21 @@ await step("Assignment results show marks, the teacher's comment, and 'not marke
   await page.locator("ol").getByText("7 / 10", { exact: true }).waitFor();
   await page.getByText("Teacher's comment:").waitFor();
   await page.getByText("not marked yet").waitFor();
+});
+
+await step("the exit survey needs every outcome answered, then sends ratings 1 to 3", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=survey`);
+  const send = page.getByRole("button", { name: "Send my answers" });
+  await send.waitFor();
+  assert.equal(await send.isDisabled(), true);
+  await page.getByText("Explain sampling").waitFor();
+  await page.getByLabel(/3 · Fully/).first().check({ force: true });
+  assert.equal(await send.isDisabled(), true);
+  await page.getByLabel(/2 · Moderately/).nth(1).check({ force: true });
+  await send.click();
+  await page.getByText(/Saved\./).waitFor();
+  assert.deepEqual(globalThis.__survey.p_ratings, { "co-1": 3, "co-2": 2 });
 });
 
 await step("Performance shows strengths by level and outcome, and the trend", async () => {

@@ -19,6 +19,7 @@ import { DashboardPanel } from "@/components/student/panels/DashboardPanel";
 import { ForumPanel } from "@/components/student/panels/ForumPanel";
 import { MasteryPanel } from "@/components/student/panels/MasteryPanel";
 import { MaterialsPanel } from "@/components/student/panels/MaterialsPanel";
+import { SurveyPanel } from "@/components/student/panels/SurveyPanel";
 import { TestsPanel } from "@/components/student/panels/TestsPanel";
 
 interface Sec {
@@ -42,7 +43,7 @@ const TREE: Node[] = [
       { id: "mastery", label: "Mastery check" },
     ],
   },
-  { group: "performance", label: "Attainment and Performance", items: [{ id: "performance", label: "Performance" }] },
+  { group: "performance", label: "Attainment and Performance", items: [{ id: "performance", label: "Performance" }, { id: "survey", label: "Course exit survey" }] },
   { id: "forum", label: "Forum discussion" },
 ];
 const isGroup = (n: Node): n is Extract<Node, { group: string }> => "group" in n;
@@ -172,6 +173,7 @@ function Workspace() {
             {active === "attendance" && <AttendancePanel courseId={course.id} />}
             {active === "ca" && <CaPanel courseId={course.id} />}
             {active === "performance" && <PerformancePanel courseId={course.id} />}
+            {active === "survey" && <SurveyPanel courseId={course.id} />}
             {active === "tests" && <TestsPanel courseId={course.id} />}
             {active === "assignments" && <AssignmentsPanel courseId={course.id} />}
             {active === "mastery" && <MasteryPanel courseId={course.id} courseCode={course.code} />}
