@@ -34,6 +34,12 @@ interface PageData {
   }[];
 }
 type Item = PageData["items"][number];
+/** A slide file cited by a released note, which the student may read even though it is not listed. */
+interface FigureSource {
+  id: string;
+  title: string;
+  file: Item["file"];
+}
 
 export function MaterialsPanel({ courseId }: { courseId: string }) {
   const [data, setData] = useState<PageData | null>(null);
@@ -41,13 +47,15 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
   const [viewer, setViewer] = useState<ViewerFile | null>(null);
   const [note, setNote] = useState<Item | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [sources, setSources] = useState<FigureSource[]>([]);
   const [checks, setChecks] = useState<StudentMasterySet[]>([]);
 
   // A class note's slide figures: the page of a visible PDF of this course (SM-27).
   const resolveSlide = useCallback(
     async (pageId: string, box?: FigureBox): Promise<SlideSource> => {
       const m = pageId.match(/^(m[0-9a-f]{5})(?:-p(\d{1,4}))?$/i);
-      const it = m && data?.items.find((x) => materialLabel(x.id) === m[1]!.toLowerCase());
+      const label = m?.[1]!.toLowerCase();
+      const it = m && (data?.items.find((x) => materialLabel(x.id) === label) ?? sources.find((x) => materialLabel(x.id) === label));
       if (!m || !it?.file) return null;
       const page = m[2] ? Number(m[2]) : 1;
       if (/pdf/i.test(it.file.mimeType)) return { kind: "pdf", blob: await getFile(it.file.storagePath), page, title: it.title };
@@ -59,7 +67,7 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
       }
       return null;
     },
-    [data]
+    [data, sources]
   );
 
   useEffect(() => {
@@ -70,6 +78,8 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
       if (e) return setError(e.message);
       setData(d as PageData);
       setChecks(await studentMastery(courseId).catch(() => []));
+      const f = await supabase.rpc("my_note_figure_sources", { p_course: courseId });
+      if (!f.error && Array.isArray(f.data)) setSources(f.data as FigureSource[]);
     })();
   }, [courseId]);
 
