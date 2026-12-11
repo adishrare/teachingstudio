@@ -357,6 +357,8 @@ export async function markNotificationsSeen(): Promise<void> {
 export interface ProgressPart {
   total: number;
   done: number;
+  /** Set where partly finished work counts (a mastery check in progress): 0 to 100. */
+  percent?: number;
 }
 export interface CourseProgress {
   courseId: string;
@@ -364,29 +366,52 @@ export interface CourseProgress {
   mastery: ProgressPart;
   quizzes: ProgressPart;
   tests: ProgressPart;
+  attendance: ProgressPart;
 }
 
 export async function myCourseProgress(): Promise<CourseProgress[]> {
   const sb = getSupabaseClient();
   if (!sb) return [];
   const { data } = await sb.rpc("my_course_progress");
-  const part = (p: ProgressPart | undefined): ProgressPart => ({ total: Number(p?.total ?? 0), done: Number(p?.done ?? 0) });
-  return ((data as CourseProgress[] | null) ?? []).map((c) => ({ courseId: c.courseId, assignments: part(c.assignments), mastery: part(c.mastery), quizzes: part(c.quizzes), tests: part(c.tests) }));
+  const part = (p: ProgressPart | undefined): ProgressPart => ({
+    total: Number(p?.total ?? 0),
+    done: Number(p?.done ?? 0),
+    ...(p?.percent != null ? { percent: Number(p.percent) } : {}),
+  });
+  return ((data as CourseProgress[] | null) ?? []).map((c) => ({
+    courseId: c.courseId,
+    assignments: part(c.assignments),
+    mastery: part(c.mastery),
+    quizzes: part(c.quizzes),
+    tests: part(c.tests),
+    attendance: part(c.attendance),
+  }));
 }
 
-export const PROGRESS_LABELS: { key: "assignments" | "mastery" | "quizzes" | "tests"; label: string }[] = [
-  { key: "assignments", label: "Assignments" },
-  { key: "mastery", label: "Mastery checks" },
-  { key: "quizzes", label: "Quizzes" },
-  { key: "tests", label: "Tests" },
+export type ProgressKey = "quizzes" | "attendance" | "mastery" | "tests" | "assignments";
+
+/** One bar each on a course card. Attendance is shown but is not "work", so it stays out of the overall figure. */
+export const PROGRESS_LABELS: { key: ProgressKey; label: string; unit: string }[] = [
+  { key: "quizzes", label: "Continuous assessment", unit: "quizzes" },
+  { key: "attendance", label: "Attendance", unit: "classes" },
+  { key: "mastery", label: "Mastery checks", unit: "checks" },
+  { key: "tests", label: "Tests", unit: "tests" },
+  { key: "assignments", label: "Assignments", unit: "assignments" },
 ];
 
-/** Share of released work that is done, 0 to 100; null when nothing has been released. */
+/** One kind's completion, 0 to 100; null when nothing of that kind has been released. */
+export function partPercent(p: ProgressPart): number | null {
+  if (p.total <= 0) return null;
+  if (p.percent != null) return Math.max(0, Math.min(100, Math.round(p.percent)));
+  return Math.round((Math.min(p.done, p.total) * 100) / p.total);
+}
+
+/** Share of released work (quizzes, mastery, tests, assignments) that is done, 0 to 100; null when nothing has been released. */
 export function completionPercent(p: CourseProgress): number | null {
-  const parts = PROGRESS_LABELS.map((l) => p[l.key]);
+  const parts = (["quizzes", "mastery", "tests", "assignments"] as const).map((k) => p[k]).filter((x) => x.total > 0);
   const total = parts.reduce((t, x) => t + x.total, 0);
   if (total === 0) return null;
-  return Math.round((parts.reduce((t, x) => t + Math.min(x.done, x.total), 0) * 100) / total);
+  return Math.round(parts.reduce((t, x) => t + (x.total * (partPercent(x) ?? 0)) / 100, 0) * 100 / total);
 }
 
 export type Band = "green" | "light-green" | "light-red" | "dark-red";

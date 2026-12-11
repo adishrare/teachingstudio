@@ -11,7 +11,7 @@ import { ArrowRight, BookOpen, ClipboardList, QrCode, Target } from "lucide-reac
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { myMasteryNotices, type MasteryNotice } from "@/lib/mastery";
-import { BAND_STYLE, PROGRESS_LABELS, completionBand, completionPercent, liveStateLabel, myCourseProgress, myLiveAssessments, timeLeft, type CourseProgress, type LiveAssessment } from "@/lib/student-data";
+import { BAND_STYLE, PROGRESS_LABELS, completionBand, completionPercent, partPercent, liveStateLabel, myCourseProgress, myLiveAssessments, timeLeft, type CourseProgress, type LiveAssessment } from "@/lib/student-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
@@ -156,30 +156,24 @@ export default function StudentHomePage() {
                   {(() => {
                     const pr = progress.find((x) => x.courseId === c.id);
                     const pct = pr ? completionPercent(pr) : null;
-                    if (!pr || pct === null)
+                    const rows = pr ? PROGRESS_LABELS.filter((l) => pr[l.key].total > 0) : [];
+                    if (!pr || rows.length === 0)
                       return <span className="mt-3 block text-xs text-muted">Your teacher has not released any work yet.</span>;
-                    const st = BAND_STYLE[completionBand(pct)];
                     return (
-                      <span className="mt-3 block">
-                        <span className="flex items-baseline justify-between text-xs">
-                          <span className="font-bold">Completed</span>
-                          <span className={`font-black tabular-nums ${st.text}`}>
-                            {pct}% · {st.word}
-                          </span>
-                        </span>
-                        <span className="mt-1 block h-2.5 overflow-hidden rounded-full bg-mist" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${c.code} completion`}>
-                          <span className={`block h-full rounded-full ${st.bar}`} style={{ width: `${pct}%` }} />
-                        </span>
-                        <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-muted">
-                          {PROGRESS_LABELS.filter((l) => pr[l.key].total > 0).map((l) => (
-                            <span key={l.key} className="flex justify-between">
-                              <span>{l.label}</span>
-                              <span className="font-bold tabular-nums text-ink dark:text-dark-text">
-                                {pr[l.key].done}/{pr[l.key].total}
-                              </span>
-                            </span>
-                          ))}
-                        </span>
+                      <span className="mt-3 block space-y-2">
+                        {pct !== null && <ProgressBar label="Overall" percent={pct} name={`${c.code} completion`} strong />}
+                        {rows.map((l) => {
+                          const part = pr[l.key];
+                          return (
+                            <ProgressBar
+                              key={l.key}
+                              label={l.label}
+                              percent={partPercent(part) ?? 0}
+                              name={`${c.code} ${l.label}`}
+                              detail={`${part.done}/${part.total}`}
+                            />
+                          );
+                        })}
                       </span>
                     );
                   })()}
@@ -202,5 +196,31 @@ export default function StudentHomePage() {
         In a live assessment, scan the QR code your teacher shows on the screen. Stay in the app until you have answered.
       </p>
     </StudentShell>
+  );
+}
+
+/** A labelled completion bar, coloured by band: over 80 green, 50 to 80 light green, 30 to under 50 light red, under 30 dark red. */
+function ProgressBar({ label, percent, name, detail, strong }: { label: string; percent: number; name: string; detail?: string; strong?: boolean }) {
+  const st = BAND_STYLE[completionBand(percent)];
+  return (
+    <span className="block">
+      <span className={`flex items-baseline justify-between gap-2 ${strong ? "text-xs" : "text-[11px]"}`}>
+        <span className={strong ? "font-bold" : "text-muted"}>{label}</span>
+        <span className={`font-black tabular-nums ${st.text}`}>
+          {detail && <span className="mr-1.5 font-medium text-muted">{detail}</span>}
+          {percent}%{strong ? ` · ${st.word}` : ""}
+        </span>
+      </span>
+      <span
+        className={`mt-0.5 block overflow-hidden rounded-full bg-mist ${strong ? "h-2.5" : "h-1.5"}`}
+        role="progressbar"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={name}
+      >
+        <span className={`block h-full rounded-full ${st.bar}`} style={{ width: `${percent}%` }} />
+      </span>
+    </span>
   );
 }

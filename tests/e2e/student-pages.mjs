@@ -68,7 +68,7 @@ async function newPage() {
       ]);
     if (p === "/rest/v1/rpc/my_assignments") return send([{ id: "as1", courseId: COURSE, title: "Diode circuits", dueAt: future, state: "open" }]);
     if (p === "/rest/v1/rpc/my_course_progress")
-      return send([{ courseId: COURSE, assignments: { total: 4, done: 2 }, mastery: { total: 1, done: 1 }, quizzes: { total: 2, done: 1 }, tests: { total: 1, done: 0 } }]);
+      return send([{ courseId: COURSE, assignments: { total: 4, done: 2 }, mastery: { total: 1, done: 1 }, quizzes: { total: 2, done: 1 }, tests: { total: 1, done: 0 }, attendance: { total: 10, done: 9 } }]);
     if (p === "/rest/v1/students") return send([{ name: "Riya Sen", institute_roll_no: "HIT21ECE0412", university_roll_no: "211234567890" }]);
     if (p === "/rest/v1/student_profiles") return send({ phone: "+91 98765 43210", parent_email: "p@example.com" });
     if (p === "/rest/v1/rpc/my_live_assessments") return send([{ sessionId: "ca1", courseId: COURSE, code: "ECE 2101", name: "Analog Circuit", state: "waiting_room" }]);
@@ -142,7 +142,15 @@ await step("the course card shows a completion bar in the right colour, with the
   assert.equal(await bar.getAttribute("aria-valuenow"), "50"); // 4 of 8
   assert.match((await bar.innerHTML()), /bg-lime-500/); // 50 to 80: light green
   await page.getByText("Good progress").waitFor();
-  await page.getByText("Assignments", { exact: true }).waitFor();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  // One bar per kind, each in its own band: attendance 90% green, quizzes 50% light green, tests 0% dark red.
+  const att = page.getByRole("progressbar", { name: "ECE 2101 Attendance" });
+  assert.equal(await att.getAttribute("aria-valuenow"), "90");
+  assert.match(await att.innerHTML(), /bg-green-600/);
+  assert.match(await page.getByRole("progressbar", { name: "ECE 2101 Continuous assessment" }).innerHTML(), /bg-lime-500/);
+  assert.match(await page.getByRole("progressbar", { name: "ECE 2101 Tests" }).innerHTML(), /bg-red-800/);
+  await page.getByRole("progressbar", { name: "ECE 2101 Mastery checks" }).waitFor();
+  await page.getByRole("progressbar", { name: "ECE 2101 Assignments" }).waitFor();
 });
 
 await step("the Profile link opens the profile: read-only details and editable contact details", async () => {

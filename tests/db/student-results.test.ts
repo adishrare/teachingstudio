@@ -134,10 +134,36 @@ d("Student results (migration 024)", () => {
     expect(r[0]!.assignments).toEqual({ total: 2, done: 1 });
     expect(r[0]!.quizzes).toEqual({ total: 1, done: 1 });
     expect(r[0]!.tests).toEqual({ total: 1, done: 1 });
-    expect(r[0]!.mastery).toEqual({ total: 0, done: 0 });
+    expect(r[0]!.mastery).toMatchObject({ total: 0, done: 0 });
+    expect((r[0] as unknown as { attendance: { total: number; done: number } }).attendance.total).toBeGreaterThanOrEqual(0);
     const s2 = (await call(S2, "my_course_progress")) as { tests: { done: number } }[];
     expect(s2[0]!.tests.done).toBe(0);
     expect(await call(X, "my_course_progress")).toEqual([]);
+  });
+
+  it("lets students read a slide file only while a released class note cites it, and nothing else of the course", async () => {
+    const pptId = "dd97b111-0000-4000-8000-000000000001";
+    const otherId = "ee11c222-0000-4000-8000-000000000002";
+    const pPpt = `${course}/${pptId}/v1.pptx`;
+    const pOther = `${course}/${otherId}/v1.pdf`;
+    const fileVer = (path: string, name: string) => JSON.stringify([{ version: 1, storagePath: path, fileName: name, mimeType: "application/octet-stream", size: 10 }]);
+    await sql("insert into storage.objects (bucket_id, name) values ('materials', $1), ('materials', $2)", [pPpt, pOther]);
+    await sql("insert into public.materials (id, course_id, kind, title, visibility, versions, current_version) values ($1,$2,'file','Slides','hidden',$3::jsonb,1), ($4,$2,'file','Private','hidden',$5::jsonb,1)", [pptId, course, fileVer(pPpt, "s.pptx"), otherId, fileVer(pOther, "p.pdf")]);
+    const readable = async (u: string, name: string) => as(u, async () => (await sql("select 1 from storage.objects where bucket_id = 'materials' and name = $1", [name])).rowCount);
+    // No note yet: the hidden slides are closed.
+    expect(await readable(S1, pPpt)).toBe(0);
+    expect(await call(S1, "my_note_figure_sources", [course])).toEqual([]);
+    // A hidden note does not open them either.
+    const noteId = (await sql("insert into public.materials (course_id, kind, title, visibility, note_text) values ($1,'note','Class note','hidden',$2) returning id", [course, "```figure\n{\"page\":\"mdd97b-p6\"}\n```"])).rows[0].id as string;
+    expect(await readable(S1, pPpt)).toBe(0);
+    await sql("update public.materials set visibility = 'visible' where id = $1", [noteId]);
+    expect(await readable(S1, pPpt)).toBe(1);
+    const src = (await call(S1, "my_note_figure_sources", [course])) as { id: string }[];
+    expect(src.map((x) => x.id)).toEqual([pptId]);
+    // The slides the note does not cite stay closed, and an outsider gets nothing.
+    expect(await readable(S1, pOther)).toBe(0);
+    expect(await readable(X, pPpt)).toBe(0);
+    expect(await call(X, "my_note_figure_sources", [course])).toEqual([]);
   });
 
   it("builds notifications and tracks what was seen", async () => {
