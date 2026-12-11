@@ -10,7 +10,7 @@ export interface MasterySet {
   classNoteId: string | null;
   title: string;
   topicIds: string[];
-  status: "generating" | "ready" | "failed" | "off";
+  status: "generating" | "draft" | "ready" | "failed" | "off";
   passPercent: number;
   error: string | null;
   createdAt: string;
@@ -139,8 +139,34 @@ export async function listMasterySets(courseId: string): Promise<MasterySet[]> {
 }
 
 export async function setMasteryStatus(id: string, status: "ready" | "off") {
-  const { error } = await client().from("mastery_sets").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = { status, updated_at: now };
+  // Releasing asks the students to take it: they see a notice on their dashboard.
+  if (status === "ready") patch.released_at = now;
+  const { error } = await client().from("mastery_sets").update(patch).eq("id", id);
   if (error) throw new Error(error.message);
+}
+
+export interface MasteryNotice {
+  setId: string;
+  title: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  releasedAt: string;
+  status: "not_started" | "in_progress";
+  round: number;
+  correctCount: number;
+  total: number;
+}
+
+/** The checks the signed-in student has been asked to take and has not finished. */
+export async function myMasteryNotices(): Promise<MasteryNotice[]> {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc("my_mastery_notices");
+  if (error) throw new Error(error.message);
+  return (data ?? []) as MasteryNotice[];
 }
 
 export interface MasteryQuestionRow {

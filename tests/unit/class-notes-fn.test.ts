@@ -256,3 +256,12 @@ describe("mastery questions", () => {
     expect(checkMastery("sorry", 1, 10).ok).toBe(false);
   });
 });
+
+describe("practice questions of a note", () => {
+  it("are read from the note, without their CO and Bloom tags", async () => {
+    const { practiceQuestions } = await import("../../supabase/functions/class-notes/index");
+    const md = "# T\n\n## Summary\nx\n\n## Practice questions\n1. Where is the ROC of a right-sided sequence? **[CO2 · BL3]**\n2) State the Nyquist rate. [CO1 · BL1]\n\n## Later\n3. not a practice question here\n";
+    expect(practiceQuestions(md)).toEqual(["Where is the ROC of a right-sided sequence?", "State the Nyquist rate."]);
+    expect(practiceQuestions("# T\n\n## Summary\nx")).toEqual([]);
+  });
+});

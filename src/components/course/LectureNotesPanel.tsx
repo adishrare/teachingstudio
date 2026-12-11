@@ -35,8 +35,6 @@ import {
   type LectureRecording,
   type Provider,
 } from "@/lib/class-notes";
-import { generateMastery } from "@/lib/mastery";
-import { getSupabaseClient } from "@/lib/supabase";
 import { deleteCode } from "@/lib/continuous-assessment";
 import { listPending, removePending } from "@/lib/lecture-audio";
 import { topicTree } from "@/lib/materials";
@@ -203,8 +201,6 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
     // The note's PDF in Study Materials (added for a topic without material) gets the approved text.
     const rec = recordings?.find((r) => r.id === note.recordingId);
     await updateNotePdf(state, { id: note.id, courseId: course.id, date: rec?.lectureDate ?? "" }, md, visible, onApply).catch(() => false);
-    // The Mastery check (20 objective questions) is written from the published note, in the background.
-    if (getSupabaseClient()) void generateMastery(course.id, note.id).catch(() => undefined);
     const next = { ...note, approvedMd: md, status: "approved" as const, materialItemId: item.id };
     setEditing(next);
     await refresh();

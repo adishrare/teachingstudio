@@ -299,6 +299,63 @@ d("Lecture → Whisper transcript → class note → style card (real DB, PostgR
     expect(gemini.at(-1)!.parts[1]).toContain("- > The ROC has no poles.\n+ > Remember: the ROC never contains a pole.");
   });
 
+  it("Mastery check: one AI request, the note's practice questions first, written once even when asked twice at once", async () => {
+    const note = (await as(teacher, () => sql("select id from public.class_notes limit 1"))).rows[0].id as string;
+    await as(teacher, () =>
+      sql("update public.class_notes set approved_md = $2 where id = $1", [
+        note,
+        "# Z\n\n## Definition\nText.\n\n## Practice questions\n1. Where is the ROC of a right-sided sequence? **[CO2 · BL3]**\n2. Can a ROC contain a pole? **[CO2 · BL2]**\n",
+      ])
+    );
+    const item = (n: number) => ({
+      versions: [0, 1].map((v) => ({ text: `Question ${n} version ${v}?`, options: ["one", "two", "three", "four"].map((o) => `${o} ${n}.${v}`), correct: (n + v) % 4, explanation: "Because.", bloom: 2 })),
+    });
+    geminiReply = JSON.stringify({ questions: Array.from({ length: 20 }, (_, i) => item(i + 1)) });
+    const before = gemini.length;
+    const [a, b] = await Promise.all([call(teacher, { task: "mastery", courseId: COURSE, noteId: note }), call(teacher, { task: "mastery", courseId: COURSE, noteId: note })]);
+    const ok = [a, b].filter((r) => r.status === 200);
+    const busy = [a, b].filter((r) => r.status === 409);
+    expect(ok).toHaveLength(1);
+    expect(busy).toHaveLength(1);
+    expect(busy[0]!.body.error).toBe("busy");
+    expect(gemini.length - before).toBe(1);
+    const prompt = gemini.at(-1)!.parts.join("\n");
+    expect(prompt).toContain("1. Where is the ROC of a right-sided sequence?");
+    expect(gemini.at(-1)!.parts.at(-1)).not.toContain("[CO2");
+    expect(ok[0]!.body).toMatchObject({ ok: true, questions: 20, versions: 40, fromNote: 2 });
+    const set = (await as(teacher, () => sql("select id, status, released_at from public.mastery_sets where class_note_id = $1", [note]))).rows[0];
+    expect(set).toMatchObject({ status: "draft", released_at: null });
+    expect((await as(teacher, () => sql("select count(*)::int as n from public.mastery_questions where set_id = $1", [set.id]))).rows[0].n).toBe(40);
+
+    // Asking again without "write new" costs nothing.
+    const again = await call(teacher, { task: "mastery", courseId: COURSE, noteId: note });
+    expect(again.body).toMatchObject({ ok: true, reused: true });
+    expect(gemini.length - before).toBe(1);
+
+    // A draft is not live: students see nothing and nothing is locked.
+    const sUser = (await sql("select id from auth.users where email = 'ishita@institute.edu.in'")).rows[0].id as string;
+    expect(await as(sUser, async () => (await sql("select public.my_mastery_notices() as r")).rows[0].r)).toEqual([]);
+    expect(await as(sUser, async () => (await sql("select public.topic_lock($1) as r", [T1])).rows[0].r)).toBeNull();
+
+    // Released: the student gets a notice on the dashboard.
+    await as(teacher, () => sql("update public.mastery_sets set status = 'ready', released_at = now() where id = $1", [set.id]));
+    const notices = await as(sUser, async () => (await sql("select public.my_mastery_notices() as r")).rows[0].r);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ setId: set.id, courseCode: "EC501", status: "not_started" });
+    const opened = await as(sUser, async () => (await sql("select public.mastery_open($1) as r", [set.id])).rows[0].r);
+    expect(opened.questions).toHaveLength(20);
+
+    // Once a student has started, the questions cannot be replaced.
+    const replace = await call(teacher, { task: "mastery", courseId: COURSE, noteId: note, force: true });
+    expect(replace.status).toBe(409);
+    expect(replace.body.error).toBe("students_started");
+    expect(gemini.length - before).toBe(1);
+
+    // The usage meter knows the task.
+    const usage = await as(teacher, () => sql("select count(*)::int as n from public.ai_usage where task = 'mastery'"));
+    expect(usage.rows[0].n).toBe(1);
+  });
+
   it("each teacher sees only their own style card", async () => {
     expect((await as(other, () => sql("select * from public.teaching_styles"))).rowCount).toBe(0);
     await expect(as(other, () => sql("insert into public.teaching_styles (teacher_id, card) values ($1, 'x')", [teacher]))).rejects.toThrow();

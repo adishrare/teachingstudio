@@ -19,7 +19,8 @@ interface Props {
 
 const STATUS: Record<MasterySet["status"], string> = {
   generating: "Writing questions…",
-  ready: "Live for students",
+  draft: "Questions written. Check them, then release to students",
+  ready: "Released to students",
   failed: "Could not be written",
   off: "Switched off",
 };
@@ -55,7 +56,7 @@ export function MasteryPanel({ course, state, onApply }: Props) {
     const topicCos = new Map(state.topics.filter((t) => t.courseId === course.id).map((t) => [t.id, t.coIds[0]] as const));
     const firstCo = state.courseOutcomes.find((c) => c.courseId === course.id)?.id;
     for (const s of sets) {
-      if (s.status !== "ready" || mirrored.current.has(s.id)) continue;
+      if ((s.status !== "ready" && s.status !== "draft") || mirrored.current.has(s.id)) continue;
       mirrored.current.add(s.id);
       void listMasteryQuestions(s.id)
         .then((rows) => {
@@ -108,7 +109,7 @@ export function MasteryPanel({ course, state, onApply }: Props) {
       <div>
         <h2 className="text-xl font-bold">Mastery check</h2>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          When you publish a class note, EduLoom writes 20 objective questions from it and saves them in your question bank. Students answer them in their own random order. With {sets?.[0]?.passPercent ?? 80}% right they pass; with
+          For a class note you choose, EduLoom writes 20 objective questions in one AI request (the note&apos;s own practice questions become the first ones) and saves them in your question bank. You check them and release the check; students then see a notice on their dashboard and answer in their own random order. With {sets?.[0]?.passPercent ?? 80}% right they pass; with
           less, only the wrong ones come back as new questions. A student can also end the check early, and what is right so far counts. The next topic&apos;s materials open once the check is done <em>and</em> that topic&apos;s class has been
           taken. No marks are given; students are ranked.
         </p>
@@ -134,7 +135,7 @@ export function MasteryPanel({ course, state, onApply }: Props) {
                     {s ? (
                       <>
                         {STATUS[s.status]}
-                        {s.status === "ready" && ` · ${s.questions} questions · ${s.started} started · ${s.passed} passed · ${s.forced} ended early`}
+                        {(s.status === "ready" || s.status === "draft" || s.status === "off") && ` · ${s.questions} questions · ${s.started} started · ${s.passed} passed · ${s.forced} ended early`}
                         {s.status === "failed" && s.error ? ` · ${s.error}` : ""}
                       </>
                     ) : (
@@ -151,14 +152,21 @@ export function MasteryPanel({ course, state, onApply }: Props) {
                         {open?.id === s.id ? "Hide questions" : "Questions"}
                       </button>
                     )}
+                    {s && s.status === "draft" && (
+                      <button type="button" onClick={() => void toggle(s)} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+                        Release to students
+                      </button>
+                    )}
                     {s && (s.status === "ready" || s.status === "off") && (
                       <button type="button" onClick={() => void toggle(s)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:bg-mist">
                         {s.status === "ready" ? "Switch off" : "Switch on"}
                       </button>
                     )}
-                    <button type="button" onClick={() => void make(n, Boolean(s))} className="inline-flex items-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
-                      <RefreshCw className="h-3 w-3" /> {s ? (s.status === "failed" ? "Try again" : "Write new questions") : "Create questions"}
-                    </button>
+                    {(!s || s.status === "failed" || (s.started === 0 && s.status !== "generating")) && (
+                      <button type="button" onClick={() => void make(n, Boolean(s))} className="inline-flex items-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+                        <RefreshCw className="h-3 w-3" /> {s ? (s.status === "failed" ? "Try again" : "Write new questions") : "Create questions"}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -178,7 +186,7 @@ export function MasteryPanel({ course, state, onApply }: Props) {
                             </li>
                           ))}
                         </ul>
-                        <p className="mt-1 text-xs text-muted">{open.rows.filter((x) => x.slot === r.slot).length - 1} spare versions for retries.</p>
+                        <p className="mt-1 text-xs text-muted">{open.rows.filter((x) => x.slot === r.slot).length - 1} spare version for retries.</p>
                       </li>
                     ))}
                 </ol>
