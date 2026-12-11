@@ -3,7 +3,7 @@
 /**
  * The student's reader for study files. Everything is drawn into the page (pdf.js), so there is no
  * browser PDF toolbar to print or save from; Ctrl+P and Ctrl+S are turned off, a printout shows only a
- * notice, and every page carries a faint watermark with the student's name. Animations made with the
+ * notice, and every page carries a faint line with the teacher's name and the date the material was uploaded or published. Animations made with the
  * LaTeX animate package play on their page, as they do in the teacher's presenter.
  *
  * No web page can stop a screenshot or a photo of the screen; the watermark is what makes those traceable.
@@ -24,8 +24,8 @@ export interface ReaderFile {
   blob: Blob;
 }
 
-const NameContext = createContext("Student");
-const useName = () => useContext(NameContext);
+const LabelContext = createContext("EduLoom");
+const useLabel = () => useContext(LabelContext);
 
 const NOTICE = "Printing and saving are turned off for study material. Read it here in EduLoom.";
 
@@ -115,7 +115,7 @@ function PageView({
     <div ref={box} data-page={n} className="relative mx-auto mb-4 overflow-hidden rounded-md bg-white shadow-sm" style={{ width, aspectRatio: String(ratio) }}>
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-label={`Page ${n}`} />
       {page && frames && mine.map((a) => <AnimLayer key={a.id} anim={a} view={page.view} frames={frames} cache={cache} play={play} />)}
-      <Watermark name={useName()} />
+      <Watermark label={useLabel()} />
       {mine.length > 0 && (
         <button
           type="button"
@@ -130,7 +130,7 @@ function PageView({
   );
 }
 
-export function StudentViewer({ file, name, onClose }: { file: ReaderFile; name: string; onClose: () => void }) {
+export function StudentViewer({ file, label, onClose }: { file: ReaderFile; label: string; onClose: () => void }) {
   const isPdf = file.mimeType === "application/pdf" || file.fileName.toLowerCase().endsWith(".pdf");
   const isImage = file.mimeType.startsWith("image/");
   const [doc, setDoc] = useState<Doc | null>(null);
@@ -206,7 +206,7 @@ export function StudentViewer({ file, name, onClose }: { file: ReaderFile; name:
 
   const width = Math.round(boxWidth * zoom);
   return (
-    <NameContext.Provider value={name}>
+    <LabelContext.Provider value={label}>
       <div role="dialog" aria-modal="true" aria-label={file.title} className="student-protected fixed inset-0 z-50 flex flex-col bg-ink/70 p-2 sm:p-6 dark:bg-black/70">
         <div className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-dark-card">
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
@@ -240,7 +240,7 @@ export function StudentViewer({ file, name, onClose }: { file: ReaderFile; name:
               <div className="relative mx-auto w-fit">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={imgUrl} alt={file.title} draggable={false} className="mx-auto max-h-[80vh] w-auto object-contain" />
-                <Watermark name={name} />
+                <Watermark label={label} />
               </div>
             )}
             {!isPdf && !isImage && (
@@ -256,6 +256,6 @@ export function StudentViewer({ file, name, onClose }: { file: ReaderFile; name:
           )}
         </div>
       </div>
-    </NameContext.Provider>
+    </LabelContext.Provider>
   );
 }

@@ -223,7 +223,9 @@ how strongly achieving the CO develops it: 3 = substantial (the CO is mainly abo
 1 = slight. Leave an outcome out when the link is weak or only generic. Use the CO's action verb and the topics it
 covers: recall and understanding COs rarely earn 3 on design, investigation or ethics outcomes; COs that apply, analyse,
 design or evaluate do. A CO normally maps to 2 to 5 outcomes, never more than 6; give 3 sparingly, only where the CO is
-clearly central. Use only the codes given. Follow the teacher's instruction if one is given.
+clearly central. Base every rating on the wording of the CO statement and of the PO or PSO statement given: match
+what the CO makes the student able to do with what the outcome describes, and add nothing from outside those texts.
+Use only the codes given. Follow the teacher's instruction if one is given.
 Reply with JSON only: {"map": [{"co": "CO1", "po": [{"p": "PO1", "w": 3}, {"p": "PSO2", "w": 2}]}]}`;
 
 export interface ArticulationInput {

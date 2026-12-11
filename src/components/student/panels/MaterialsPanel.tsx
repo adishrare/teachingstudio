@@ -41,13 +41,20 @@ interface FigureSource {
   file: Item["file"];
 }
 
-export function MaterialsPanel({ courseId, studentName = "Student" }: { courseId: string; studentName?: string }) {
+export function MaterialsPanel({ courseId }: { courseId: string }) {
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<ReaderFile | null>(null);
+  const [viewer, setViewer] = useState<(ReaderFile & { id: string }) | null>(null);
   const [note, setNote] = useState<Item | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [sources, setSources] = useState<FigureSource[]>([]);
+  const [credits, setCredits] = useState<{ teacher: string | null; dates: Record<string, string> }>({ teacher: null, dates: {} });
+  // The line printed faintly over a material: the teacher's name and the day it was uploaded or published.
+  const creditLine = (id: string) => {
+    const d = credits.dates[id];
+    const when = d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB") : "";
+    return [credits.teacher, when].filter(Boolean).join(" · ") || "EduLoom";
+  };
   useBlockPrinting(Boolean(note));
   const [checks, setChecks] = useState<StudentMasterySet[]>([]);
 
@@ -81,6 +88,8 @@ export function MaterialsPanel({ courseId, studentName = "Student" }: { courseId
       setChecks(await studentMastery(courseId).catch(() => []));
       const f = await supabase.rpc("my_note_figure_sources", { p_course: courseId });
       if (!f.error && Array.isArray(f.data)) setSources(f.data as FigureSource[]);
+      const cr = await supabase.rpc("my_material_credits", { p_course: courseId });
+      if (!cr.error && cr.data) setCredits(cr.data as typeof credits);
     })();
   }, [courseId]);
 
@@ -96,7 +105,7 @@ export function MaterialsPanel({ courseId, studentName = "Student" }: { courseId
       else if (it.kind === "note") setNote(it);
       else if (it.file) {
         const blob = await getFile(it.file.storagePath);
-        setViewer({ title: it.title, fileName: it.file.fileName, mimeType: it.file.mimeType, blob });
+        setViewer({ title: it.title, fileName: it.file.fileName, mimeType: it.file.mimeType, blob, id: it.id });
       }
     } catch (e) {
       window.alert(e instanceof Error ? e.message : String(e));
@@ -208,7 +217,7 @@ export function MaterialsPanel({ courseId, studentName = "Student" }: { courseId
           </section>
         )}
       </div>
-      {viewer && <StudentViewer file={viewer} name={studentName} onClose={() => setViewer(null)} />}
+      {viewer && <StudentViewer file={viewer} label={creditLine(viewer.id)} onClose={() => setViewer(null)} />}
       {note && (
         <div role="dialog" aria-modal="true" aria-label={note.title} className="student-protected fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
           <div className={`relative max-h-[90vh] w-full overflow-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-card ${isClassNoteText(note.noteText) ? "max-w-4xl" : "max-w-2xl"}`}>
@@ -226,7 +235,7 @@ export function MaterialsPanel({ courseId, studentName = "Student" }: { courseId
             ) : (
               <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{note.noteText}</p>
             )}
-            <Watermark name={studentName} />
+            <Watermark label={creditLine(note.id)} />
           </div>
         </div>
       )}
