@@ -7,10 +7,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { FileText, Link2, Lock, NotebookPen } from "lucide-react";
-import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
+import { StudentViewer, useBlockPrinting, type ReaderFile } from "@/components/student/PdfReader";
+import { Watermark } from "@/components/student/Watermark";
 import { getFile } from "@/lib/material-storage";
 import { ClassNoteView, type FigureBox, type SlideSource } from "@/components/notes/ClassNoteView";
-import { printReport } from "@/components/reports/print";
 import { classNoteBody, isClassNoteText, materialLabel } from "@/lib/class-notes";
 import { youtubeId, youtubeThumbnail } from "@/lib/materials";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -41,13 +41,14 @@ interface FigureSource {
   file: Item["file"];
 }
 
-export function MaterialsPanel({ courseId }: { courseId: string }) {
+export function MaterialsPanel({ courseId, studentName = "Student" }: { courseId: string; studentName?: string }) {
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<ViewerFile | null>(null);
+  const [viewer, setViewer] = useState<ReaderFile | null>(null);
   const [note, setNote] = useState<Item | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [sources, setSources] = useState<FigureSource[]>([]);
+  useBlockPrinting(Boolean(note));
   const [checks, setChecks] = useState<StudentMasterySet[]>([]);
 
   // A class note's slide figures: the page of a visible PDF of this course (SM-27).
@@ -95,7 +96,7 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
       else if (it.kind === "note") setNote(it);
       else if (it.file) {
         const blob = await getFile(it.file.storagePath);
-        setViewer({ title: it.title, fileName: it.file.fileName, mimeType: it.file.mimeType, blob, allowDownload: it.allowDownload });
+        setViewer({ title: it.title, fileName: it.file.fileName, mimeType: it.file.mimeType, blob });
       }
     } catch (e) {
       window.alert(e instanceof Error ? e.message : String(e));
@@ -207,17 +208,13 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
           </section>
         )}
       </div>
-      {viewer && <MaterialViewer file={viewer} onClose={() => setViewer(null)} />}
+      {viewer && <StudentViewer file={viewer} name={studentName} onClose={() => setViewer(null)} />}
       {note && (
-        <div role="dialog" aria-modal="true" aria-label={note.title} className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
-          <div className={`max-h-[90vh] w-full overflow-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-card ${isClassNoteText(note.noteText) ? "max-w-4xl" : "max-w-2xl"}`}>
+        <div role="dialog" aria-modal="true" aria-label={note.title} className="student-protected fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+          <div className={`relative max-h-[90vh] w-full overflow-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-card ${isClassNoteText(note.noteText) ? "max-w-4xl" : "max-w-2xl"}`}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-lg font-bold">{note.title}</h2>
-              {isClassNoteText(note.noteText) && (
-                <button type="button" onClick={() => printReport("student-note-print", { title: "Class note", subtitle: note.title.replace(/^Class note:\s*/, "") })} className="ml-auto rounded-lg px-2 py-1 text-sm font-semibold text-muted hover:bg-mist">
-                  Print / PDF
-                </button>
-              )}
+              <span className="ml-auto" />
               <button type="button" onClick={() => setNote(null)} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-mist">
                 Close
               </button>
@@ -229,6 +226,7 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
             ) : (
               <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{note.noteText}</p>
             )}
+            <Watermark name={studentName} />
           </div>
         </div>
       )}
