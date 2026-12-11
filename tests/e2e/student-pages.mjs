@@ -71,6 +71,32 @@ async function newPage() {
     if (p === "/rest/v1/rpc/mastery_course_view") return send({ sets: [{ id: "m1", title: "Diodes", topicIds: [], passPercent: 80, status: "in_progress", round: 1, total: 10, correctCount: 6 }] });
     if (p === "/rest/v1/rpc/mastery_leaderboard")
       return send({ totalSets: 1, leaderSince: null, rows: [{ rank: 1, label: "Riya 0412", points: 90, finished: 1, progress: 100, me: true, leader: true, gold: 0, diamond: 0, mastery: 0 }], myBadges: [] });
+    if (p === "/rest/v1/rpc/my_ca_results")
+      return send([
+        {
+          sessionId: "ca9", at: "2026-09-01T10:00:00Z", obtained: 2, max: 4, classMean: 2.5, classN: 5,
+          questions: [
+            { id: "q1", text: "What is the Nyquist rate?", options: ["fs", "2fm", "fm", "4fm"], correctIndex: 1, explanation: "Twice the highest frequency.", bloom: 1, co: "CO1", maxMarks: 2, selected: 1, correct: true, marks: 2, answered: true },
+            { id: "q2", text: "Why does aliasing occur?", options: ["a", "b", "c", "d"], correctIndex: 2, explanation: "Sampling too slowly.", bloom: 2, co: "CO1", maxMarks: 2, selected: 0, correct: false, marks: 0, answered: true },
+          ],
+        },
+      ]);
+    if (p === "/rest/v1/rpc/my_assignment_results")
+      return send([
+        { id: "as0", title: "Sampling set", dueAt: "2026-09-02T00:00:00Z", classMean: 6.5, questions: [
+          { id: "a1", prompt: "Derive the Nyquist criterion", maxMarks: 10, bloom: 3, co: "CO1", answer: "my derivation", obtained: 7, comment: "Show the spectrum." },
+          { id: "a2", prompt: "Explain aliasing", maxMarks: 5, bloom: 2, co: "CO1", answer: "", obtained: null, comment: "" },
+        ] },
+      ]);
+    if (p === "/rest/v1/rpc/my_performance")
+      return send([
+        { source: "ca", title: "Continuous assessment", at: "2026-09-01T10:00:00Z", co: "CO1", bloom: 1, obtained: 2, max: 2 },
+        { source: "ca", title: "Continuous assessment", at: "2026-09-01T10:00:00Z", co: "CO1", bloom: 2, obtained: 0, max: 2 },
+        { source: "assignment", title: "Sampling set", at: "2026-09-02T00:00:00Z", co: "CO2", bloom: 3, obtained: 7, max: 10 },
+        { source: "test", title: "Class test 1", at: "2026-08-10T00:00:00Z", co: "CO2", bloom: 3, obtained: 6, max: 10 },
+      ]);
+    if (p === "/rest/v1/rpc/my_notifications")
+      return send({ seenAt: null, items: [{ kind: "result", courseId: COURSE, code: "ECE 2101", title: "Result published: Sampling set", at: "2026-09-02T00:00:00Z", section: "assignments" }] });
     if (p.startsWith("/rest/v1/rpc/")) return send(null);
     if (p.startsWith("/rest/v1/")) return send([]);
     return send({});
@@ -146,6 +172,43 @@ await step("Assignments lists the assignment with time left", async () => {
   await page.goto(`${W}&section=assignments`);
   await page.getByText("Diode circuits").waitFor();
   await page.getByText(/left/).first().waitFor();
+});
+
+await step("Continuous assessment shows the score, the right answers and the reasons", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=ca`);
+  await page.getByText("50%", { exact: true }).first().waitFor();
+  await page.getByText("What is the Nyquist rate?").waitFor();
+  await page.getByText("Why: Sampling too slowly.").waitFor();
+  await page.getByText("class average 2.5 of 4").waitFor();
+  await page.getByText("right answer").first().waitFor();
+});
+
+await step("Assignment results show marks, the teacher's comment, and 'not marked yet'", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=assignments`);
+  await page.getByText("Derive the Nyquist criterion").waitFor();
+  await page.locator("ol").getByText("7 / 10", { exact: true }).waitFor();
+  await page.getByText("Teacher's comment:").waitFor();
+  await page.getByText("not marked yet").waitFor();
+});
+
+await step("Performance shows strengths by level and outcome, and the trend", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=performance`);
+  await page.getByRole("progressbar", { name: "Remember 100%" }).waitFor();
+  await page.getByRole("progressbar", { name: "Understand 0%" }).waitFor();
+  await page.getByRole("progressbar", { name: "Apply 65%" }).waitFor();
+  await page.getByText(/Your lowest area is Understand/).waitFor();
+  await page.getByRole("img", { name: /Your score in each activity/ }).waitFor();
+});
+
+await step("the bell shows one new notice and opens the right section", async () => {
+  const page = await newPage();
+  await page.goto(`${BASE}/student/`);
+  await page.getByRole("button", { name: "Notifications, 1 new" }).click();
+  await page.getByText("Result published: Sampling set").click();
+  await page.waitForURL(/section=assignments/);
 });
 
 await step("old section addresses open the same section in the workspace", async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationBell } from "@/components/student/NotificationBell";
 import { BrandMark } from "./BrandMark";
 import Link from "next/link";
 import { AiJobsNotice } from "./AiJobsNotice";
@@ -81,6 +82,7 @@ export function AppShell({
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
+            {student && <NotificationBell />}
             {!student && (
               <Link
                 href="/trash/"

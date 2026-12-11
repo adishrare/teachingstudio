@@ -12,6 +12,8 @@ import { LoadingScreen } from "@/components/LoadStatus";
 import { StudentShell } from "@/components/student/StudentShell";
 import { useStudentCourse } from "@/components/student/useStudentCourse";
 import { AssignmentsPanel } from "@/components/student/panels/AssignmentsPanel";
+import { CaPanel } from "@/components/student/panels/CaPanel";
+import { PerformancePanel } from "@/components/student/panels/PerformancePanel";
 import { AttendancePanel } from "@/components/student/panels/AttendancePanel";
 import { DashboardPanel } from "@/components/student/panels/DashboardPanel";
 import { ForumPanel } from "@/components/student/panels/ForumPanel";
@@ -34,11 +36,13 @@ const TREE: Node[] = [
     label: "Tests and Assessments",
     items: [
       { id: "attendance", label: "Attendance" },
+      { id: "ca", label: "Continuous assessment" },
       { id: "tests", label: "Tests" },
       { id: "assignments", label: "Assignments" },
       { id: "mastery", label: "Mastery check" },
     ],
   },
+  { group: "performance", label: "Attainment and Performance", items: [{ id: "performance", label: "Performance" }] },
   { id: "forum", label: "Forum discussion" },
 ];
 const isGroup = (n: Node): n is Extract<Node, { group: string }> => "group" in n;
@@ -166,6 +170,8 @@ function Workspace() {
             {active === "dashboard" && <DashboardPanel courseId={course.id} onOpen={show} />}
             {active === "materials" && <MaterialsPanel courseId={course.id} />}
             {active === "attendance" && <AttendancePanel courseId={course.id} />}
+            {active === "ca" && <CaPanel courseId={course.id} />}
+            {active === "performance" && <PerformancePanel courseId={course.id} />}
             {active === "tests" && <TestsPanel courseId={course.id} />}
             {active === "assignments" && <AssignmentsPanel courseId={course.id} />}
             {active === "mastery" && <MasteryPanel courseId={course.id} courseCode={course.code} />}
