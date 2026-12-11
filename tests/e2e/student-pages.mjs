@@ -100,9 +100,11 @@ async function newPage() {
         course: { code: "ECE 2101", name: "Analog Circuit" },
         topics: [{ id: "tp1", module: "Module 1", title: "Diodes", taughtOn: null, lock: null }],
         extraTopics: [],
-        items: [{ id: "mat1", kind: "file", title: "Animated slides", topicIds: ["tp1"], url: null, noteText: null, allowDownload: true, sortOrder: 0, opened: false, file: { storagePath: `${COURSE}/mat1/v1.pdf`, fileName: "slides.pdf", mimeType: "application/pdf", size: 1000 } }],
+        items: [{ id: "mat1", kind: "file", title: "Animated slides", topicIds: ["tp1"], url: null, noteText: null, allowDownload: true, sortOrder: 0, opened: false, file: { storagePath: `${COURSE}/mat1/v1.pdf`, fileName: "slides.pdf", mimeType: "application/pdf", size: 1000 },
+          },
+          { id: "note1", kind: "note", title: "Class note: Long note", topicIds: ["tp1"], url: null, noteText: "<!-- eduloom:class-note -->\n# Long note\n\n" + Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}. The diode conducts when forward biased and blocks when reverse biased, which is the idea behind rectification.`).join("\n\n"), allowDownload: false, sortOrder: 1, opened: false, file: null }],
       });
-    if (p === "/rest/v1/rpc/my_material_credits") return send({ teacher: "Dr. Susovan Mandal", dates: { mat1: "2026-11-20" } });
+    if (p === "/rest/v1/rpc/my_material_credits") return send({ teacher: "Dr. Susovan Mandal", dates: { mat1: "2026-11-20", note1: "2026-11-21" } });
     if (p === "/rest/v1/rpc/material_open" || p === "/rest/v1/rpc/my_note_figure_sources") return send(p.endsWith("sources") ? [] : null);
     if (p.startsWith("/storage/v1/object/") && p.endsWith("/mat1/v1.pdf"))
       return route.fulfill({ status: 200, contentType: "application/pdf", headers: { "access-control-allow-origin": "*" }, body: (await import("node:fs")).readFileSync(new URL("../fixtures/animated-slides.pdf", import.meta.url)) });
@@ -283,6 +285,34 @@ await step("a PDF opens inside the app: animation plays, nothing to print or dow
   await dialog.getByRole("button", { name: "Animation" }).first().click();
   assert.equal(await dialog.getByRole("button", { name: "Animation" }).first().getAttribute("aria-pressed"), "false");
   if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
+});
+
+await step("a class note carries the watermark over its whole length and can go full screen", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=materials`);
+  await page.getByRole("button", { name: /Long note/ }).click();
+  const dialog = page.getByRole("dialog", { name: /Long note/ });
+  await dialog.getByText("Paragraph 60.").waitFor();
+  const m = await dialog.evaluate((d) => {
+    const w = d.querySelector("[data-watermark]");
+    const scroller = w.parentElement.parentElement;
+    return { mark: w.getBoundingClientRect().height, content: scroller.scrollHeight, visible: scroller.clientHeight };
+  });
+  assert.ok(m.content > m.visible * 2, "the note is longer than the screen");
+  assert.ok(m.mark >= m.content - 40, `watermark ${m.mark}px covers the note ${m.content}px`);
+  assert.match(await dialog.locator("[data-watermark]").evaluate((e) => decodeURIComponent(getComputedStyle(e).backgroundImage)), /Dr\. Susovan Mandal · 21\/11\/2026/);
+  await dialog.getByRole("button", { name: /Full screen/ }).waitFor();
+});
+
+await step("every page of a PDF carries its own watermark and the reader has a full screen button", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=materials`);
+  await page.getByRole("button", { name: /Animated slides/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Animated slides" });
+  await dialog.getByText(/Page \d+ of 4/).waitFor({ timeout: 20000 });
+  assert.equal(await dialog.locator("[data-page]").count(), 4);
+  assert.equal(await dialog.locator("[data-page] [data-watermark]").count(), 4);
+  await dialog.getByRole("button", { name: "Full screen" }).waitFor();
 });
 
 await step("the exit survey needs every outcome answered, then sends ratings 1 to 3", async () => {

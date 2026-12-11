@@ -4,11 +4,12 @@
  * Student view of a course's study materials (SM-18): visible items grouped by module and topic,
  * opened in the in-app viewer, downloaded where allowed, marked "New" until opened.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FileText, Link2, Lock, NotebookPen } from "lucide-react";
+import { FileText, Link2, Lock, Maximize2, Minimize2, NotebookPen } from "lucide-react";
 import { StudentViewer, useBlockPrinting, type ReaderFile } from "@/components/student/PdfReader";
 import { Watermark } from "@/components/student/Watermark";
+import { useFullscreen } from "@/components/student/useFullscreen";
 import { getFile } from "@/lib/material-storage";
 import { ClassNoteView, type FigureBox, type SlideSource } from "@/components/notes/ClassNoteView";
 import { classNoteBody, isClassNoteText, materialLabel } from "@/lib/class-notes";
@@ -218,27 +219,40 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
         )}
       </div>
       {viewer && <StudentViewer file={viewer} label={creditLine(viewer.id)} onClose={() => setViewer(null)} />}
-      {note && (
-        <div role="dialog" aria-modal="true" aria-label={note.title} className="student-protected fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
-          <div className={`relative max-h-[90vh] w-full overflow-auto rounded-xl bg-white p-6 shadow-xl dark:bg-dark-card ${isClassNoteText(note.noteText) ? "max-w-4xl" : "max-w-2xl"}`}>
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="text-lg font-bold">{note.title}</h2>
-              <span className="ml-auto" />
-              <button type="button" onClick={() => setNote(null)} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-mist">
-                Close
-              </button>
-            </div>
-            {isClassNoteText(note.noteText) ? (
-              <div id="student-note-print" className="mt-4 print-area">
-                <ClassNoteView md={classNoteBody(note.noteText!)} resolveSlide={resolveSlide} />
-              </div>
-            ) : (
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{note.noteText}</p>
-            )}
-            <Watermark label={creditLine(note.id)} />
-          </div>
-        </div>
-      )}
+      {note && <NoteDialog note={note} label={creditLine(note.id)} resolveSlide={resolveSlide} onClose={() => setNote(null)} />}
     </>
+  );
+}
+
+/** A released class note. The watermark lives inside the scrolling content, so it covers every page of the note, not only the part on screen. */
+function NoteDialog({ note, label, resolveSlide, onClose }: { note: { id: string; title: string; noteText?: string | null }; label: string; resolveSlide: Parameters<typeof ClassNoteView>[0]["resolveSlide"]; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { full, toggle } = useFullscreen(box);
+  const classNote = isClassNoteText(note.noteText);
+  return (
+    <div ref={box} role="dialog" aria-modal="true" aria-label={note.title} className={`student-protected fixed inset-0 z-50 flex items-center justify-center bg-ink/60 ${full ? "p-0" : "p-4"}`}>
+      <div className={`max-h-full w-full overflow-auto bg-white shadow-xl dark:bg-dark-card ${full ? "h-full rounded-none" : `max-h-[90vh] rounded-xl ${classNote ? "max-w-4xl" : "max-w-2xl"}`}`}>
+        <div className="relative p-6">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-lg font-bold">{note.title}</h2>
+            <span className="ml-auto" />
+            <button type="button" onClick={toggle} aria-pressed={full} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-mist">
+              {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} {full ? "Leave full screen" : "Full screen"}
+            </button>
+            <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-mist">
+              Close
+            </button>
+          </div>
+          {classNote ? (
+            <div id="student-note-print" className={`mt-4 print-area ${full ? "mx-auto max-w-5xl" : ""}`}>
+              <ClassNoteView md={classNoteBody(note.noteText!)} resolveSlide={resolveSlide} />
+            </div>
+          ) : (
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{note.noteText}</p>
+          )}
+          <Watermark label={label} />
+        </div>
+      </div>
+    </div>
   );
 }
