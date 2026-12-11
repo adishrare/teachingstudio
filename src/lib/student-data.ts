@@ -182,3 +182,172 @@ export async function saveStudentProfile(userId: string, phone: string, parentEm
     .upsert({ user_id: userId, phone: phone.trim(), parent_email: parentEmail.trim(), updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
 }
+
+// ---- Continuous Assessment results (CA-41) -----------------------------------------------------
+
+export interface CaQuestionResult {
+  id: string;
+  text: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  bloom: number;
+  co: string | null;
+  maxMarks: number;
+  selected: number | null;
+  correct: boolean;
+  marks: number;
+  answered: boolean;
+}
+
+export interface CaResult {
+  sessionId: string;
+  at: string;
+  obtained: number;
+  max: number;
+  classMean: number | null;
+  classN: number;
+  questions: CaQuestionResult[];
+}
+
+const num = (v: unknown) => Number(v ?? 0);
+
+export async function myCaResults(courseId: string): Promise<CaResult[]> {
+  const { data, error } = await client().rpc("my_ca_results", { p_course: courseId });
+  if (error) throw new Error(error.message);
+  return ((data as CaResult[] | null) ?? []).map((s) => ({
+    ...s,
+    obtained: num(s.obtained),
+    max: num(s.max),
+    classMean: s.classMean === null ? null : num(s.classMean),
+    questions: s.questions.map((q) => ({ ...q, marks: num(q.marks), maxMarks: num(q.maxMarks) })),
+  }));
+}
+
+// ---- assignment results (AS-32) ----------------------------------------------------------------
+
+export interface AssignmentQuestionResult {
+  id: string;
+  prompt: string;
+  maxMarks: number;
+  bloom: number | null;
+  co: string | null;
+  answer: string;
+  /** Null while the teacher has not accepted a mark for this question. */
+  obtained: number | null;
+  comment: string;
+}
+
+export interface AssignmentResult {
+  id: string;
+  title: string;
+  dueAt: string | null;
+  classMean: number | null;
+  questions: AssignmentQuestionResult[];
+}
+
+export async function myAssignmentResults(courseId: string): Promise<AssignmentResult[]> {
+  const { data, error } = await client().rpc("my_assignment_results", { p_course: courseId });
+  if (error) throw new Error(error.message);
+  return ((data as AssignmentResult[] | null) ?? []).map((a) => ({
+    ...a,
+    classMean: a.classMean === null ? null : num(a.classMean),
+    questions: a.questions.map((q) => ({ ...q, maxMarks: num(q.maxMarks), obtained: q.obtained === null ? null : num(q.obtained) })),
+  }));
+}
+
+// ---- performance -------------------------------------------------------------------------------
+
+export interface PerfRow {
+  source: "ca" | "assignment" | "test";
+  title: string;
+  at: string;
+  co: string | null;
+  bloom: number | null;
+  obtained: number;
+  max: number;
+}
+
+export async function myPerformance(courseId: string): Promise<PerfRow[]> {
+  const { data, error } = await client().rpc("my_performance", { p_course: courseId });
+  if (error) throw new Error(error.message);
+  return ((data as PerfRow[] | null) ?? []).map((r) => ({ ...r, obtained: num(r.obtained), max: num(r.max) }));
+}
+
+export const BLOOM_NAMES: Record<number, string> = { 1: "Remember", 2: "Understand", 3: "Apply", 4: "Analyse", 5: "Evaluate", 6: "Create" };
+
+export interface Slice {
+  key: string;
+  label: string;
+  obtained: number;
+  max: number;
+  percent: number;
+}
+
+function slices(rows: { key: string | null; label: string; obtained: number; max: number }[]): Slice[] {
+  const m = new Map<string, Slice>();
+  for (const r of rows) {
+    if (r.key === null || r.max <= 0) continue;
+    const s = m.get(r.key) ?? { key: r.key, label: r.label, obtained: 0, max: 0, percent: 0 };
+    s.obtained += r.obtained;
+    s.max += r.max;
+    m.set(r.key, s);
+  }
+  return [...m.values()].map((s) => ({ ...s, percent: Math.round((s.obtained * 1000) / s.max) / 10 }));
+}
+
+/** Percentage of marks earned at each Bloom's level, lowest level first. */
+export function byBloom(rows: PerfRow[]): Slice[] {
+  return slices(rows.map((r) => ({ key: r.bloom === null ? null : String(r.bloom), label: r.bloom === null ? "" : (BLOOM_NAMES[r.bloom] ?? `Level ${r.bloom}`), obtained: r.obtained, max: r.max }))).sort((a, b) => Number(a.key) - Number(b.key));
+}
+
+/** Percentage of marks earned for each course outcome, in code order. */
+export function byCo(rows: PerfRow[]): Slice[] {
+  return slices(rows.map((r) => ({ key: r.co, label: r.co ?? "", obtained: r.obtained, max: r.max }))).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
+/** One point per scored activity (a CA, an assignment, a test), oldest first. */
+export function trend(rows: PerfRow[]): { title: string; at: string; percent: number; source: PerfRow["source"] }[] {
+  const m = new Map<string, { title: string; at: string; source: PerfRow["source"]; obtained: number; max: number }>();
+  for (const r of rows) {
+    const k = `${r.source}|${r.title}|${r.at}`;
+    const e = m.get(k) ?? { title: r.title, at: r.at, source: r.source, obtained: 0, max: 0 };
+    e.obtained += r.obtained;
+    e.max += r.max;
+    m.set(k, e);
+  }
+  return [...m.values()]
+    .filter((e) => e.max > 0)
+    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
+    .map((e) => ({ title: e.title, at: e.at, source: e.source, percent: Math.round((e.obtained * 1000) / e.max) / 10 }));
+}
+
+/** Plain words for a percentage, used beside the bars. */
+export function strengthWord(p: number): string {
+  return p >= 75 ? "Strong" : p >= 50 ? "Developing" : "Needs work";
+}
+
+// ---- notifications -----------------------------------------------------------------------------
+
+export interface Notice {
+  kind: "assignment" | "result" | "ca" | "mastery";
+  courseId: string;
+  code: string;
+  title: string;
+  at: string;
+  section: string;
+}
+
+export async function myNotifications(): Promise<{ items: Notice[]; unread: number }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { items: [], unread: 0 };
+  const { data } = await sb.rpc("my_notifications");
+  const d = data as { seenAt: string | null; items: Notice[] } | null;
+  const items = d?.items ?? [];
+  const seen = d?.seenAt ? new Date(d.seenAt).getTime() : 0;
+  return { items, unread: items.filter((i) => new Date(i.at).getTime() > seen).length };
+}
+
+export async function markNotificationsSeen(): Promise<void> {
+  await getSupabaseClient()?.rpc("mark_notifications_seen");
+}
