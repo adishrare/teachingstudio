@@ -9,9 +9,10 @@
  * No web page can stop a screenshot or a photo of the screen; the watermark is what makes those traceable.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Minus, Pause, Play, Plus, X } from "lucide-react";
+import { Maximize2, Minimize2, Minus, Pause, Play, Plus, X } from "lucide-react";
 import { AnimLayer } from "@/components/present/AnimLayer";
 import { Watermark } from "@/components/student/Watermark";
+import { useFullscreen } from "@/components/student/useFullscreen";
 import { scanAnimations, type PdfAnimation } from "@/lib/pdf-animations";
 
 type Doc = import("pdfjs-dist").PDFDocumentProxy;
@@ -142,6 +143,8 @@ export function StudentViewer({ file, label, onClose }: { file: ReaderFile; labe
   const [boxWidth, setBoxWidth] = useState(800);
   const [note, setNote] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const { full, toggle: toggleFull } = useFullscreen(dialog);
   const cache = useRef(new Map<string, ImageBitmap[]>());
   const [imgUrl, setImgUrl] = useState<string | null>(null);
 
@@ -199,16 +202,21 @@ export function StudentViewer({ file, label, onClose }: { file: ReaderFile; labe
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setBoxWidth(Math.max(280, Math.min(1000, el.clientWidth - 32))));
+    // Full screen works like a presentation: a whole slide fits the screen.
+    const ro = new ResizeObserver(() => {
+      const byWidth = el.clientWidth - 32;
+      const byHeight = full ? Math.floor((el.clientHeight - 32) * (16 / 9)) : Infinity;
+      setBoxWidth(Math.max(280, Math.min(full ? 2400 : 1000, byWidth, byHeight)));
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [full]);
 
   const width = Math.round(boxWidth * zoom);
   return (
     <LabelContext.Provider value={label}>
-      <div role="dialog" aria-modal="true" aria-label={file.title} className="student-protected fixed inset-0 z-50 flex flex-col bg-ink/70 p-2 sm:p-6 dark:bg-black/70">
-        <div className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-dark-card">
+      <div ref={dialog} role="dialog" aria-modal="true" aria-label={file.title} className={`student-protected fixed inset-0 z-50 flex flex-col bg-ink/70 dark:bg-black/70 ${full ? "p-0" : "p-2 sm:p-6"}`}>
+        <div className={`mx-auto flex h-full w-full flex-col ${full ? "max-w-none rounded-none" : "max-w-6xl rounded-xl"} overflow-hidden bg-white shadow-xl dark:bg-dark-card`}>
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
             <p className="min-w-0 truncate font-semibold">{file.title}</p>
             <div className="flex shrink-0 items-center gap-2 text-sm">
@@ -227,6 +235,9 @@ export function StudentViewer({ file, label, onClose }: { file: ReaderFile; labe
                   </button>
                 </>
               )}
+              <button type="button" onClick={toggleFull} aria-pressed={full} aria-label={full ? "Leave full screen" : "Full screen"} className="rounded-lg p-2 text-muted hover:bg-mist">
+                {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              </button>
               <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-muted hover:bg-mist hover:text-ink">
                 <X className="h-5 w-5" />
               </button>
