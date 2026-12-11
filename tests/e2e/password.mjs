@@ -50,7 +50,7 @@ async function signedIn(method, metadata = {}) {
     sub: USER_ID, email: EMAIL, role: "authenticated", aud: "authenticated", exp: now + 3600, iat: now, aal: "aal1",
     amr: [{ method, timestamp: now }], session_id: "s1",
   })}.sig`;
-  const state = { metadata: { ...metadata }, updates: [], checks: [] };
+  const state = { metadata: { ...metadata }, updates: [], checks: [], calls: [] };
   const user = () => ({ id: USER_ID, aud: "authenticated", role: "authenticated", email: EMAIL, user_metadata: state.metadata, app_metadata: { provider: "email" } });
   await page.route(`${SB}/**`, async (route) => {
     const req = route.request();
@@ -71,6 +71,22 @@ async function signedIn(method, metadata = {}) {
       if (body.data) state.metadata = { ...state.metadata, ...body.data };
       return send(user());
     }
+    if (url.pathname === "/functions/v1/account") {
+      // The server's checks, as the real function makes them.
+      const b = JSON.parse(req.postData() ?? "{}");
+      state.calls.push(b);
+      if (state.metadata.password_set === true) {
+        if (!b.current) return send({ ok: false, reason: "wrong_current", message: "Enter your current password." });
+        if (b.current !== "Signals#2026" && b.current !== "Temp-Pass-77") return send({ ok: false, reason: "wrong_current", message: "The current password is not correct." });
+        if (b.current === b.next) return send({ ok: false, reason: "same", message: "Choose a password different from your current one." });
+      }
+      if (b.next === "Password1") return send({ ok: false, reason: "weak", message: "That password is too easy to guess. Try a longer one with letters, numbers and symbols." });
+      state.metadata = { ...state.metadata, password_set: true, must_change_password: false };
+      state.saved = b.next;
+      return send({ ok: true });
+    }
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token")
+      return send({ access_token: jwt, token_type: "bearer", expires_in: 3600, expires_at: now + 3600, refresh_token: "r3", user: user() });
     if (url.pathname === "/rest/v1/profiles") return send({ email: EMAIL, full_name: "Dr. Susovan Mandal", role: "teacher" });
     if (url.pathname.startsWith("/rest/v1/rpc/")) return send(null);
     if (url.pathname.startsWith("/rest/v1/")) return send([]);
@@ -120,9 +136,8 @@ await step("after an OTP sign-in with no password, the window asks; weak and mis
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText("Password saved.").waitFor();
   await dialog.waitFor({ state: "detached", timeout: 5000 });
-  const last = state.updates.at(-1);
-  assert.equal(last.password, "Filters#2026");
-  assert.deepEqual(last.data, { password_set: true });
+  assert.equal(state.saved, "Filters#2026");
+  assert.equal(state.calls.at(-1).current, undefined, "no current password is sent when there is none");
   await page.reload();
   await page.getByRole("heading", { name: /Academic Years/ }).waitFor();
   await page.waitForTimeout(800);
@@ -153,8 +168,8 @@ await step("the top-bar Password button asks for the current password, then the 
   await dialog.getByLabel("Current password").fill("Wrong#2026");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText("The current password is not correct.").waitFor();
-  assert.equal(state.updates.filter((u) => u.password).length, 0, "nothing is changed after a wrong current password");
-  assert.deepEqual(state.checks.at(-1), { email: EMAIL, password: "Wrong#2026", gotrue_meta_security: {} });
+  assert.equal(state.saved, undefined, "nothing is changed after a wrong current password");
+  assert.equal(state.calls.at(-1).current, "Wrong#2026", "the server, not the browser, checks it");
   await dialog.getByLabel("Current password").fill("Signals#2026");
   await dialog.getByLabel("New password", { exact: true }).fill("Signals#2026");
   await dialog.getByLabel("Re-enter new password").fill("Signals#2026");
@@ -164,7 +179,7 @@ await step("the top-bar Password button asks for the current password, then the 
   await dialog.getByLabel("Re-enter new password").fill("Signals#2027");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText("Password saved.").waitFor();
-  assert.equal(state.updates.at(-1).password, "Signals#2027");
+  assert.equal(state.saved, "Signals#2027");
   await ctx.close();
 });
 
@@ -178,7 +193,24 @@ await step("an account that has only used one-time codes sets a password from th
   await dialog.getByLabel("Re-enter new password").fill("Signals#2027");
   await dialog.getByRole("button", { name: "Save password" }).click();
   await dialog.getByText("Password saved.").waitFor();
-  assert.equal(state.updates.at(-1).password, "Signals#2027");
+  assert.equal(state.saved, "Signals#2027");
+  await ctx.close();
+});
+
+await step("after a teacher's reset, the student must choose their own password before going on", async () => {
+  const { page, state, ctx } = await signedIn("password", { password_set: true, must_change_password: true });
+  await page.goto(`${BASE}/dashboard/`);
+  const dialog = page.getByRole("dialog", { name: "Change your password" });
+  await dialog.getByText(/temporary password/).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "Cancel" }).count(), 0, "cannot be skipped");
+  await page.keyboard.press("Escape");
+  assert.equal(await dialog.count(), 1, "Escape does not close it");
+  await dialog.getByLabel("Current password").fill("Temp-Pass-77");
+  await dialog.getByLabel("New password", { exact: true }).fill("Mine#2027x");
+  await dialog.getByLabel("Re-enter new password").fill("Mine#2027x");
+  await dialog.getByRole("button", { name: "Save password" }).click();
+  await dialog.getByText("Password saved.").waitFor();
+  assert.equal(state.saved, "Mine#2027x");
   await ctx.close();
 });
 

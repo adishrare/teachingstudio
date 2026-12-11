@@ -4,9 +4,11 @@
  * The course roster with Edit and Delete for each student. Edits are checked like a new student;
  * deleting uses the same two-step confirmation as courses and assessments.
  */
-import { Check, Pencil, Trash2, X } from "lucide-react";
+import { Check, KeyRound, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import { ResetPasswordDialog } from "@/components/course/ResetPasswordDialog";
+import { getSupabaseClient } from "@/lib/supabase";
 import { deleteCode } from "@/lib/continuous-assessment";
 import type { StudentRecord } from "@/lib/store";
 import { studentSchema } from "@/lib/validation";
@@ -26,6 +28,7 @@ export function StudentRoster({
   const [editing, setEditing] = useState<StudentRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ s: StudentRecord; code: string } | null>(null);
+  const [reset, setReset] = useState<StudentRecord | null>(null);
 
   function save() {
     if (!editing) return;
@@ -98,6 +101,11 @@ export function StudentRoster({
                     <button type="button" onClick={() => (setEditing({ ...s }), setError(null))} aria-label={`Edit ${s.name}`} className="rounded-md p-1.5 text-muted hover:bg-mist hover:text-ink">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
+                    {getSupabaseClient() && (
+                      <button type="button" onClick={() => setReset(s)} aria-label={`Reset password of ${s.name}`} title="Reset password" className="rounded-md p-1.5 text-muted hover:bg-mist hover:text-ink">
+                        <KeyRound className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setConfirm({ s, code: deleteCode(s.instituteRollNo || s.name) })}
@@ -113,6 +121,7 @@ export function StudentRoster({
           </tbody>
         </table>
       </div>
+      {reset && <ResetPasswordDialog studentId={reset.id} name={reset.name} onClose={() => setReset(null)} />}
       {confirm && (
         <ConfirmDeleteDialog
           title={`Remove ${confirm.s.name} from this course?`}
