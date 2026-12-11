@@ -125,8 +125,32 @@ async function db<T = unknown>(path: string, init: RequestInit = {}): Promise<T>
   return (t ? JSON.parse(t) : null) as T;
 }
 
+/**
+ * The mail key as the service wants it. Pasting often adds spaces or quotes, and Brevo's newer keys are
+ * shown as a base64 bundle ({"api_key":"xkeysib-..."}) that must be unwrapped first.
+ */
+export function normalizeMailKey(raw: string): string {
+  let k = String(raw ?? "").trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+  if (k.startsWith("eyJ")) {
+    try {
+      const j = JSON.parse(atob(k)) as { api_key?: unknown };
+      if (typeof j.api_key === "string" && j.api_key.trim()) k = j.api_key.trim();
+    } catch { /* not a bundle: use as pasted */ }
+  }
+  return k;
+}
+
+/** What the key looks like, without revealing it: for the logs. */
+export function mailKeyShape(k: string): string {
+  if (k.startsWith("xkeysib-")) return "brevo-api-key";
+  if (k.startsWith("xsmtpsib-")) return "brevo-SMTP-key (wrong kind)";
+  if (k.startsWith("re_")) return "resend-key";
+  if (k.startsWith("eyJ")) return "base64-bundle";
+  return `other(len ${k.length})`;
+}
+
 async function sendMail(to: string, m: { subject: string; text: string; html: string }) {
-  const key = env("MAIL_API_KEY");
+  const key = normalizeMailKey(env("MAIL_API_KEY"));
   const from = env("MAIL_FROM");
   const fromName = env("MAIL_FROM_NAME") || "EduLoom";
   if (!key || !from) throw new Error("mail_not_set");
@@ -145,7 +169,7 @@ async function sendMail(to: string, m: { subject: string; text: string; html: st
   if (!r.ok) {
     // Log the service's own explanation (never the key) so the Edge Function logs show why.
     const why = (await r.text().catch(() => "")).slice(0, 300);
-    console.error(`mail refused by ${brevo ? "brevo" : "resend"}: HTTP ${r.status} ${why}`);
+    console.error(`mail refused by ${brevo ? "brevo" : "resend"}: HTTP ${r.status} ${why} (key looks like: ${mailKeyShape(key)})`);
     throw new Error(`mail ${r.status}`);
   }
 }

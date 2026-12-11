@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMail, decideStart, maskEmail, normalizeEmail, normalizeRoll } from "../../supabase/functions/student-access/index";
+import { buildMail, decideStart, mailKeyShape, maskEmail, normalizeEmail, normalizeMailKey, normalizeRoll } from "../../supabase/functions/student-access/index";
 
 describe("student access: pure parts", () => {
   it("accepts ordinary roll numbers and refuses wildcards and odd characters", () => {
@@ -27,5 +27,17 @@ describe("student access: pure parts", () => {
     expect(m.text).toContain("https://x.example/student-verify/?token=abc");
     expect(m.html).toContain("Heritage &lt;b&gt;");
     expect(m.subject).toContain("Heritage");
+  });
+
+  it("unwraps a pasted mail key: spaces, quotes and Brevo's base64 bundle", () => {
+    const plain = "xkeysib-abc123-DEF456";
+    const bundle = Buffer.from(JSON.stringify({ api_key: plain })).toString("base64");
+    expect(normalizeMailKey(plain)).toBe(plain);
+    expect(normalizeMailKey(`  "${plain}"\n`)).toBe(plain);
+    expect(normalizeMailKey(bundle)).toBe(plain);
+    expect(normalizeMailKey("eyJnotjson")).toBe("eyJnotjson");
+    expect(mailKeyShape(plain)).toBe("brevo-api-key");
+    expect(mailKeyShape("xsmtpsib-1")).toContain("wrong kind");
+    expect(mailKeyShape(bundle)).toBe("base64-bundle");
   });
 });
