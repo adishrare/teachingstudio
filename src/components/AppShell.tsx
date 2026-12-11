@@ -14,10 +14,13 @@ import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib
 export function AppShell({
   title,
   userName = "Faculty",
+  student = false,
   children,
 }: {
   title: string;
   userName?: string;
+  /** A student's view: no Trash, the brand goes to the student home, Profile to the student profile. */
+  student?: boolean;
   children: React.ReactNode;
 }) {
   const { dark, toggleDark } = useTheme();
@@ -37,7 +40,7 @@ export function AppShell({
       <header className="sticky top-0 z-30 print:hidden border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href="/dashboard/" aria-label="EduLoom: back to the dashboard" className="rounded-xl">
+            <Link href={student ? "/student/" : "/dashboard/"} aria-label="EduLoom: back to the dashboard" className="rounded-xl">
               <BrandMark size={40} />
             </Link>
             <div>
@@ -78,18 +81,20 @@ export function AppShell({
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <Link
-              href="/trash/"
-              onClick={rememberTrashOrigin}
-              aria-label="Trash"
-              title="Trash: deleted items, kept for 7 days"
-              className="rounded-lg p-2 text-muted hover:bg-mist hover:text-ink dark:text-dark-text dark:hover:bg-dark-bg"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Link>
+            {!student && (
+              <Link
+                href="/trash/"
+                onClick={rememberTrashOrigin}
+                aria-label="Trash"
+                title="Trash: deleted items, kept for 7 days"
+                className="rounded-lg p-2 text-muted hover:bg-mist hover:text-ink dark:text-dark-text dark:hover:bg-dark-bg"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Link>
+            )}
 
             <Link
-              href="/profile/"
+              href={student ? "/student/profile/" : "/profile/"}
               className="inline-flex items-center gap-2 rounded-xl bg-mist px-3 py-1.5 text-xs font-bold text-ink hover:bg-sky-tint dark:bg-dark-bg dark:text-dark-text"
             >
               <User className="h-3.5 w-3.5 text-slate dark:text-sky" />

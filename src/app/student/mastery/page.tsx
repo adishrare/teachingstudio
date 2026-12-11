@@ -8,7 +8,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
-import { AppShell } from "@/components/AppShell";
+import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { answerMastery, forceEndMastery, openMastery, percent, type MasteryAnswerResult, type MasteryView } from "@/lib/mastery";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
@@ -109,7 +109,7 @@ function Inner() {
   const current = last ? lastQ : q;
 
   return (
-    <AppShell title={view.title || "Mastery check"} userName={user.fullName || user.email}>
+    <StudentShell title={view.title || "Mastery check"} userName={user.fullName || user.email}>
       <div className="mx-auto max-w-2xl space-y-6">
         <Link href={back} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
           <ArrowLeft className="h-3.5 w-3.5" /> Study materials
@@ -231,7 +231,7 @@ function Inner() {
           </div>
         )}
       </div>
-    </AppShell>
+    </StudentShell>
   );
 }
 
