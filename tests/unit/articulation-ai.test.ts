@@ -16,12 +16,12 @@ describe("articulation matrix AI", () => {
     expect(ARTICULATION_PROMPT).toMatch(/PSO/);
   });
 
-  it("keeps only known codes and strengths 1 to 3, at most 6 per CO, strongest first", () => {
-    const pos = ["PO1", "PO2", "PO3", "PO4", "PO5", "PO6", "PO7", "PSO1"];
+  it("keeps only known codes and strengths 1 to 3, at most 8 per CO, strongest first", () => {
+    const pos = ["PO1", "PO2", "PO3", "PO4", "PO5", "PO6", "PO7", "PO8", "PO9", "PSO1"];
     const m = normaliseArticulation(
       {
         map: [
-          { co: "co1", po: [{ p: "po1", w: 3 }, { p: "PO2", w: 9 }, { p: "PO3", w: 0 }, { p: "PO99", w: 2 }, { p: "PSO 1", w: 2 }, { p: "PO4", w: 1 }, { p: "PO5", w: 1 }, { p: "PO6", w: 2 }, { p: "PO7", w: 1 }] },
+          { co: "co1", po: [{ p: "po1", w: 3 }, { p: "PO2", w: 9 }, { p: "PO3", w: 0 }, { p: "PO99", w: 2 }, { p: "PSO 1", w: 2 }, { p: "PO4", w: 1 }, { p: "PO5", w: 1 }, { p: "PO6", w: 2 }, { p: "PO7", w: 1 }, { p: "PO8", w: 1 }, { p: "PO9", w: 1 }] },
           { co: "CO9", po: [{ p: "PO1", w: 3 }] },
           { co: "CO2", po: "nonsense" },
         ],
@@ -30,12 +30,13 @@ describe("articulation matrix AI", () => {
       pos,
     );
     expect(Object.keys(m)).toEqual(["CO1"]);
-    expect(Object.keys(m.CO1!)).toHaveLength(6);
+    expect(Object.keys(m.CO1!)).toHaveLength(8);
     expect(m.CO1!.PO1).toBe(3);
     expect(m.CO1!.PO2).toBe(3); // 9 is capped at 3
     expect(m.CO1!.PO3).toBeUndefined(); // 0 is not a link
     expect(m.CO1!.PO99).toBeUndefined();
     expect(m.CO1!["PSO1"]).toBe(2);
+    expect(m.CO1!.PO9).toBeUndefined(); // the ninth link, a weak one, is the one dropped
     expect(normaliseArticulation("junk", ["CO1"], pos)).toEqual({});
   });
 

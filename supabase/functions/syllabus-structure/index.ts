@@ -218,15 +218,25 @@ export function normaliseCoMap(raw: unknown, topicCount: number, codes: string[]
 
 /** Map COs to POs and PSOs (the course articulation matrix, 3.10.3): the AI proposes, the teacher checks. */
 export const ARTICULATION_PROMPT = `You fill the course articulation matrix of an engineering course for NBA accreditation.
-For EVERY Course Outcome (CO), judge each Programme Outcome (PO) and Programme Specific Outcome (PSO) in turn and rate
-how strongly achieving the CO develops it: 3 = substantial (the CO is mainly about this outcome), 2 = moderate,
-1 = slight. Leave an outcome out when the link is weak or only generic. Use the CO's action verb and the topics it
-covers: recall and understanding COs rarely earn 3 on design, investigation or ethics outcomes; COs that apply, analyse,
-design or evaluate do. A CO normally maps to 2 to 5 outcomes, never more than 6; give 3 sparingly, only where the CO is
-clearly central. Base every rating on the wording of the CO statement and of the PO or PSO statement given: match
-what the CO makes the student able to do with what the outcome describes, and add nothing from outside those texts.
+Work through the Course Outcomes (COs) one at a time. For each CO, read EVERY Programme Outcome (PO) and Programme Specific
+Outcome (PSO) in the list, in order, and decide whether achieving the CO helps develop it. Do not stop after the first few:
+the later outcomes (tools, society, environment, ethics, teamwork, communication, project management, lifelong learning) are
+read just as carefully as the first ones.
+Rate 3 = substantial (the CO is mainly about this outcome), 2 = moderate, 1 = slight but real. A weak link still gets a 1; leave
+an outcome out only when the CO does not touch it at all.
+Match the wording: compare what the CO makes a student able to do (its action verb, its subject, and the topics listed under
+it) with what each outcome describes, and judge from those texts. Where a CO or its topics are analysis, design, circuits,
+devices or systems that an engineer today works out with simulation or software (circuit simulators such as SPICE, MATLAB,
+CAD and EDA tools, measurement and design tools), give the "modern tool usage" outcome at least a 1 or 2. Where the CO applies
+knowledge to practical devices and products, give the society, safety, environment or sustainability outcomes a 1. Where a CO
+needs reading, explaining or documenting results, give communication a 1; where it asks for independent study of new devices or
+techniques, give lifelong learning a 1. Recall and understanding COs rarely earn 3 on design, investigation or ethics outcomes;
+COs that apply, analyse, design or evaluate do.
+Spread the ratings honestly: use 3 sparingly, only where the CO is clearly central; most links are 2 or 1. A CO normally maps to
+3 to 7 outcomes, never more than 8, and the whole matrix should reach the higher-numbered POs and the PSOs wherever the wording
+supports it, instead of stopping at the first few.
 Use only the codes given. Follow the teacher's instruction if one is given.
-Reply with JSON only: {"map": [{"co": "CO1", "po": [{"p": "PO1", "w": 3}, {"p": "PSO2", "w": 2}]}]}`;
+Reply with JSON only: {"map": [{"co": "CO1", "po": [{"p": "PO1", "w": 3}, {"p": "PO5", "w": 2}, {"p": "PSO2", "w": 1}]}]}`;
 
 export interface ArticulationInput {
   cos: { code: string; statement: string; topics?: string[] }[];
@@ -242,7 +252,7 @@ export function buildArticulationPrompt(i: ArticulationInput): string {
   return [`COURSE OUTCOMES\n${cos}`, `PROGRAMME OUTCOMES AND PSOs\n${pos}`, i.instruction ? `TEACHER'S INSTRUCTION\n${clean(i.instruction, 600)}` : ""].filter(Boolean).join("\n\n");
 }
 
-/** Keep known codes and strengths 1–3; at most 6 outcomes per CO, strongest first. Returns CO code → PO code → strength. */
+/** Keep known codes and strengths 1–3; at most 8 outcomes per CO, strongest first. Returns CO code → PO code → strength. */
 export function normaliseArticulation(raw: unknown, coCodes: string[], poCodes: string[]): Record<string, Record<string, number>> {
   const norm = (c: unknown) => String(c).toUpperCase().replace(/\s+/g, "");
   const cos = new Map(coCodes.map((c) => [norm(c), c]));
@@ -262,7 +272,7 @@ export function normaliseArticulation(raw: unknown, coCodes: string[], poCodes: 
       if (!po || !Number.isFinite(w) || w < 1) continue;
       best.set(po, Math.min(3, Math.max(best.get(po) ?? 0, w)));
     }
-    const kept = [...best.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const kept = [...best.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
     if (kept.length) out[co] = { ...(out[co] ?? {}), ...Object.fromEntries(kept) };
   }
   return out;

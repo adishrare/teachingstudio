@@ -152,4 +152,16 @@ d("Mastery ranking (migration 021)", () => {
     await expect(call(U.a!, "mastery_report", [course])).rejects.toThrow(/Only the course teacher/);
     expect((await as(U.a!, () => sql("select * from public.mastery_badges"))).rowCount).toBe(0);
   });
+  it("the ranking is live: a student part-way through a check is ranked at once, above one who has done nothing", async () => {
+    const before = (await call(U.a!, "mastery_leaderboard", [course])).rows as { label: string; rank: number | null; points: number; progress: number }[];
+    expect(before.find((r) => r.label === "Arun 0999")).toMatchObject({ rank: null, points: 0 });
+    const v = await call(U.d!, "mastery_open", [set]);
+    const first = (v.questions as { qid: string }[])[0]!.qid;
+    await call(U.d!, "mastery_answer", [v.attemptId, first, right(slotOf(first), 0)]);
+    const after = (await call(U.a!, "mastery_leaderboard", [course])).rows as { label: string; rank: number | null; points: number; progress: number }[];
+    const arun = after.find((r) => r.label === "Arun 0999")!;
+    expect(arun.points).toBe(10);
+    expect(arun.progress).toBeGreaterThan(0);
+    expect(arun.rank).not.toBeNull();
+  });
 });

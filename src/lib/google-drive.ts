@@ -10,8 +10,9 @@
  * - Files are stored as "gdrive:<file id>" wherever a storage path is kept, so the rest of the app
  *   does not change. Study materials and class-note PDFs are shared "anyone with the link" (students
  *   open them through EduLoom only); lecture audio is never shared.
- * - Students (and anyone without the teacher's token) read shared files with the project's public,
- *   referrer-restricted API key.
+ * - Students (and anyone without the teacher's token) read files through the "drive" function, which checks
+ *   they may see the file and reads it with the owning teacher's connection (migration 030); the project's
+ *   public, referrer-restricted API key stays as a last resort.
  */
 import { getSupabaseClient } from "./supabase";
 
@@ -263,7 +264,28 @@ async function shareByLink(id: string): Promise<void> {
   });
 }
 
-/** The file's bytes: with the teacher's token when there is one, else with the public API key. */
+/** Ask the "drive" function for the file: it reads it with the owning teacher's connection after checking access. */
+async function driveViaServer(path: string): Promise<Blob> {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error("Google Drive needs the online system.");
+  const { data, error } = await sb.functions.invoke("drive", { body: { task: "file", path } });
+  if (error) {
+    let detail = error.message;
+    try {
+      const ctx = (error as { context?: Response }).context;
+      const j = ctx && typeof ctx.json === "function" ? await ctx.json() : null;
+      if (j?.detail || j?.error) detail = j.detail ?? j.error;
+    } catch {
+      /* keep the message */
+    }
+    throw new Error(detail);
+  }
+  if (data instanceof Blob) return data;
+  if (data instanceof ArrayBuffer) return new Blob([data]);
+  throw new Error("Google Drive returned no file.");
+}
+
+/** The file's bytes: with the teacher's own token, else through the server, else with the public API key. */
 export async function driveDownload(path: string): Promise<Blob> {
   const id = encodeURIComponent(driveIdOf(path));
   const t = await driveToken().catch(() => null);
@@ -271,13 +293,19 @@ export async function driveDownload(path: string): Promise<Blob> {
     try {
       return await (await api(`${API}/files/${id}?alt=media`)).blob();
     } catch {
-      /* not this teacher's file: try the shared link */
+      /* not this teacher's file: read it through the server */
     }
   }
+  let serverError = "";
+  try {
+    return await driveViaServer(path);
+  } catch (e) {
+    serverError = e instanceof Error ? e.message : String(e);
+  }
   const { apiKey } = await driveStatus();
-  if (!apiKey) throw new Error("This file is in Google Drive, and Drive reading is not set up (GOOGLE_API_KEY).");
+  if (!apiKey) throw new Error(serverError || "This file is in Google Drive, and Drive reading is not set up (GOOGLE_API_KEY).");
   const res = await fetch(`${API}/files/${id}?alt=media&key=${encodeURIComponent(apiKey)}`);
-  if (!res.ok) throw new Error(res.status === 404 ? "This file is no longer in the teacher's Google Drive." : `The file could not be opened from Google Drive (${res.status}).`);
+  if (!res.ok) throw new Error(res.status === 404 ? "This file is no longer in the teacher's Google Drive." : `The file could not be opened from Google Drive (${res.status}).${serverError ? ` ${serverError}` : ""}`);
   return res.blob();
 }
 
