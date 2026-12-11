@@ -92,6 +92,16 @@ async function newPage() {
           { id: "a2", prompt: "Explain aliasing", maxMarks: 5, bloom: 2, co: "CO1", answer: "", obtained: null, comment: "" },
         ] },
       ]);
+    if (p === "/rest/v1/rpc/my_course_materials")
+      return send({
+        course: { code: "ECE 2101", name: "Analog Circuit" },
+        topics: [{ id: "tp1", module: "Module 1", title: "Diodes", taughtOn: null, lock: null }],
+        extraTopics: [],
+        items: [{ id: "mat1", kind: "file", title: "Animated slides", topicIds: ["tp1"], url: null, noteText: null, allowDownload: true, sortOrder: 0, opened: false, file: { storagePath: `${COURSE}/mat1/v1.pdf`, fileName: "slides.pdf", mimeType: "application/pdf", size: 1000 } }],
+      });
+    if (p === "/rest/v1/rpc/material_open" || p === "/rest/v1/rpc/my_note_figure_sources") return send(p.endsWith("sources") ? [] : null);
+    if (p.startsWith("/storage/v1/object/") && p.endsWith("/mat1/v1.pdf"))
+      return route.fulfill({ status: 200, contentType: "application/pdf", headers: { "access-control-allow-origin": "*" }, body: (await import("node:fs")).readFileSync(new URL("../fixtures/animated-slides.pdf", import.meta.url)) });
     if (p === "/rest/v1/rpc/my_exit_survey")
       return send({ isOpen: true, cos: [{ id: "co-1", code: "CO1", statement: "Explain sampling" }, { id: "co-2", code: "CO2", statement: "Design a filter" }], mine: null });
     if (p === "/rest/v1/rpc/submit_exit_survey") {
@@ -233,6 +243,25 @@ await step("Assignment results show marks, the teacher's comment, and 'not marke
   await page.locator("ol").getByText("7 / 10", { exact: true }).waitFor();
   await page.getByText("Teacher's comment:").waitFor();
   await page.getByText("not marked yet").waitFor();
+});
+
+await step("a PDF opens inside the app: animation plays, nothing to print or download, watermark on every page", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=materials`);
+  await page.getByRole("button", { name: /Animated slides/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Animated slides" });
+  page.on("console", (m) => process.env.DBG && console.log("CONSOLE", m.text()));
+  await dialog.getByText(/Page \d+ of 4/).waitFor({ timeout: 20000 }).catch(async (e) => { if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 }); throw e; });
+  await dialog.locator("canvas[data-animation='anm0']").waitFor({ timeout: 20000 });
+  assert.equal(await dialog.getByRole("button", { name: /Download|Print/ }).count(), 0);
+  assert.equal(await dialog.locator("iframe").count(), 0);
+  assert.ok((await dialog.locator("[data-watermark]").count()) >= 1);
+  assert.match(await dialog.locator("[data-watermark]").first().evaluate((e) => decodeURIComponent(getComputedStyle(e).backgroundImage)), /Riya Sen/);
+  await page.keyboard.press("Control+p");
+  await dialog.getByText(/Printing and saving are turned off/).waitFor();
+  await dialog.getByRole("button", { name: "Animation" }).first().click();
+  assert.equal(await dialog.getByRole("button", { name: "Animation" }).first().getAttribute("aria-pressed"), "false");
+  if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
 });
 
 await step("the exit survey needs every outcome answered, then sends ratings 1 to 3", async () => {

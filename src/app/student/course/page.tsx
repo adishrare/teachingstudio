@@ -169,7 +169,7 @@ function Workspace() {
 
           <section key={`${course.id}-${active}`} className="min-w-0 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card sm:p-8 lg:col-span-9">
             {active === "dashboard" && <DashboardPanel courseId={course.id} onOpen={show} />}
-            {active === "materials" && <MaterialsPanel courseId={course.id} />}
+            {active === "materials" && <MaterialsPanel courseId={course.id} studentName={user?.fullName || user?.email || "Student"} />}
             {active === "attendance" && <AttendancePanel courseId={course.id} />}
             {active === "ca" && <CaPanel courseId={course.id} />}
             {active === "performance" && <PerformancePanel courseId={course.id} />}

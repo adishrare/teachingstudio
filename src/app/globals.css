@@ -399,3 +399,15 @@
   body.printing-report .print-body .cvt th, body.printing-report .print-body .cvt td { border: none; }
   body.printing-report .print-body .cvt-card { border-radius: 26px; }
 }
+
+/* Study material is read in the app: a printout of a page with a reader or a class note open shows only a notice. */
+@media print {
+  body:has(.student-protected) > * { display: none !important; }
+  body:has(.student-protected)::before {
+    content: "Printing is turned off for study material. Read it in EduLoom.";
+    display: block;
+    padding: 24mm 16mm;
+    font: 600 16px/1.5 Inter, sans-serif;
+    color: #3b2620;
+  }
+}
