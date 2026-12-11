@@ -45,7 +45,7 @@ function Inner() {
   }, [router, setId]);
 
   const index = useMemo(() => (view ? view.questions.findIndex((q) => !q.answered) : -1), [view]);
-  const back = `/student/materials/?course=${courseId}`;
+  const back = `/student/course/?id=${courseId}&section=mastery`;
 
   if (error) return <LoadErrorScreen message={error} />;
   if (!view || !user) return <LoadingScreen />;

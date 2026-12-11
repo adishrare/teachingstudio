@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, ClipboardList, QrCode, Target } from "lucide-react";
+import { ArrowRight, BookOpen, ClipboardList, QrCode, Target } from "lucide-react";
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { myMasteryNotices, type MasteryNotice } from "@/lib/mastery";
@@ -127,63 +127,48 @@ export default function StudentHomePage() {
           </section>
         ) : null;
       })()}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="space-y-3 lg:col-span-2">
-          <h2 className="flex items-center gap-2 text-sm font-black">
-            <BookOpen className="h-4 w-4 text-slate" /> Courses
-          </h2>
-          {courses.length === 0 && (
-            <p className="rounded-2xl bg-white p-5 text-sm text-muted shadow-xs dark:bg-dark-card">
-              You are not enrolled in any course yet. Your teacher adds you using your institute email ({user.email}).
-            </p>
-          )}
+      <section aria-label="My courses">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-black">
+          <BookOpen className="h-4 w-4 text-slate" /> My courses
+        </h2>
+        {courses.length === 0 && (
+          <p className="rounded-2xl border border-line bg-white p-5 text-sm text-muted dark:bg-dark-card">
+            You are not enrolled in any course yet. Your teacher adds you using your institute email ({user.email}).
+          </p>
+        )}
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {courses.map((c) => {
-            const list = assignments.filter((a) => a.courseId === c.id);
+            const list = assignments.filter((a) => a.courseId === c.id && a.state === "open" && a.dueAt && new Date(a.dueAt).getTime() > Date.now());
+            const checks = notices.filter((n) => n.courseId === c.id).length;
             return (
-              <div key={c.id} className="rounded-2xl bg-white p-5 shadow-xs dark:bg-dark-card">
-                <p className="text-xs font-bold text-muted">
-                  {c.code}
-                  {c.section ? ` · Section ${c.section}` : ""}
-                </p>
-                <p className="text-base font-black">{c.name}</p>
-                <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">
-                  {[["materials", "Study materials"], ["checks", "Mastery check"], ["assignments", "Assignments"], ["tests", "Tests"], ["attendance", "Attendance"], ["forum", "Discussion"]].map(([k, label]) => (
-                    <Link key={k} href={`/student/${k}/?course=${c.id}`} className="text-slate underline dark:text-sky">{label}</Link>
-                  ))}
-                </p>
-                {list.length > 0 && (
-                  <ul className="mt-3 space-y-1.5">
-                    {list.map((a) => (
-                      <li key={a.id}>
-                        <Link
-                          href={`/assignment/answer/?id=${a.id}`}
-                          className="inline-flex items-center gap-2 text-sm font-bold text-slate underline"
-                        >
-                          <ClipboardList className="h-4 w-4" /> {a.title}
-                          {a.dueAt && (
-                            <span className="text-xs font-normal text-muted">
-                              (due {new Date(a.dueAt).toLocaleDateString()})
-                            </span>
-                          )}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              <li key={c.id}>
+                <Link
+                  href={`/student/course/?id=${c.id}`}
+                  className="group flex h-full flex-col rounded-2xl border border-line bg-white p-5 shadow-xs transition-colors hover:border-clay/60 hover:bg-sand/20 dark:bg-dark-card"
+                >
+                  <span className="text-xs font-bold text-muted">
+                    {c.code}
+                    {c.section ? ` · Section ${c.section}` : ""}
+                  </span>
+                  <span className="mt-1 text-lg font-black leading-snug">{c.name}</span>
+                  <span className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
+                    {list.length > 0 && <span className="rounded-full bg-sand/50 px-2.5 py-1">{list.length} {list.length === 1 ? "assignment" : "assignments"} due</span>}
+                    {checks > 0 && <span className="rounded-full bg-sand/50 px-2.5 py-1">{checks} Mastery {checks === 1 ? "check" : "checks"}</span>}
+                    {list.length === 0 && checks === 0 && <span className="font-normal text-muted">Nothing pending</span>}
+                  </span>
+                  <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-sm font-bold text-slate dark:text-sky">
+                    Open course <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                  </span>
+                </Link>
+              </li>
             );
           })}
-        </section>
-        <aside className="h-fit rounded-2xl bg-white p-5 text-sm shadow-xs dark:bg-dark-card">
-          <h2 className="flex items-center gap-2 font-black">
-            <QrCode className="h-4 w-4 text-slate" /> Live assessment in class
-          </h2>
-          <p className="mt-2 text-muted">
-            When your teacher shows a question, scan the QR code on the screen with your phone camera. Each question
-            has its own code. Stay in the app until you have answered; leaving it locks you out of the session.
-          </p>
-        </aside>
-      </div>
+        </ul>
+      </section>
+      <p className="mt-6 flex items-start gap-2 text-xs text-muted">
+        <QrCode className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        In a live assessment, scan the QR code your teacher shows on the screen. Stay in the app until you have answered.
+      </p>
     </StudentShell>
   );
 }
