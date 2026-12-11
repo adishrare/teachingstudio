@@ -257,3 +257,90 @@ export async function forceEndMastery(attemptId: string): Promise<MasteryView> {
   if (error) throw new Error(error.message);
   return data as MasteryView;
 }
+
+// ---- ranks, badges and results -------------------------------------------------------------------
+
+export interface BoardRow {
+  rank: number | null;
+  label: string;
+  points: number;
+  finished: number;
+  /** Progress through all released checks, 0 to 100. */
+  progress: number;
+  me: boolean;
+  leader: boolean;
+  gold: number;
+  diamond: number;
+  mastery: number;
+}
+
+export interface Leaderboard {
+  totalSets: number;
+  leaderSince: string | null;
+  rows: BoardRow[];
+  myBadges: { kind: "gold" | "diamond" | "mastery"; earnedAt: string; topics: string[] }[];
+}
+
+export async function masteryLeaderboard(courseId: string): Promise<Leaderboard> {
+  const { data, error } = await client().rpc("mastery_leaderboard", { p_course: courseId });
+  if (error) throw new Error(error.message);
+  return data as Leaderboard;
+}
+
+export interface ReportSet {
+  id: string;
+  title: string;
+  status: string;
+  releasedAt: string | null;
+  started: number;
+  finished: number;
+  passed: number;
+  forced: number;
+  firstTry: number;
+  avgRounds: number | null;
+  avgSeconds: number | null;
+  fastest: { name: string; rollNo: string; seconds: number } | null;
+  missed: { slot: number; text: string; wrongPct: number; answers: number }[];
+}
+
+export interface ReportRow {
+  studentId: string;
+  name: string;
+  rollNo: string;
+  rank: number | null;
+  points: number;
+  finished: number;
+  progress: number;
+  seconds: number;
+  perSet: { setId: string; status: string; round: number; correct: number; total: number; seconds: number; finishedAt: string | null; points: number }[];
+  gold: number;
+  diamond: number;
+  mastery: number;
+}
+
+export interface MasteryReport {
+  students: number;
+  sets: ReportSet[];
+  rows: ReportRow[];
+}
+
+export async function masteryReport(courseId: string): Promise<MasteryReport> {
+  const { data, error } = await client().rpc("mastery_report", { p_course: courseId });
+  if (error) throw new Error(error.message);
+  return data as MasteryReport;
+}
+
+/** "12 min 5 s" for working time. */
+export function duration(seconds: number | null | undefined): string {
+  const s = Math.max(0, Math.round(seconds ?? 0));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} min ${s % 60} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/** What each badge means, in the words students see. */
+export const BADGE_INFO = {
+  gold: { label: "Gold", note: "First place for 1 week" },
+  diamond: { label: "Diamond", note: "First place for 2 weeks" },
+  mastery: { label: "Mastery", note: "First place for a month" },
+} as const;

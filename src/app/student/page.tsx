@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { BookOpen, ClipboardList, QrCode, Target } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
+import { MasteryLeaderboard } from "@/components/mastery/MasteryLeaderboard";
 import { myMasteryNotices, type MasteryNotice } from "@/lib/mastery";
 import { getSupabaseClient } from "@/lib/supabase";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
@@ -73,6 +74,13 @@ export default function StudentHomePage() {
 
   return (
     <AppShell title="My courses" userName={user.fullName || user.email}>
+      {getSupabaseClient() && courses.length > 0 && (
+        <div className="mb-6 space-y-4">
+          {courses.map((c) => (
+            <MasteryLeaderboard key={c.id} courseId={c.id} courseCode={c.code} />
+          ))}
+        </div>
+      )}
       {notices.length > 0 && (
         <section aria-label="Mastery checks to take" className="mb-6 space-y-2">
           {notices.map((n) => (
