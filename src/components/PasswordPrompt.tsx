@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
+import { changePassword } from "@/lib/account";
 import { methodOf, passwordErrorMessage, promptDecision, validateNewPassword } from "@/lib/password";
 
 const OPEN_EVENT = "ts-open-password";
@@ -33,6 +34,8 @@ export function PasswordPrompt() {
   const [hasPassword, setHasPassword] = useState(false);
   // Decided when the window opens, so saving does not change the window under the user.
   const [askCurrent, setAskCurrent] = useState(false);
+  // A teacher reset this password: the person must choose their own before going on.
+  const [forced, setForced] = useState(false);
   const hasPasswordRef = useRef(false);
   hasPasswordRef.current = hasPassword;
   const [dismissKey, setDismissKey] = useState("");
@@ -72,6 +75,12 @@ export function PasswordPrompt() {
         await client.auth.updateUser({ data: { password_set: true } });
         if (!cancelled) setHasPassword(true);
       }
+      if (user.user_metadata?.must_change_password === true) {
+        setAskCurrent(true);
+        setForced(true);
+        setMode("change");
+        return;
+      }
       if (decision === "ask") setMode("set");
     })();
     const open = () => {
@@ -103,10 +112,14 @@ export function PasswordPrompt() {
     <PasswordDialog
       mode={mode === "change" && !askCurrent ? "set" : mode}
       fromButton={mode === "change"}
+      forced={forced}
       needsCurrent={mode === "change" && askCurrent}
       email={email}
       onClose={close}
-      onSaved={() => setHasPassword(true)}
+      onSaved={() => {
+        setHasPassword(true);
+        setForced(false);
+      }}
     />
   );
 }
@@ -117,6 +130,7 @@ export function PasswordDialog({
   onClose,
   needsCurrent = false,
   fromButton = false,
+  forced = false,
   onSaved,
 }: {
   mode: "set" | "change";
@@ -124,6 +138,7 @@ export function PasswordDialog({
   onClose: () => void;
   needsCurrent?: boolean;
   fromButton?: boolean;
+  forced?: boolean;
   onSaved?: () => void;
 }) {
   const [current, setCurrent] = useState("");
@@ -137,10 +152,10 @@ export function PasswordDialog({
 
   useEffect(() => {
     first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !forced && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, forced]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -148,21 +163,12 @@ export function PasswordDialog({
     const problem = validateNewPassword(pw, confirm, email);
     if (problem) return setError(problem);
     if (needsCurrent && pw === current) return setError("Choose a password different from your current one.");
-    const client = getSupabaseClient();
-    if (!client) return;
     setBusy(true);
     setError("");
-    if (needsCurrent) {
-      // Check the current password with Supabase before changing it.
-      const { error: wrong } = await client.auth.signInWithPassword({ email, password: current });
-      if (wrong) {
-        setBusy(false);
-        return setError(/invalid|credentials/i.test(wrong.message) ? "The current password is not correct." : passwordErrorMessage(wrong));
-      }
-    }
-    const { error: err } = await client.auth.updateUser({ password: pw, data: { password_set: true } });
+    // The server checks the current password and its rules, then saves.
+    const r = await changePassword(pw, needsCurrent ? current : undefined);
     setBusy(false);
-    if (err) return setError(passwordErrorMessage(err));
+    if (!r.ok) return setError(r.message ?? "The password could not be saved. Please try again.");
     onSaved?.();
     setDone(true);
     setTimeout(onClose, 1800);
@@ -182,7 +188,9 @@ export function PasswordDialog({
               ? fromButton
                 ? `For ${email}. You have signed in with one-time codes so far; set a password to sign in with it next time. Codes will still work.`
                 : "You signed in with a one-time code. Set a password so next time you can sign in with your email and password. Codes will still work."
-              : `For ${email}. Enter your current password, then the new one twice.`}
+              : forced
+                ? `For ${email}. Your teacher gave you a temporary password. Enter it as the current password, then choose your own.`
+                : `For ${email}. Enter your current password, then the new one twice.`}
           </p>
         </div>
         {done ? (
@@ -231,9 +239,11 @@ export function PasswordDialog({
               </p>
             )}
             <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-semibold text-muted hover:bg-mist hover:text-ink">
+              {!forced && (
+                <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-semibold text-muted hover:bg-mist hover:text-ink">
                 {mode === "set" && !fromButton ? "Not now" : "Cancel"}
               </button>
+              )}
               <button type="submit" disabled={busy} className="rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
                 {busy ? "Saving…" : "Save password"}
               </button>
