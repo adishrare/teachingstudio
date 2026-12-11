@@ -351,3 +351,57 @@ export async function myNotifications(): Promise<{ items: Notice[]; unread: numb
 export async function markNotificationsSeen(): Promise<void> {
   await getSupabaseClient()?.rpc("mark_notifications_seen");
 }
+
+// ---- course progress (home page cards) ---------------------------------------------------------
+
+export interface ProgressPart {
+  total: number;
+  done: number;
+}
+export interface CourseProgress {
+  courseId: string;
+  assignments: ProgressPart;
+  mastery: ProgressPart;
+  quizzes: ProgressPart;
+  tests: ProgressPart;
+}
+
+export async function myCourseProgress(): Promise<CourseProgress[]> {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data } = await sb.rpc("my_course_progress");
+  const part = (p: ProgressPart | undefined): ProgressPart => ({ total: Number(p?.total ?? 0), done: Number(p?.done ?? 0) });
+  return ((data as CourseProgress[] | null) ?? []).map((c) => ({ courseId: c.courseId, assignments: part(c.assignments), mastery: part(c.mastery), quizzes: part(c.quizzes), tests: part(c.tests) }));
+}
+
+export const PROGRESS_LABELS: { key: "assignments" | "mastery" | "quizzes" | "tests"; label: string }[] = [
+  { key: "assignments", label: "Assignments" },
+  { key: "mastery", label: "Mastery checks" },
+  { key: "quizzes", label: "Quizzes" },
+  { key: "tests", label: "Tests" },
+];
+
+/** Share of released work that is done, 0 to 100; null when nothing has been released. */
+export function completionPercent(p: CourseProgress): number | null {
+  const parts = PROGRESS_LABELS.map((l) => p[l.key]);
+  const total = parts.reduce((t, x) => t + x.total, 0);
+  if (total === 0) return null;
+  return Math.round((parts.reduce((t, x) => t + Math.min(x.done, x.total), 0) * 100) / total);
+}
+
+export type Band = "green" | "light-green" | "light-red" | "dark-red";
+
+/** Over 80 green, 50 to 80 light green, 30 to under 50 light red, under 30 dark red. */
+export function completionBand(percent: number): Band {
+  if (percent > 80) return "green";
+  if (percent >= 50) return "light-green";
+  if (percent >= 30) return "light-red";
+  return "dark-red";
+}
+
+export const BAND_STYLE: Record<Band, { bar: string; text: string; word: string }> = {
+  green: { bar: "bg-green-600", text: "text-green-800", word: "On track" },
+  "light-green": { bar: "bg-lime-500", text: "text-lime-800", word: "Good progress" },
+  "light-red": { bar: "bg-red-300", text: "text-red-700", word: "Falling behind" },
+  "dark-red": { bar: "bg-red-800", text: "text-red-900", word: "Needs attention" },
+};

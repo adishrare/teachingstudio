@@ -126,6 +126,20 @@ d("Student results (migration 024)", () => {
     expect(bySource("test")).toEqual([expect.objectContaining({ bloom: 4, co: "CO1", obtained: 6, max: 10 })]);
   });
 
+  it("counts released work done and not done for the course cards, only for the student's own courses", async () => {
+    const r = (await call(S1, "my_course_progress")) as { courseId: string; assignments: { total: number; done: number }; quizzes: { total: number; done: number }; tests: { total: number; done: number }; mastery: { total: number; done: number } }[];
+    expect(r).toHaveLength(1);
+    expect(r[0]!.courseId).toBe(course);
+    // Two released assignments (published + open); student 1 submitted answers only on the published one.
+    expect(r[0]!.assignments).toEqual({ total: 2, done: 1 });
+    expect(r[0]!.quizzes).toEqual({ total: 1, done: 1 });
+    expect(r[0]!.tests).toEqual({ total: 1, done: 1 });
+    expect(r[0]!.mastery).toEqual({ total: 0, done: 0 });
+    const s2 = (await call(S2, "my_course_progress")) as { tests: { done: number } }[];
+    expect(s2[0]!.tests.done).toBe(0);
+    expect(await call(X, "my_course_progress")).toEqual([]);
+  });
+
   it("builds notifications and tracks what was seen", async () => {
     const n = (await call(S1, "my_notifications")) as { seenAt: string | null; items: { kind: string; title: string }[] };
     expect(n.seenAt).toBeNull();

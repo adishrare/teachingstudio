@@ -67,6 +67,10 @@ async function newPage() {
         { sessionId: "a2", date: "2026-08-02", time: "10:00", present: false, remark: "Medical leave noted", system: false },
       ]);
     if (p === "/rest/v1/rpc/my_assignments") return send([{ id: "as1", courseId: COURSE, title: "Diode circuits", dueAt: future, state: "open" }]);
+    if (p === "/rest/v1/rpc/my_course_progress")
+      return send([{ courseId: COURSE, assignments: { total: 4, done: 2 }, mastery: { total: 1, done: 1 }, quizzes: { total: 2, done: 1 }, tests: { total: 1, done: 0 } }]);
+    if (p === "/rest/v1/students") return send([{ name: "Riya Sen", institute_roll_no: "HIT21ECE0412", university_roll_no: "211234567890" }]);
+    if (p === "/rest/v1/student_profiles") return send({ phone: "+91 98765 43210", parent_email: "p@example.com" });
     if (p === "/rest/v1/rpc/my_live_assessments") return send([{ sessionId: "ca1", courseId: COURSE, code: "ECE 2101", name: "Analog Circuit", state: "waiting_room" }]);
     if (p === "/rest/v1/rpc/mastery_course_view") return send({ sets: [{ id: "m1", title: "Diodes", topicIds: [], passPercent: 80, status: "in_progress", round: 1, total: 10, correctCount: 6 }] });
     if (p === "/rest/v1/rpc/mastery_leaderboard")
@@ -128,6 +132,30 @@ await step("home shows the live assessment, what is due, and one card per course
   assert.equal(await page.getByRole("link", { name: "Trash" }).count(), 0);
   await page.getByRole("link", { name: /Analog Circuit/ }).click();
   await page.waitForURL(/student\/course\/?\?id=/);
+});
+
+await step("the course card shows a completion bar in the right colour, with the breakdown", async () => {
+  const page = await newPage();
+  await page.goto(`${BASE}/student/`);
+  const bar = page.getByRole("progressbar", { name: "ECE 2101 completion" });
+  await bar.waitFor();
+  assert.equal(await bar.getAttribute("aria-valuenow"), "50"); // 4 of 8
+  assert.match((await bar.innerHTML()), /bg-lime-500/); // 50 to 80: light green
+  await page.getByText("Good progress").waitFor();
+  await page.getByText("Assignments", { exact: true }).waitFor();
+});
+
+await step("the Profile link opens the profile: read-only details and editable contact details", async () => {
+  const page = await newPage();
+  await page.goto(`${BASE}/student/`);
+  await page.getByRole("link", { name: "Riya Sen" }).click();
+  await page.waitForURL(/student\/profile/);
+  await page.getByText("HIT21ECE0412").waitFor();
+  await page.getByText("211234567890").waitFor();
+  assert.equal(await page.getByLabel("Phone number").inputValue(), "+91 98765 43210");
+  await page.getByLabel("Phone number").fill("abc");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("alert").getByText(/digits only/).waitFor();
 });
 
 await step("the course workspace has a grouped side panel and a dashboard that opens sections in place", async () => {

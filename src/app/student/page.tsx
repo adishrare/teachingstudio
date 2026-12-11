@@ -11,7 +11,7 @@ import { ArrowRight, BookOpen, ClipboardList, QrCode, Target } from "lucide-reac
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { myMasteryNotices, type MasteryNotice } from "@/lib/mastery";
-import { liveStateLabel, myLiveAssessments, timeLeft, type LiveAssessment } from "@/lib/student-data";
+import { BAND_STYLE, PROGRESS_LABELS, completionBand, completionPercent, liveStateLabel, myCourseProgress, myLiveAssessments, timeLeft, type CourseProgress, type LiveAssessment } from "@/lib/student-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
@@ -36,6 +36,7 @@ export default function StudentHomePage() {
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [notices, setNotices] = useState<MasteryNotice[]>([]);
   const [live, setLive] = useState<LiveAssessment[]>([]);
+  const [progress, setProgress] = useState<CourseProgress[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,6 +68,7 @@ export default function StudentHomePage() {
       setAssignments(((a.data as AssignmentRow[]) ?? []).filter((x) => x.state !== "draft"));
       setNotices(await myMasteryNotices().catch(() => []));
       setLive(await myLiveAssessments().catch(() => []));
+      setProgress(await myCourseProgress().catch(() => []));
     }
     void init();
   }, [router]);
@@ -151,10 +153,40 @@ export default function StudentHomePage() {
                     {c.section ? ` · Section ${c.section}` : ""}
                   </span>
                   <span className="mt-1 text-lg font-black leading-snug">{c.name}</span>
+                  {(() => {
+                    const pr = progress.find((x) => x.courseId === c.id);
+                    const pct = pr ? completionPercent(pr) : null;
+                    if (!pr || pct === null)
+                      return <span className="mt-3 block text-xs text-muted">Your teacher has not released any work yet.</span>;
+                    const st = BAND_STYLE[completionBand(pct)];
+                    return (
+                      <span className="mt-3 block">
+                        <span className="flex items-baseline justify-between text-xs">
+                          <span className="font-bold">Completed</span>
+                          <span className={`font-black tabular-nums ${st.text}`}>
+                            {pct}% · {st.word}
+                          </span>
+                        </span>
+                        <span className="mt-1 block h-2.5 overflow-hidden rounded-full bg-mist" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${c.code} completion`}>
+                          <span className={`block h-full rounded-full ${st.bar}`} style={{ width: `${pct}%` }} />
+                        </span>
+                        <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-muted">
+                          {PROGRESS_LABELS.filter((l) => pr[l.key].total > 0).map((l) => (
+                            <span key={l.key} className="flex justify-between">
+                              <span>{l.label}</span>
+                              <span className="font-bold tabular-nums text-ink dark:text-dark-text">
+                                {pr[l.key].done}/{pr[l.key].total}
+                              </span>
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    );
+                  })()}
                   <span className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
                     {list.length > 0 && <span className="rounded-full bg-sand/50 px-2.5 py-1">{list.length} {list.length === 1 ? "assignment" : "assignments"} due</span>}
                     {checks > 0 && <span className="rounded-full bg-sand/50 px-2.5 py-1">{checks} Mastery {checks === 1 ? "check" : "checks"}</span>}
-                    {list.length === 0 && checks === 0 && <span className="font-normal text-muted">Nothing pending</span>}
+                    
                   </span>
                   <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-sm font-bold text-slate dark:text-sky">
                     Open course <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
