@@ -8,7 +8,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, FileText, Link2, Lock, NotebookPen } from "lucide-react";
-import { AppShell } from "@/components/AppShell";
+import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { MaterialViewer, type ViewerFile } from "@/components/MaterialViewer";
 import { getFile } from "@/lib/material-storage";
@@ -146,10 +146,10 @@ function MaterialsInner() {
   );
 
   return (
-    <AppShell title={data.course ? `${data.course.code}: ${data.course.name}` : "Study materials"} userName={user.fullName || user.email}>
+    <StudentShell title={data.course ? `${data.course.code}: ${data.course.name}` : "Study materials"} userName={user.fullName || user.email}>
       <div className="mx-auto max-w-3xl space-y-8">
         <Link href="/student/" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
-          <ArrowLeft className="h-3.5 w-3.5" /> My courses
+          <ArrowLeft className="h-3.5 w-3.5" /> Home
         </Link>
         <header>
           <h1 className="text-2xl font-extrabold">Study materials</h1>
@@ -237,7 +237,7 @@ function MaterialsInner() {
           </div>
         </div>
       )}
-    </AppShell>
+    </StudentShell>
   );
 }
 
