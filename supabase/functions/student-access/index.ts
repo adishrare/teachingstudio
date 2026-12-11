@@ -21,7 +21,8 @@
 // ----------------------------------------------------------------------------------------------
 
 export const LINK_MINUTES = 30;
-export const MAX_PER_EMAIL_HOUR = 4;
+export const WAIT_MINUTES = 15;
+export const MAX_PER_EMAIL_WINDOW = 4;
 export const MAX_PER_ROLLS_DAY = 10;
 
 /** A roll number as typed: letters, digits, "/", "-", ".", spaces; 3 to 30 characters. Otherwise null. */
@@ -59,7 +60,7 @@ export const MESSAGES = {
   already_registered: "You already have an EduLoom account. Please sign in with a one-time code on the sign-in page.",
   not_student: "This email cannot be used to register as a student.",
   domain: "Registration is open only to your institute's email addresses.",
-  too_many: "Too many attempts. Please wait a while and try again.",
+  too_many: "Too many attempts. Please wait 15 minutes and try again.",
   invalid_link: "This link is not valid any more. Please register again to get a new link.",
   mail_not_set: "EduLoom cannot send email yet. Please tell your teacher.",
 } as const;
@@ -162,13 +163,13 @@ async function start(body: Record<string, unknown>) {
   // Limit requests: per email per hour, per pair of roll numbers per day.
   const emailKey = await sha256Hex(email);
   const rollsKey = await sha256Hex(`${inst.toLowerCase()}|${uni.toLowerCase()}`);
-  const hour = q(new Date(Date.now() - 3600_000).toISOString());
+  const hour = q(new Date(Date.now() - WAIT_MINUTES * 60_000).toISOString());
   const day = q(new Date(Date.now() - 86400_000).toISOString());
   const [byEmail, byRolls] = await Promise.all([
     db<{ id: string }[]>(`student_access_log?kind=eq.email&key_hash=eq.${emailKey}&created_at=gt.${hour}&select=id`),
     db<{ id: string }[]>(`student_access_log?kind=eq.rolls&key_hash=eq.${rollsKey}&created_at=gt.${day}&select=id`),
   ]);
-  if (byEmail.length >= MAX_PER_EMAIL_HOUR || byRolls.length >= MAX_PER_ROLLS_DAY) return { ok: false, reason: "too_many", message: MESSAGES.too_many };
+  if (byEmail.length >= MAX_PER_EMAIL_WINDOW || byRolls.length >= MAX_PER_ROLLS_DAY) return { ok: false, reason: "too_many", message: MESSAGES.too_many };
   await db("student_access_log", { method: "POST", body: JSON.stringify([{ kind: "email", key_hash: emailKey }, { kind: "rolls", key_hash: rollsKey }]) });
   await db("rpc/student_access_cleanup", { method: "POST", body: "{}" }).catch(() => undefined);
 
