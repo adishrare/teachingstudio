@@ -12,6 +12,8 @@ import {
   type CoResult,
 } from "@/lib/attainment";
 import { exitSurveySummary, setExitSurveyOpen, type ExitSurveySummary } from "@/lib/student-data";
+import { CoDiagnosisPanel } from "./CoDiagnosisPanel";
+import { diagnose, type CoDiagnosis } from "@/lib/co-diagnosis";
 import { NBA_POS_12, NBA_POS_GAPC4 } from "@/lib/outcomes";
 import { getSettings, putSettings, toCsv } from "@/lib/rubrics";
 import {
@@ -32,7 +34,8 @@ const SHORT: Record<Component, string> = { ca: "CA", tests: "Tests", assignments
 const show = (v: number | null | undefined) => (v === null || v === undefined ? "–" : Number.isInteger(v) ? String(v) : v.toFixed(2));
 
 export function AttainmentsPanel({ course, state, onUpdateState }: Props) {
-  const report = computeAttainment(state, course);
+  const diagnosis = diagnose(state, course);
+  const report = diagnosis.report;
   const settings = report.settings;
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const pos = report.pos.map((p) => p.po);
@@ -119,7 +122,8 @@ export function AttainmentsPanel({ course, state, onUpdateState }: Props) {
         </div>
       )}
 
-      <CoTable results={report.cos} settings={settings} />
+      <CoTable results={report.cos} settings={settings} lagging={new Map(diagnosis.cos.map((c) => [c.coId, c]))} />
+      <CoDiagnosisPanel diagnosis={diagnosis} />
       <PoResults report={report} />
       <Matrix course={course} state={state} onUpdateState={onUpdateState} />
       <Outcomes course={course} state={state} onUpdateState={onUpdateState} />
@@ -131,7 +135,7 @@ export function AttainmentsPanel({ course, state, onUpdateState }: Props) {
 }
 
 // ---------------------------------------------------------------------------
-function CoTable({ results, settings }: { results: CoResult[]; settings: AttainmentSettings }) {
+function CoTable({ results, settings, lagging }: { results: CoResult[]; settings: AttainmentSettings; lagging: Map<string, CoDiagnosis> }) {
   return (
     <section aria-labelledby="at-co" className="space-y-3">
       <div>
@@ -169,7 +173,7 @@ function CoTable({ results, settings }: { results: CoResult[]; settings: Attainm
             </thead>
             <tbody className="divide-y divide-line">
               {results.map((r) => (
-                <tr key={r.co.id}>
+                <tr key={r.co.id} className={lagging.get(r.co.id)?.lagging ? "bg-red-50 dark:bg-red-950/20" : undefined}>
                   <td className={tdCls}>
                     <span className="font-bold">{r.co.code}</span>
                   </td>
@@ -199,6 +203,8 @@ function CoTable({ results, settings }: { results: CoResult[]; settings: Attainm
                   <td className="py-2 text-sm">
                     {r.met === null ? (
                       <span className="text-muted">No marks yet</span>
+                    ) : r.met && lagging.get(r.co.id)?.lagging ? (
+                      <span className="font-bold text-red-700">Below the {lagging.get(r.co.id)!.required} it is mapped at</span>
                     ) : r.met ? (
                       <span className="inline-flex items-center gap-1 font-medium">
                         <Check className="h-4 w-4 text-clay" /> Met

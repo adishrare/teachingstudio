@@ -164,12 +164,16 @@ await step("attainment: load NBA's 11 POs, map COs, read CO and PO levels", asyn
   await page.getByLabel("CO1 to PO1", { exact: true }).selectOption("3");
   await page.getByLabel("CO2 to PO1", { exact: true }).selectOption("2");
   await page.getByLabel("CO2 to PO3", { exact: true }).selectOption("3");
+  await page.getByText("Below the 3 it is mapped at").waitFor();
   const co1 = page.locator('section[aria-labelledby="at-co"] tr', { has: page.getByText("CO1", { exact: true }) });
   const text = await co1.innerText();
   // Tests: both students ≥60% on CO1 → 3; Viva (rubrics): 8/10 and 4.5/10 → 50% → 0;
   // internal = (40×3 + 10×0) ÷ 50 = 2.4; end-sem CO1: 30/35 and 22/35 → both ≥60% → 3;
   // direct = (2.4×30 + 3×70) ÷ 100 = 2.82; no survey → final 2.82.
-  assert.match(text, /CO1\s+–\s+3\s+–\s+0\s+2\.40\s+3\s+2\.82\s+–\s+2\.82\s+2\s+Met/);
+  assert.match(text, /CO1\s+–\s+3\s+–\s+0\s+2\.40\s+3\s+2\.82\s+–\s+2\.82\s+2\s+Below the 3 it is mapped at/);
+  // The outcome is mapped at strength 3 but reaches 2.82: it is red and the remedy panel names it.
+  await page.getByRole("heading", { name: "Lagging outcomes and what to do" }).waitFor();
+  await page.getByLabel("CO1 is lagging").waitFor();
   await page.getByText("Course exit survey ratings are missing").waitFor();
   const po1 = page.locator('section[aria-labelledby="at-po"] dl > div').first();
   assert.match(await po1.innerText(), /PO1\s+\d\.\d\d/);
