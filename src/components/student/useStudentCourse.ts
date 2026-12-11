@@ -14,7 +14,8 @@ export function useStudentCourse(): {
   ready: boolean;
 } {
   const router = useRouter();
-  const courseId = useSearchParams().get("course") ?? "";
+  const sp = useSearchParams();
+  const courseId = sp.get("id") ?? sp.get("course") ?? "";
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [courses, setCourses] = useState<StudentCourse[]>([]);
   const [ready, setReady] = useState(false);

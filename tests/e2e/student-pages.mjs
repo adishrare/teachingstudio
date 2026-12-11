@@ -91,46 +91,68 @@ async function step(name, fn) {
 
 console.log("Student pages, in Chrome");
 
-await step("home shows the live assessment, what is due, and the course tree with no Trash link", async () => {
+const W = `${BASE}/student/course/?id=${COURSE}`;
+
+await step("home shows the live assessment, what is due, and one card per course", async () => {
   const page = await newPage();
   await page.goto(`${BASE}/student/`);
   await page.getByText("Live assessment: ECE 2101").waitFor();
   await page.getByText("Due soon").waitFor();
-  await page.getByText(/h \d+ min left/).first().waitFor();
-  await page.getByRole("navigation", { name: "Your courses" }).getByText("ECE 2101").waitFor();
+  await page.getByRole("link", { name: /Analog Circuit/ }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Trash" }).count(), 0);
+  await page.getByRole("link", { name: /Analog Circuit/ }).click();
+  await page.waitForURL(/student\/course\/?\?id=/);
 });
 
-await step("Tests page shows own marks, class figures when there are enough students, and a note when not", async () => {
+await step("the course workspace has a grouped side panel and a dashboard that opens sections in place", async () => {
   const page = await newPage();
-  await page.goto(`${BASE}/student/tests/?course=${COURSE}`);
+  await page.goto(W);
+  const nav = page.getByRole("navigation", { name: "Course sections" });
+  await nav.getByRole("button", { name: "Dashboard" }).waitFor();
+  await page.getByText("Where you stand in this course").waitFor();
+  await nav.getByRole("button", { name: "Tests", exact: true }).click();
+  await page.getByRole("heading", { name: "Class test 1" }).waitFor();
+  assert.match(page.url(), /section=tests/);
+  assert.equal(await page.getByRole("navigation", { name: "Course sections" }).count(), 1);
+});
+
+await step("Tests shows own marks, class figures when there are enough students, and a note when not", async () => {
+  const page = await newPage();
+  await page.goto(`${W}&section=tests`);
   await page.getByRole("heading", { name: "Class test 1" }).waitFor();
   await page.getByText("In the top quarter of the class").waitFor();
   await page.getByText("Class figures appear once at least 3 students have marks.").waitFor();
-  await page.getByText(/Average of your marked tests: 67.5%/).waitFor();
+  await page.getByText(/Average 67.5%/).waitFor();
 });
 
-await step("Attendance page shows the percentage and the visible remark", async () => {
+await step("Attendance shows the percentage and the visible remark", async () => {
   const page = await newPage();
-  await page.goto(`${BASE}/student/attendance/?course=${COURSE}`);
+  await page.goto(`${W}&section=attendance`);
   await page.getByText("50%", { exact: true }).waitFor();
   await page.getByText("Teacher's note: Medical leave noted").waitFor();
   await page.getByText(/Below 75%/).waitFor();
 });
 
-await step("Mastery check page lists the check and the ranking", async () => {
+await step("Mastery check lists the check and the ranking", async () => {
   const page = await newPage();
-  await page.goto(`${BASE}/student/checks/?course=${COURSE}`);
+  await page.goto(`${W}&section=mastery`);
   await page.getByText("Diodes").waitFor();
   await page.getByText("Continue").waitFor();
   await page.getByText(/You are/).waitFor();
 });
 
-await step("Assignments page lists the assignment with time left", async () => {
+await step("Assignments lists the assignment with time left", async () => {
   const page = await newPage();
-  await page.goto(`${BASE}/student/assignments/?course=${COURSE}`);
+  await page.goto(`${W}&section=assignments`);
   await page.getByText("Diode circuits").waitFor();
   await page.getByText(/left/).first().waitFor();
+});
+
+await step("old section addresses open the same section in the workspace", async () => {
+  const page = await newPage();
+  await page.goto(`${BASE}/student/tests/?course=${COURSE}`);
+  await page.waitForURL(/student\/course\/?\?id=.*section=tests/);
+  await page.getByRole("heading", { name: "Class test 1" }).waitFor();
 });
 
 await browser.close();
