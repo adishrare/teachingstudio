@@ -1,7 +1,7 @@
 "use client";
 
 import { announceTrashed, moveToTrash } from "@/lib/trash";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Download, Plus, Trash2 } from "lucide-react";
 import {
   COMPONENT_LABEL,
@@ -11,6 +11,7 @@ import {
   type Component,
   type CoResult,
 } from "@/lib/attainment";
+import { exitSurveySummary, setExitSurveyOpen, type ExitSurveySummary } from "@/lib/student-data";
 import { NBA_POS_12, NBA_POS_GAPC4 } from "@/lib/outcomes";
 import { getSettings, putSettings, toCsv } from "@/lib/rubrics";
 import {
@@ -446,10 +447,40 @@ function Outcomes({ course, state, onUpdateState }: Props) {
 function Survey({ course, state, onUpdateState }: Props) {
   const settings = getSettings(state, course);
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
+  const [sum, setSum] = useState<ExitSurveySummary | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void exitSurveySummary(course.id).then((r) => live && setSum(r));
+    return () => {
+      live = false;
+    };
+  }, [course.id]);
+
+  // The ratings come only from the students' answers, never typed in: the app copies the class means
+  // into the attainment settings whenever they change.
+  useEffect(() => {
+    if (!sum) return;
+    const same = JSON.stringify(settings.exitSurvey.ratings) === JSON.stringify(sum.means) && settings.exitSurvey.respondents === sum.respondents;
+    if (!same) onUpdateState(putSettings(state, { ...settings, exitSurvey: { ratings: sum.means, respondents: sum.respondents } }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sum]);
+
   if (cos.length === 0) return null;
 
-  function save(next: AttainmentSettings["exitSurvey"]) {
-    onUpdateState(putSettings(state, { ...settings, exitSurvey: next }));
+  async function toggle() {
+    if (!sum) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await setExitSurveyOpen(course.id, !sum.isOpen);
+      setSum(await exitSurveySummary(course.id));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not change the survey.");
+    }
+    setBusy(false);
   }
 
   return (
@@ -459,49 +490,35 @@ function Survey({ course, state, onUpdateState }: Props) {
           Course exit survey
         </h2>
         <p className="mt-0.5 text-sm text-muted">
-          Students rate how well they achieved each CO, from 1 to 3. Enter the mean rating; it makes up {100 - settings.directWeightPct}% of the final
-          attainment.
+          Students rate how well they achieved each CO, from 1 to 3, in their own account. You see only the class mean, once at least 3 students have answered. It
+          makes up {100 - settings.directWeightPct}% of the final attainment.
         </p>
       </div>
-      <div className="flex flex-wrap items-end gap-4">
-        {cos.map((co) => (
-          <label key={co.id} className="flex flex-col gap-1 text-sm font-semibold">
-            {co.code}
-            <input
-              type="number"
-              min={1}
-              max={3}
-              step={0.01}
-              defaultValue={settings.exitSurvey.ratings[co.id] ?? ""}
-              onBlur={(e) => {
-                const v = e.target.value.trim();
-                const ratings = { ...settings.exitSurvey.ratings };
-                if (v === "") delete ratings[co.id];
-                else {
-                  const n = Number(v);
-                  if (!Number.isFinite(n) || n < 1 || n > 3) {
-                    e.target.value = String(settings.exitSurvey.ratings[co.id] ?? "");
-                    return;
-                  }
-                  ratings[co.id] = Math.round(n * 100) / 100;
-                }
-                save({ ...settings.exitSurvey, ratings });
-              }}
-              className={`${smallInputCls} w-20`}
-            />
-          </label>
-        ))}
-        <label className="flex flex-col gap-1 text-sm font-medium text-muted">
-          Respondents
-          <input
-            type="number"
-            min={0}
-            defaultValue={settings.exitSurvey.respondents || ""}
-            onBlur={(e) => save({ ...settings.exitSurvey, respondents: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
-            className={`${smallInputCls} w-24`}
-          />
-        </label>
-      </div>
+      {!sum ? (
+        <p className="rounded-xl border border-dashed border-line px-4 py-4 text-sm text-muted">The survey needs the app to be connected to its database.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className={`rounded-full px-3 py-1 text-xs font-bold ${sum.isOpen ? "bg-sage-tint text-deep-sage" : "bg-mist text-muted"}`}>{sum.isOpen ? "Open" : "Closed"}</span>
+            <span>
+              {sum.respondents} of {sum.enrolled} students answered
+            </span>
+            <button type="button" onClick={() => void toggle()} disabled={busy} className={secondaryBtn}>
+              {sum.isOpen ? "Close the survey" : sum.respondents > 0 ? "Open it again" : "Open the survey"}
+            </button>
+            {err && <span role="alert" className="text-rose">{err}</span>}
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {cos.map((co) => (
+              <div key={co.id} className="text-sm">
+                <span className="font-medium text-muted">{co.code}</span>{" "}
+                <span className="font-black tabular-nums">{sum.means[co.id] !== undefined ? sum.means[co.id]!.toFixed(2) : "–"}</span>
+              </div>
+            ))}
+          </div>
+          {sum.respondents > 0 && sum.respondents < 3 && <p className="text-xs text-muted">Means appear when at least 3 students have answered, so that no one can be identified.</p>}
+        </>
+      )}
     </section>
   );
 }

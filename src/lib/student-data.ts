@@ -430,3 +430,48 @@ export const BAND_STYLE: Record<Band, { bar: string; text: string; word: string 
   "light-red": { bar: "bg-red-300", text: "text-red-700", word: "Falling behind" },
   "dark-red": { bar: "bg-red-800", text: "text-red-900", word: "Needs attention" },
 };
+
+// ---- course exit survey ------------------------------------------------------------------------
+
+export interface ExitSurvey {
+  isOpen: boolean;
+  cos: { id: string; code: string; statement: string }[];
+  mine: Record<string, number> | null;
+}
+
+export async function myExitSurvey(courseId: string): Promise<ExitSurvey> {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error("The survey needs the app to be connected to its database.");
+  const { data, error } = await sb.rpc("my_exit_survey", { p_course: courseId });
+  if (error) throw new Error(error.message);
+  return data as ExitSurvey;
+}
+
+export async function submitExitSurvey(courseId: string, ratings: Record<string, number>): Promise<void> {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error("The survey needs the app to be connected to its database.");
+  const { error } = await sb.rpc("submit_exit_survey", { p_course: courseId, p_ratings: ratings });
+  if (error) throw new Error(error.message);
+}
+
+export interface ExitSurveySummary {
+  isOpen: boolean;
+  enrolled: number;
+  respondents: number;
+  means: Record<string, number>;
+}
+
+export async function exitSurveySummary(courseId: string): Promise<ExitSurveySummary | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc("exit_survey_summary", { p_course: courseId });
+  if (error || !data) return null;
+  return data as ExitSurveySummary;
+}
+
+export async function setExitSurveyOpen(courseId: string, open: boolean): Promise<void> {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error("The survey needs the app to be connected to its database.");
+  const { error } = await sb.rpc("exit_survey_set_open", { p_course: courseId, p_open: open });
+  if (error) throw new Error(error.message);
+}
