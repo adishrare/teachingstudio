@@ -176,6 +176,18 @@ d("Student results (migration 024)", () => {
     await expect(call(X, "my_material_credits", [course])).rejects.toThrow(/not enrolled/);
   });
 
+  it("tells the drive function who owns a Drive file, only to people who may read it", async () => {
+    const ver = (path: string) => JSON.stringify([{ version: 1, storagePath: path, fileName: "a.pdf" }]);
+    await sql("insert into public.materials (course_id, kind, title, visibility, versions, current_version) values ($1,'file','Shown pdf','visible',$2,1)", [course, ver("gdrive:SHOWNfile123456")]);
+    await sql("insert into public.materials (course_id, kind, title, visibility, versions, current_version) values ($1,'file','Hidden pdf','hidden',$2,1)", [course, ver("gdrive:HIDDENfile12345")]);
+    const owner = (await sql("select teacher_id from public.courses where id = $1", [course])).rows[0].teacher_id as string;
+    expect(await call(S1, "drive_file_owner", ["gdrive:SHOWNfile123456"])).toBe(owner);
+    expect(await call(T, "drive_file_owner", ["gdrive:HIDDENfile12345"])).toBe(owner);
+    expect(await call(S1, "drive_file_owner", ["gdrive:HIDDENfile12345"])).toBeNull();
+    expect(await call(X, "drive_file_owner", ["gdrive:SHOWNfile123456"])).toBeNull();
+    expect(await call(S1, "drive_file_owner", ["gdrive:unknown0000000"])).toBeNull();
+  });
+
   it("builds notifications and tracks what was seen", async () => {
     const n = (await call(S1, "my_notifications")) as { seenAt: string | null; items: { kind: string; title: string }[] };
     expect(n.seenAt).toBeNull();

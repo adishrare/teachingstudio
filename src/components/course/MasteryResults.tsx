@@ -97,7 +97,7 @@ export function MasteryResults({ courseId, courseCode }: { courseId: string; cou
 
       <section className="space-y-3">
         <h2 className={sectionTitle}>Ranking and progress</h2>
-        <p className="text-xs text-muted">No marks are given. Rank follows game points: right answers, first-round passes, speed and finishing early. Students see this ranking by first name and the last 4 characters of the roll number.</p>
+        <p className="text-xs text-muted">No marks are given. Rank follows game points and moves live: every right answer counts at once, and first-round passes, speed and finishing early add more. Students with no answers yet are not ranked. Students see this ranking by first name and the last 4 characters of the roll number.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>

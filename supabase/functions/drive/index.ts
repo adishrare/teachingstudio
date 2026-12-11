@@ -14,6 +14,9 @@
 //               in public.drive_connections, which only the server can read (migration 017)
 //   token       { access_token, expires_in }: a short-lived token for the caller's Drive (drive.file only)
 //   disconnect  revokes the permission at Google and forgets it
+//   file        { path: "gdrive:<id>" }: the file's bytes, read with the owning teacher's connection. Allowed
+//               only when public.drive_file_owner() (migration 030) says the caller may read that file, so
+//               students open study materials without a public link or the browser API key
 //
 // The permission asked for is "drive.file": EduLoom can see and change only the files it created.
 
@@ -143,6 +146,26 @@ async function handler(req: Request): Promise<Response> {
         body: JSON.stringify({ user_id: uid, google_email: email, refresh_token: t.refresh_token, connected_at: new Date().toISOString() }),
       });
       return json({ ok: true, email });
+    }
+
+    if (body.task === "file") {
+      const path = String(body.path ?? "").slice(0, 200);
+      const id = path.startsWith("gdrive:") ? path.slice(7) : "";
+      if (!/^[A-Za-z0-9_-]{10,200}$/.test(id)) return json({ ok: false, error: "bad_request" }, 400);
+      // The owner is found with the caller's own sign-in, so the database applies the access rules.
+      const o = await fetch(`${env.url}/rest/v1/rpc/drive_file_owner`, {
+        method: "POST",
+        headers: { apikey: env.anon, Authorization: auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_path: path }),
+      });
+      const owner = o.ok ? await o.json() : null;
+      if (typeof owner !== "string") return json({ ok: false, error: "forbidden", detail: "This file is not available to you." }, 403);
+      const c = await rows(env, `drive_connections?user_id=eq.${owner}&select=refresh_token`);
+      if (!Array.isArray(c) || !c.length) return json({ ok: false, error: "not_connected", detail: "The teacher's Google Drive is not connected." }, 409);
+      const t = await googleToken(env, { grant_type: "refresh_token", refresh_token: c[0].refresh_token });
+      const up = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, { headers: { Authorization: `Bearer ${t.access_token}` } });
+      if (!up.ok || !up.body) return json({ ok: false, error: up.status === 404 ? "gone" : "drive_failed", detail: up.status === 404 ? "This file is no longer in the teacher's Google Drive." : `Google Drive answered ${up.status}.` }, up.status === 404 ? 404 : 502);
+      return new Response(up.body, { headers: { ...CORS, "Content-Type": "application/octet-stream", "Cache-Control": "private, no-store" } });
     }
 
     if (body.task === "token") {
