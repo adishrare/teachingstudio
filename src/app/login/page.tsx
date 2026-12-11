@@ -273,10 +273,16 @@ export default function LoginPage() {
           )}
           {mode === "password" && (
             <p className="mt-3 text-xs text-muted">
-              Forgot your password, or never set one? Sign in with a one-time code instead, then choose{" "}
-              <strong>Password</strong> at the top of the page to set a new one.
+              Forgot your password, or never set one? Sign in with a one-time code instead. To change a password you set earlier, you need to know the current one.
             </p>
           )}
+
+          <p className="mt-4 text-xs text-muted">
+            New student?{" "}
+            <Link href="/student-signup/" className="font-bold text-slate underline dark:text-sky">
+              Register with your roll numbers
+            </Link>
+          </p>
 
           {/* DPDP Consent Notice (Section 5.7) */}
           <label className="mt-4 flex items-start gap-2 text-xs text-muted dark:text-dark-text/80">
