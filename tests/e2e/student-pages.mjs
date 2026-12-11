@@ -71,6 +71,9 @@ async function newPage() {
       return send([{ courseId: COURSE, assignments: { total: 4, done: 2 }, mastery: { total: 1, done: 1 }, quizzes: { total: 2, done: 1 }, tests: { total: 1, done: 0 }, attendance: { total: 10, done: 9 } }]);
     if (p === "/rest/v1/students") return send([{ name: "Riya Sen", institute_roll_no: "HIT21ECE0412", university_roll_no: "211234567890" }]);
     if (p === "/rest/v1/student_profiles") return send({ phone: "+91 98765 43210", parent_email: "p@example.com" });
+    if (p === "/rest/v1/rpc/ca_live_state")
+      return send({ ok: true, state: globalThis.caPhase ?? "question_closed", title: "Quiz 1", questionIndex: 0, questionCount: 2, joined: true, verified: true, locked: false, answered: true, serverNow: Date.now(), endsAt: null, question: null });
+    if (p === "/rest/v1/rpc/ca_question_review") return send({ ok: true, questionIndex: 0, correct: 1, mine: 0, answered: 58, students: 62, percent: [9, 71, 14, 6] });
     if (p === "/rest/v1/rpc/my_live_assessments") return send([{ sessionId: "ca1", courseId: COURSE, code: "ECE 2101", name: "Analog Circuit", state: "waiting_room" }]);
     if (p === "/rest/v1/rpc/mastery_course_view") return send({ sets: [{ id: "m1", title: "Diodes", topicIds: [], passPercent: 80, status: "in_progress", round: 1, total: 10, correctCount: 6 }] });
     if (p === "/rest/v1/rpc/mastery_leaderboard")
@@ -218,6 +221,23 @@ await step("Mastery check lists the check and the ranking", async () => {
   await page.getByText("Diodes").waitFor();
   await page.getByText("Continue").waitFor();
   await page.getByText(/You are/).waitFor();
+});
+
+await step("live assessment: after a question closes the class's answers show for 3 seconds with the right answer", async () => {
+  const page = await newPage();
+  await page.goto(`${BASE}/ca/join/?sessionId=44444444-4444-4444-8444-444444444444`);
+  const card = page.getByTestId("class-answers");
+  await card.waitFor();
+  assert.match(await card.innerText(), /71%/);
+  assert.match(await card.innerText(), /58 of 62 students/);
+  assert.equal(await card.locator('[data-correct="true"]').count(), 1);
+  assert.match(await card.locator('[data-correct="true"]').innerText(), /B/);
+  assert.equal(await card.locator('[data-mine="true"]').count(), 1);
+  const t0 = Date.now();
+  await card.waitFor({ state: "detached", timeout: 6000 });
+  const shown = Date.now() - t0;
+  assert.ok(shown < 3500, `still shown ${shown} ms after first check`);
+  await page.getByText(/Question closed/).waitFor();
 });
 
 await step("Assignments lists the assignment with time left", async () => {
