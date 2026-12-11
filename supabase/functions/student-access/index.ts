@@ -141,7 +141,12 @@ async function sendMail(to: string, m: { subject: string; text: string; html: st
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({ from: `${fromName} <${from}>`, to: [to], subject: m.subject, text: m.text, html: m.html }),
       });
-  if (!r.ok) throw new Error(`mail ${r.status}`);
+  if (!r.ok) {
+    // Log the service's own explanation (never the key) so the Edge Function logs show why.
+    const why = (await r.text().catch(() => "")).slice(0, 300);
+    console.error(`mail refused by ${brevo ? "brevo" : "resend"}: HTTP ${r.status} ${why}`);
+    throw new Error(`mail ${r.status}`);
+  }
 }
 
 const q = encodeURIComponent;
@@ -184,7 +189,8 @@ async function start(body: Record<string, unknown>) {
   const link = `${env("APP_URL").replace(/\/+$/, "")}/student-verify/?token=${token}`;
   try {
     await sendMail(email, buildMail({ link, institute: uniSetting[0]?.value?.name ?? "", fromName: env("MAIL_FROM_NAME") || "EduLoom", name: decision.name }));
-  } catch {
+  } catch (e) {
+    console.error("student-access mail_failed", e instanceof Error ? e.message : String(e));
     return { ok: false, reason: "mail_failed", message: "We could not send the email just now. Please try again in a few minutes." };
   }
   return { ok: true, sentTo: maskEmail(email) };
