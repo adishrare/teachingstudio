@@ -216,6 +216,56 @@ export function normaliseCoMap(raw: unknown, topicCount: number, codes: string[]
   return out;
 }
 
+/** Map COs to POs and PSOs (the course articulation matrix, 3.10.3): the AI proposes, the teacher checks. */
+export const ARTICULATION_PROMPT = `You fill the course articulation matrix of an engineering course for NBA accreditation.
+For EVERY Course Outcome (CO), judge each Programme Outcome (PO) and Programme Specific Outcome (PSO) in turn and rate
+how strongly achieving the CO develops it: 3 = substantial (the CO is mainly about this outcome), 2 = moderate,
+1 = slight. Leave an outcome out when the link is weak or only generic. Use the CO's action verb and the topics it
+covers: recall and understanding COs rarely earn 3 on design, investigation or ethics outcomes; COs that apply, analyse,
+design or evaluate do. A CO normally maps to 2 to 5 outcomes, never more than 6; give 3 sparingly, only where the CO is
+clearly central. Use only the codes given. Follow the teacher's instruction if one is given.
+Reply with JSON only: {"map": [{"co": "CO1", "po": [{"p": "PO1", "w": 3}, {"p": "PSO2", "w": 2}]}]}`;
+
+export interface ArticulationInput {
+  cos: { code: string; statement: string; topics?: string[] }[];
+  pos: { code: string; statement: string }[];
+  instruction?: string;
+}
+
+export function buildArticulationPrompt(i: ArticulationInput): string {
+  const cos = i.cos
+    .map((c) => `${clean(c.code, 10)}: ${clean(c.statement, 300)}${c.topics?.length ? ` (topics: ${c.topics.slice(0, 8).map((t) => clean(t, 80)).join("; ")})` : ""}`)
+    .join("\n");
+  const pos = i.pos.map((p) => `${clean(p.code, 10)}: ${clean(p.statement, 260)}`).join("\n");
+  return [`COURSE OUTCOMES\n${cos}`, `PROGRAMME OUTCOMES AND PSOs\n${pos}`, i.instruction ? `TEACHER'S INSTRUCTION\n${clean(i.instruction, 600)}` : ""].filter(Boolean).join("\n\n");
+}
+
+/** Keep known codes and strengths 1–3; at most 6 outcomes per CO, strongest first. Returns CO code → PO code → strength. */
+export function normaliseArticulation(raw: unknown, coCodes: string[], poCodes: string[]): Record<string, Record<string, number>> {
+  const norm = (c: unknown) => String(c).toUpperCase().replace(/\s+/g, "");
+  const cos = new Map(coCodes.map((c) => [norm(c), c]));
+  const pos = new Map(poCodes.map((c) => [norm(c), c]));
+  const out: Record<string, Record<string, number>> = {};
+  const list = (raw as { map?: unknown })?.map;
+  if (!Array.isArray(list)) return out;
+  for (const e of list) {
+    const co = cos.get(norm((e as { co?: unknown })?.co));
+    if (!co) continue;
+    const given = (e as { po?: unknown })?.po;
+    const best = new Map<string, number>();
+    for (const item of Array.isArray(given) ? given : []) {
+      const o = item as { p?: unknown; w?: unknown };
+      const po = pos.get(norm(o?.p));
+      const w = Math.round(Number(o?.w));
+      if (!po || !Number.isFinite(w) || w < 1) continue;
+      best.set(po, Math.min(3, Math.max(best.get(po) ?? 0, w)));
+    }
+    const kept = [...best.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (kept.length) out[co] = { ...(out[co] ?? {}), ...Object.fromEntries(kept) };
+  }
+  return out;
+}
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -328,16 +378,28 @@ async function handler(req: Request): Promise<Response> {
   });
   if (!check.ok || (await check.json()) !== true) return json({ ok: false, error: "teachers_only" }, 403);
 
-  let body: { text?: string; courseCode?: string; courseTitle?: string; task?: string; topics?: CoMapInput["topics"]; cos?: CoMapInput["cos"]; instruction?: string };
+  let body: { text?: string; courseCode?: string; courseTitle?: string; task?: string; topics?: CoMapInput["topics"]; cos?: ArticulationInput["cos"]; pos?: ArticulationInput["pos"]; instruction?: string };
   try {
     body = await req.json();
   } catch {
     return json({ ok: false, error: "bad_request" }, 400);
   }
 
+  if (body.task === "map-articulation") {
+    const cos = (Array.isArray(body.cos) ? body.cos : []).slice(0, 20);
+    const pos = (Array.isArray(body.pos) ? body.pos : []).slice(0, 30);
+    if (!cos.length || !pos.length) return json({ ok: false, error: "bad_request" }, 400);
+    try {
+      const r = await askJson(ARTICULATION_PROMPT, buildArticulationPrompt({ cos, pos, instruction: body.instruction }));
+      return json({ ok: true, provider: r.provider, map: normaliseArticulation(r.raw, cos.map((c) => String(c.code)), pos.map((p) => String(p.code))) });
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? "ai_failed";
+      return json({ ok: false, error: code, detail: e instanceof Error ? e.message : String(e) }, code === "ai_not_configured" ? 503 : 502);
+    }
+  }
   if (body.task === "map-cos") {
     const topics = (Array.isArray(body.topics) ? body.topics : []).slice(0, 120);
-    const cos = (Array.isArray(body.cos) ? body.cos : []).slice(0, 20);
+    const cos = (Array.isArray(body.cos) ? body.cos : []).slice(0, 20) as CoMapInput["cos"];
     if (!topics.length || !cos.length) return json({ ok: false, error: "bad_request" }, 400);
     try {
       const r = await askJson(CO_MAP_PROMPT, buildCoMapPrompt({ topics, cos, instruction: body.instruction }));

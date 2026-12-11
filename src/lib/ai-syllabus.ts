@@ -101,6 +101,63 @@ export function syllabusToDrafts(s: StructuredSyllabus): { topics: TopicDraft[];
  * AI proposes which COs each topic serves (3.10.3). Returns topic id → CO ids; the teacher checks the
  * result and changes any of it by clicking the CO buttons.
  */
+/** Calls the syllabus-structure function for a task and turns its failures into a readable message. */
+async function invokeTask(body: Record<string, unknown>, what: string, tail: string): Promise<{ map?: unknown }> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error(`${what} needs the online system (Supabase is not configured).`);
+  const { data, error } = await supabase.functions.invoke("syllabus-structure", { body });
+  if (error) {
+    let code = "";
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === "function") code = ((await ctx.json()) as { error?: string }).error ?? "";
+    } catch {
+      /* ignore */
+    }
+    if (!code && /failed to send a request/i.test(error.message)) code = "function_unreachable";
+    if (code === "bad_request" || code === "text_too_short") code = "redeploy";
+    throw new Error(
+      code === "redeploy"
+        ? "The AI function is an older version. In Supabase, paste the latest supabase/functions/syllabus-structure/index.ts into the syllabus-structure function and deploy it again."
+        : (MESSAGES[code] ?? `${what} failed: ${error.message}`).replace("Use “Extract without AI” for now.", tail)
+    );
+  }
+  const r = data as { ok?: boolean; map?: unknown };
+  if (!r?.ok || !r.map) throw new Error("The old AI function does not know this task: deploy the latest syllabus-structure function (docs/AI_SETUP.md).");
+  return r;
+}
+
+/**
+ * AI proposes how strongly each CO addresses each PO and PSO (the course articulation matrix, 3.10.3),
+ * all in one call. Only the CO and outcome texts and the titles of each CO's topics are sent; no student
+ * data. Returns CO id → PO id → strength 1–3; the teacher checks the result and can undo it.
+ */
+export async function mapArticulationWithAI(
+  cos: { id: string; code: string; statement: string; topics?: string[] }[],
+  pos: { id: string; code: string; statement: string }[],
+  instruction = ""
+): Promise<Map<string, Map<string, 1 | 2 | 3>>> {
+  const r = await invokeTask(
+    { task: "map-articulation", cos: cos.map((c) => ({ code: c.code, statement: c.statement, topics: c.topics })), pos: pos.map((p) => ({ code: p.code, statement: p.statement })), instruction },
+    "AI articulation mapping",
+    "Fill the matrix by clicking."
+  );
+  const coByCode = new Map(cos.map((c) => [c.code, c.id]));
+  const poByCode = new Map(pos.map((p) => [p.code, p.id]));
+  const out = new Map<string, Map<string, 1 | 2 | 3>>();
+  for (const [coCode, row] of Object.entries(r.map as Record<string, Record<string, number>>)) {
+    const coId = coByCode.get(coCode);
+    if (!coId) continue;
+    const cells = new Map<string, 1 | 2 | 3>();
+    for (const [poCode, w] of Object.entries(row)) {
+      const poId = poByCode.get(poCode);
+      if (poId && w >= 1 && w <= 3) cells.set(poId, w as 1 | 2 | 3);
+    }
+    if (cells.size) out.set(coId, cells);
+  }
+  return out;
+}
+
 export async function mapCosWithAI(
   topics: { id: string; title: string; moduleName: string }[],
   cos: { id: string; code: string; statement: string }[],

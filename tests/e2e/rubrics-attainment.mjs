@@ -179,6 +179,13 @@ await step("attainment: load NBA's 11 POs, map COs, read CO and PO levels", asyn
   assert.match(await po1.innerText(), /PO1\s+\d\.\d\d/);
 });
 
+await step("Suggest with AI is offered on the articulation matrix and explains itself when the AI is not connected", async () => {
+  await page.getByRole("button", { name: "Suggest with AI" }).click();
+  await page.getByRole("alert").getByText(/needs the online system/).waitFor();
+  // The hand-made mapping is untouched.
+  assert.equal(await page.getByLabel("CO1 to PO1", { exact: true }).inputValue(), "3");
+});
+
 await step("action register offers entries only for COs below target", async () => {
   const co2 = page.locator('section[aria-labelledby="at-co"] tr', { has: page.getByText("CO2", { exact: true }) });
   const below = /Below target/.test(await co2.innerText());

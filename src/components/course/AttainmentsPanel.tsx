@@ -13,6 +13,7 @@ import {
 } from "@/lib/attainment";
 import { exitSurveySummary, setExitSurveyOpen, type ExitSurveySummary } from "@/lib/student-data";
 import { CoDiagnosisPanel } from "./CoDiagnosisPanel";
+import { mapArticulationWithAI } from "@/lib/ai-syllabus";
 import { diagnose, type CoDiagnosis } from "@/lib/co-diagnosis";
 import { NBA_POS_12, NBA_POS_GAPC4 } from "@/lib/outcomes";
 import { getSettings, putSettings, toCsv } from "@/lib/rubrics";
@@ -251,6 +252,9 @@ function PoResults({ report }: { report: ReturnType<typeof computeAttainment> })
 // Course articulation matrix (3.10.3)
 // ---------------------------------------------------------------------------
 function Matrix({ course, state, onUpdateState }: Props) {
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [undo, setUndo] = useState<CoPoMapping[] | null>(null);
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const pos = state.programOutcomes
     .filter((p) => p.courseId === course.id)
@@ -264,14 +268,61 @@ function Matrix({ course, state, onUpdateState }: Props) {
     onUpdateState({ ...state, coPoMappings: next });
   }
 
+  // One click: every CO against every PO and PSO. The proposal replaces this course's matrix at once;
+  // Undo brings the old one back.
+  async function suggest() {
+    setAiBusy(true);
+    setAiMsg(null);
+    try {
+      const withTopics = cos.map((c) => ({
+        id: c.id,
+        code: c.code,
+        statement: c.statement,
+        topics: state.topics.filter((t) => t.courseId === course.id && t.coIds.includes(c.id)).map((t) => t.title),
+      }));
+      const proposal = await mapArticulationWithAI(withTopics, pos);
+      if (proposal.size === 0) throw new Error("The AI returned no mapping. Try again, or fill the matrix by clicking.");
+      const keep = state.coPoMappings.filter((m) => m.courseId !== course.id);
+      const mine: CoPoMapping[] = [];
+      for (const [coId, row] of proposal) for (const [poId, strength] of row) mine.push({ courseId: course.id, coId, poId, strength });
+      setUndo(state.coPoMappings.filter((m) => m.courseId === course.id));
+      onUpdateState({ ...state, coPoMappings: [...keep, ...mine] });
+      setAiMsg({ ok: true, text: `The AI filled ${mine.length} cells for ${proposal.size} of ${cos.length} COs. Check them: change any cell, or Undo.` });
+    } catch (e) {
+      setAiMsg({ ok: false, text: e instanceof Error ? e.message : "The AI could not map the matrix." });
+    }
+    setAiBusy(false);
+  }
+  function undoSuggestion() {
+    if (!undo) return;
+    onUpdateState({ ...state, coPoMappings: [...state.coPoMappings.filter((m) => m.courseId !== course.id), ...undo] });
+    setUndo(null);
+    setAiMsg(null);
+  }
+
   return (
     <section aria-labelledby="at-cam" className="space-y-3">
-      <div>
-        <h2 id="at-cam" className={sectionTitle}>
-          Course articulation matrix
-        </h2>
-        <p className="mt-0.5 text-sm text-muted">How strongly each CO addresses each outcome: 1 slight, 2 moderate, 3 substantial. Leave blank if not addressed.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="at-cam" className={sectionTitle}>
+            Course articulation matrix
+          </h2>
+          <p className="mt-0.5 text-sm text-muted">How strongly each CO addresses each outcome: 1 slight, 2 moderate, 3 substantial. Leave blank if not addressed.</p>
+        </div>
+        <button type="button" onClick={() => void suggest()} disabled={aiBusy} className={secondaryBtn}>
+          {aiBusy ? "Asking the AI…" : "Suggest with AI"}
+        </button>
       </div>
+      {aiMsg && (
+        <p role={aiMsg.ok ? "status" : "alert"} className={`flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-sm ${aiMsg.ok ? "bg-sage-tint text-deep-sage" : "bg-peach-tint text-rose"}`}>
+          {aiMsg.text}
+          {aiMsg.ok && undo && (
+            <button type="button" onClick={undoSuggestion} className="font-bold underline">
+              Undo
+            </button>
+          )}
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="text-sm">
           <thead>
