@@ -1099,7 +1099,7 @@ RULES
 - Mix the levels: about 40% remember/understand, 40% apply (small calculations, choosing the right method, reading a figure described in the note), 20% analyse (why, what changes if, which is wrong).
 - Plausible wrong options: the common mistakes a student really makes. Never "all of the above" or "none of the above". Do not make the correct option always the longest. Spread the correct option across A, B, C and D.
 - Every question stands alone: do not refer to "the note", "the text", "Figure 2.3" or "above". Write any formula in plain text (for example H(z) = 1/(1 - a z^-1)).
-- Each question has two spare versions that test the SAME idea in a different way (different numbers, different wording, different angle), for a student who got it wrong the first time. A spare version must not be a copy with the options shuffled.
+- Each question has one spare version that tests the SAME idea in a different way (different numbers, different wording, different angle), for a student who got it wrong the first time. A spare version must not be a copy with the options shuffled.
 - The explanation is one or two sentences saying why the correct option is right.
 - Write in the language of the note.`;
 
@@ -1151,57 +1151,94 @@ export function checkMastery(raw: string, firstSlot: number, count: number): { o
   return { ok: true, qs: kept };
 }
 
+/** The note's own practice questions (the section "## Practice questions"), without their CO/BL tags. */
+export function practiceQuestions(md: string): string[] {
+  const m = md.match(/^##\s+Practice questions\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im);
+  if (!m) return [];
+  return m[1]!
+    .split("\n")
+    .map((l) => l.match(/^\s*\d+[.)]\s+(.+)$/)?.[1] ?? "")
+    .map((l) => l.replace(/\*\*\[[^\]]*\]\*\*/g, "").replace(/\[CO\d[^\]]*\]/g, "").trim())
+    .filter((l) => l.length > 8)
+    .slice(0, 8);
+}
+
+const STALE_MS = 6 * 60 * 1000;
+
 async function masteryTask(c: Ctx, b: { noteId: string; force: boolean }) {
-  const notes = await rest<{ id: string; draft_md: string; approved_md: string | null; topic_ids: string[]; recording_id: string | null }[]>(
+  const notes = await rest<{ id: string; draft_md: string; approved_md: string | null; topic_ids: string[] }[]>(
     c,
-    `class_notes?id=eq.${b.noteId}&course_id=eq.${c.courseId}&select=id,draft_md,approved_md,topic_ids,recording_id`
+    `class_notes?id=eq.${b.noteId}&course_id=eq.${c.courseId}&select=id,draft_md,approved_md,topic_ids`
   );
   const note = notes[0];
   if (!note) throw new AiError("not_found", "The class note was not found.");
   const md = (note.approved_md ?? note.draft_md).slice(0, 60000);
-  const [course, topics] = await Promise.all([courseInfo(c), topicTitles(c, note.topic_ids)]);
 
   const existing = await rest<{ id: string; status: string }[]>(c, `mastery_sets?class_note_id=eq.${note.id}&select=id,status`);
-  if (existing[0]?.status === "ready" && !b.force) return { ok: true, setId: existing[0].id, reused: true };
+  const had = existing[0];
+  if (had && had.status !== "failed" && !b.force) return { ok: true, setId: had.id, reused: true };
+  if (had) {
+    const started = await rest<{ id: string }[]>(c, `mastery_attempts?set_id=eq.${had.id}&select=id&limit=1`);
+    if (started.length) throw new AiError("students_started", "Students have already started this check, so its questions cannot be replaced. Switch it off instead.");
+  }
+
+  const [course, topics] = await Promise.all([courseInfo(c), topicTitles(c, note.topic_ids)]);
   const title = (topics.join(", ") || course.name || "Class note").slice(0, 200);
-  let setId = existing[0]?.id;
-  if (setId) {
-    await rest(c, `mastery_questions?set_id=eq.${setId}`, { method: "DELETE" });
-    await rest(c, `mastery_sets?id=eq.${setId}`, { method: "PATCH", body: JSON.stringify({ status: "generating", error: null, title, topic_ids: note.topic_ids.slice(0, 30), updated_at: new Date().toISOString() }) });
-  } else {
-    const made = await rest<{ id: string }[]>(c, "mastery_sets", {
-      method: "POST",
+  const now = new Date().toISOString();
+
+  // Only one run at a time per note: the row is taken by moving it to "generating"; a run that
+  // started more than a few minutes ago is treated as dead.
+  let setId: string;
+  if (had) {
+    const cutoff = encodeURIComponent(new Date(Date.now() - STALE_MS).toISOString());
+    const took = await rest<{ id: string }[]>(c, `mastery_sets?id=eq.${had.id}&or=(status.neq.generating,updated_at.lt.${cutoff})`, {
+      method: "PATCH",
       headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ course_id: c.courseId, class_note_id: note.id, topic_ids: note.topic_ids.slice(0, 30), title, status: "generating" }),
+      body: JSON.stringify({ status: "generating", error: null, title, topic_ids: note.topic_ids.slice(0, 30), updated_at: now }),
     });
-    setId = made[0]!.id;
+    if (!took.length) throw new AiError("busy", "The questions for this note are already being written. Wait a minute and refresh.");
+    setId = had.id;
+    await rest(c, `mastery_questions?set_id=eq.${setId}`, { method: "DELETE" });
+  } else {
+    try {
+      const made = await rest<{ id: string }[]>(c, "mastery_sets", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ course_id: c.courseId, class_note_id: note.id, topic_ids: note.topic_ids.slice(0, 30), title, status: "generating" }),
+      });
+      setId = made[0]!.id;
+    } catch (e) {
+      if (/db 409/.test(e instanceof Error ? e.message : "")) throw new AiError("busy", "The questions for this note are already being written. Wait a minute and refresh.");
+      throw e;
+    }
   }
 
   try {
-    const all: MasteryQ[] = [];
-    for (const [first, count] of [[1, 10], [11, 10]] as const) {
-      const p: Prompt = {
-        system: MASTERY_RULES,
-        parts: [
-          courseBlock(course.code, course.name, course.cos),
-          `CLASS NOTE\n${md}`,
-          `TASK\nWrite ${count} questions (numbered ${first} to ${first + count - 1}) that together cover the whole note, in the order the ideas appear. ${
-            first > 1 ? "Do not repeat the ideas already covered by questions 1 to 10: take the later and remaining parts of the note. " : "Take the first half of the note's ideas. "
-          }For each question give three versions of the same idea.\nReply only as JSON: {"questions":[{"versions":[{"text":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","bloom":2},{...second version...},{...third version...}]}]}. "correct" is the index 0 to 3 of the right option.`,
-        ],
-        json: true,
-        maxOutput: 14000,
-      };
-      const r = await ask(c, "mastery", p);
-      const checked = checkMastery(r.text, first, count);
-      if (!checked.ok) throw new AiError("ai_failed", checked.reason);
-      all.push(...checked.qs);
-    }
-    const rows = all.map((q) => ({ set_id: setId, slot: q.slot, variant: q.variant, text: q.text, options: q.options, correct_index: q.correct, explanation: q.explanation, bloom_level: q.bloom }));
-    await rest(c, "mastery_questions", { method: "POST", body: JSON.stringify(rows) });
-    const slotCount = new Set(all.filter((q) => q.variant === 0).map((q) => q.slot)).size;
-    await rest(c, `mastery_sets?id=eq.${setId}`, { method: "PATCH", body: JSON.stringify({ status: "ready", error: null, updated_at: new Date().toISOString() }) });
-    return { ok: true, setId, questions: slotCount, versions: all.length, title };
+    const own = practiceQuestions(md);
+    const p: Prompt = {
+      system: MASTERY_RULES,
+      parts: [
+        courseBlock(course.code, course.name, course.cos),
+        `CLASS NOTE\n${md}`,
+        `TASK\nWrite exactly 20 questions that together cover the whole note, in the order the ideas appear. ${
+          own.length
+            ? `The note already has ${own.length} practice question${own.length === 1 ? "" : "s"} that students saw. Turn each of them into one of the 20 (keep the idea; give it four options), as the first ${own.length} question${own.length === 1 ? "" : "s"}, then write the rest so all parts of the note are covered:\n${own.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n`
+            : ""
+        }For each question give two versions of the same idea: the question and one spare.\nReply only as JSON: {"questions":[{"versions":[{"text":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","bloom":2},{...the spare version...}]}]}. "correct" is the index 0 to 3 of the right option.`,
+      ],
+      json: true,
+      maxOutput: 16000,
+    };
+    const r = await ask(c, "mastery", p);
+    const checked = checkMastery(r.text, 1, 20);
+    if (!checked.ok) throw new AiError("ai_failed", checked.reason);
+    const rows = checked.qs.map((q) => ({ set_id: setId, slot: q.slot, variant: q.variant, text: q.text, options: q.options, correct_index: q.correct, explanation: q.explanation, bloom_level: q.bloom }));
+    // Saved so that a repeat of the same slot replaces it and never collides.
+    await rest(c, "mastery_questions?on_conflict=set_id,slot,variant", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(rows) });
+    const slotCount = new Set(checked.qs.filter((q) => q.variant === 0).map((q) => q.slot)).size;
+    // A new check waits as a draft until the teacher releases it to students.
+    await rest(c, `mastery_sets?id=eq.${setId}`, { method: "PATCH", body: JSON.stringify({ status: "draft", error: null, model: r.model, updated_at: new Date().toISOString() }) });
+    return { ok: true, setId, questions: slotCount, versions: checked.qs.length, title, fromNote: Math.min(own.length, slotCount) };
   } catch (e) {
     await rest(c, `mastery_sets?id=eq.${setId}`, {
       method: "PATCH",
@@ -1349,6 +1386,7 @@ async function handler(req: Request): Promise<Response> {
       : code === "paid_key_invalid" || code === "paid_quota" ? 402
       : code === "rate_limited" || code === "daily_limit" ? 429
       : code === "not_found" ? 404
+      : code === "busy" || code === "students_started" ? 409
       : code === "not_transcribed" || code === "empty_transcript" || code === "too_large" || code === "bad_audio" ? 422
       : 502;
     return json(

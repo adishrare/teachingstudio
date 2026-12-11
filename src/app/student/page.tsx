@@ -7,9 +7,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, ClipboardList, QrCode } from "lucide-react";
+import { BookOpen, ClipboardList, QrCode, Target } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
+import { myMasteryNotices, type MasteryNotice } from "@/lib/mastery";
 import { getSupabaseClient } from "@/lib/supabase";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
@@ -32,6 +33,7 @@ export default function StudentHomePage() {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [courses, setCourses] = useState<CourseRow[] | null>(null);
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [notices, setNotices] = useState<MasteryNotice[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,6 +63,7 @@ export default function StudentHomePage() {
       }
       setCourses((c.data ?? []) as CourseRow[]);
       setAssignments(((a.data as AssignmentRow[]) ?? []).filter((x) => x.state !== "draft"));
+      setNotices(await myMasteryNotices().catch(() => []));
     }
     void init();
   }, [router]);
@@ -70,6 +73,26 @@ export default function StudentHomePage() {
 
   return (
     <AppShell title="My courses" userName={user.fullName || user.email}>
+      {notices.length > 0 && (
+        <section aria-label="Mastery checks to take" className="mb-6 space-y-2">
+          {notices.map((n) => (
+            <Link
+              key={n.setId}
+              href={`/student/mastery/?course=${n.courseId}&set=${n.setId}`}
+              className="flex flex-wrap items-center gap-3 rounded-2xl border border-clay/40 bg-sand/30 px-4 py-3 shadow-xs hover:bg-sand/50"
+            >
+              <Target className="h-5 w-5 shrink-0 text-clay" aria-hidden />
+              <span className="min-w-0 flex-1 text-sm">
+                <strong>Mastery check: {n.title}</strong>
+                <span className="block text-xs text-muted">
+                  {n.courseCode} · {n.status === "in_progress" ? `${Math.round((n.correctCount * 100) / Math.max(1, n.total))}% right so far, round ${n.round}. Carry on.` : "Your teacher has asked you to take this. It opens the next topic."}
+                </span>
+              </span>
+              <span className="text-sm font-bold text-slate">{n.status === "in_progress" ? "Continue" : "Start"}</span>
+            </Link>
+          ))}
+        </section>
+      )}
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="space-y-3 lg:col-span-2">
           <h2 className="flex items-center gap-2 text-sm font-black">
