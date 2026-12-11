@@ -1,10 +1,10 @@
 "use client";
 
-/** A faint, repeated "name · date" over what a student reads, so a photo of the screen can be traced. It never takes clicks. */
-export function Watermark({ name }: { name: string }) {
+/** A faint, repeated line over what a student reads: the teacher's name and the date the material was uploaded or published. It never takes clicks. */
+export function Watermark({ label }: { label: string }) {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const label = `${name.slice(0, 40)} · ${new Date().toLocaleDateString("en-GB")}`;
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='360' height='220'><text x='20' y='120' transform='rotate(-24 180 110)' font-family='sans-serif' font-size='17' font-weight='600' fill='rgba(60,40,35,0.10)'>${esc(label)}</text></svg>`;
+  const text = label.slice(0, 70);
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='360' height='220'><text x='20' y='120' transform='rotate(-24 180 110)' font-family='sans-serif' font-size='17' font-weight='600' fill='rgba(60,40,35,0.10)'>${esc(text)}</text></svg>`;
   return (
     <div
       aria-hidden="true"

@@ -99,6 +99,7 @@ async function newPage() {
         extraTopics: [],
         items: [{ id: "mat1", kind: "file", title: "Animated slides", topicIds: ["tp1"], url: null, noteText: null, allowDownload: true, sortOrder: 0, opened: false, file: { storagePath: `${COURSE}/mat1/v1.pdf`, fileName: "slides.pdf", mimeType: "application/pdf", size: 1000 } }],
       });
+    if (p === "/rest/v1/rpc/my_material_credits") return send({ teacher: "Dr. Susovan Mandal", dates: { mat1: "2026-11-20" } });
     if (p === "/rest/v1/rpc/material_open" || p === "/rest/v1/rpc/my_note_figure_sources") return send(p.endsWith("sources") ? [] : null);
     if (p.startsWith("/storage/v1/object/") && p.endsWith("/mat1/v1.pdf"))
       return route.fulfill({ status: 200, contentType: "application/pdf", headers: { "access-control-allow-origin": "*" }, body: (await import("node:fs")).readFileSync(new URL("../fixtures/animated-slides.pdf", import.meta.url)) });
@@ -245,7 +246,7 @@ await step("Assignment results show marks, the teacher's comment, and 'not marke
   await page.getByText("not marked yet").waitFor();
 });
 
-await step("a PDF opens inside the app: animation plays, nothing to print or download, watermark on every page", async () => {
+await step("a PDF opens inside the app: animation plays, nothing to print or download, teacher name and date on every page", async () => {
   const page = await newPage();
   await page.goto(`${W}&section=materials`);
   await page.getByRole("button", { name: /Animated slides/ }).click();
@@ -256,7 +257,7 @@ await step("a PDF opens inside the app: animation plays, nothing to print or dow
   assert.equal(await dialog.getByRole("button", { name: /Download|Print/ }).count(), 0);
   assert.equal(await dialog.locator("iframe").count(), 0);
   assert.ok((await dialog.locator("[data-watermark]").count()) >= 1);
-  assert.match(await dialog.locator("[data-watermark]").first().evaluate((e) => decodeURIComponent(getComputedStyle(e).backgroundImage)), /Riya Sen/);
+  assert.match(await dialog.locator("[data-watermark]").first().evaluate((e) => decodeURIComponent(getComputedStyle(e).backgroundImage)), /Dr\. Susovan Mandal · 20\/11\/2026/);
   await page.keyboard.press("Control+p");
   await dialog.getByText(/Printing and saving are turned off/).waitFor();
   await dialog.getByRole("button", { name: "Animation" }).first().click();

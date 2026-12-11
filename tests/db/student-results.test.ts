@@ -166,6 +166,16 @@ d("Student results (migration 024)", () => {
     expect(await call(X, "my_note_figure_sources", [course])).toEqual([]);
   });
 
+  it("gives students the teacher's name and the upload date of visible materials only", async () => {
+    const vis = (await sql("insert into public.materials (course_id, kind, title, visibility, note_text) values ($1,'note','Visible note','visible','x') returning id", [course])).rows[0].id as string;
+    const hid = (await sql("insert into public.materials (course_id, kind, title, visibility, note_text) values ($1,'note','Hidden note','hidden','y') returning id", [course])).rows[0].id as string;
+    const c = (await call(S1, "my_material_credits", [course])) as { teacher: string; dates: Record<string, string> };
+    expect(c.teacher).toBe("Dr Teacher");
+    expect(c.dates[vis]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(c.dates[hid]).toBeUndefined();
+    await expect(call(X, "my_material_credits", [course])).rejects.toThrow(/not enrolled/);
+  });
+
   it("builds notifications and tracks what was seen", async () => {
     const n = (await call(S1, "my_notifications")) as { seenAt: string | null; items: { kind: string; title: string }[] };
     expect(n.seenAt).toBeNull();
