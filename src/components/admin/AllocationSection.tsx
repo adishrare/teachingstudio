@@ -1,0 +1,82 @@
+"use client";
+
+/** Who studies what, with whom (DA-10, DA-11): the students-by-subjects matrix, with gaps and possible duplicate records. */
+import { useEffect, useMemo, useState } from "react";
+import { Download } from "lucide-react";
+import { adminAllocation, allocationCsv, type Allocation } from "@/lib/admin";
+import { saveBlob } from "@/lib/material-storage";
+import { Empty, card, input, quiet } from "./ui";
+
+export function AllocationSection({ dept, year }: { dept: string; year: string | null }) {
+  const [a, setA] = useState<Allocation | null>(null);
+  const [sem, setSem] = useState("all");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setA(null);
+    adminAllocation(dept, year).then(setA).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [dept, year]);
+
+  const semesters = useMemo(() => [...new Set((a?.courses ?? []).map((c) => c.semester))].sort(), [a]);
+  const view = useMemo(() => {
+    if (!a) return null;
+    const courses = a.courses.filter((c) => sem === "all" || c.semester === sem);
+    const ids = new Set(courses.map((c) => c.courseId));
+    return { courses, students: a.students.filter((s) => s.courses.some((c) => ids.has(c))) };
+  }, [a, sem]);
+
+  if (error) return <p role="alert" className="rounded-lg bg-peach-tint p-3 text-sm text-rose">{error}</p>;
+  if (!a || !view) return <p className="text-sm text-muted">Loading…</p>;
+  const gaps = a.emptyCourses.length + a.teachersWithoutCourses.length + a.duplicates.length;
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1"><h2 className="text-xl font-bold">Allocation</h2><p className="mt-1 text-sm text-muted">Students (rows) by subjects (columns), with the teacher of each subject.</p></div>
+        <label className="text-xs font-bold">Semester
+          <select value={sem} onChange={(e) => setSem(e.target.value)} className={`${input} ml-2 font-normal`}>
+            <option value="all">All</option>
+            {semesters.map((s) => <option key={s} value={s}>{Number(s)}</option>)}
+          </select>
+        </label>
+        <button type="button" className={`${quiet} inline-flex items-center gap-2`} onClick={() => saveBlob(new Blob(["﻿", allocationCsv({ ...a, courses: view.courses, students: view.students })], { type: "text/csv;charset=utf-8" }), `Allocation ${dept} ${year ?? ""}.csv`.replace(/\s+/g, " "))}>
+          <Download className="h-4 w-4" aria-hidden /> Download for Excel
+        </button>
+      </div>
+      {gaps > 0 && (
+        <div className="rounded-xl border border-clay/40 bg-sand/40 p-4 text-sm">
+          <h3 className="font-bold">Needs attention</h3>
+          <ul className="mt-1 list-inside list-disc space-y-0.5">
+            {a.emptyCourses.map((c, i) => <li key={`e${i}`}>{c.code} {c.name}{c.section ? ` (${c.section})` : ""} by {c.teacher} has no students enrolled.</li>)}
+            {a.teachersWithoutCourses.map((t, i) => <li key={`t${i}`}>{t} has no course in this year.</li>)}
+            {a.duplicates.map((d) => <li key={d.roll}>Roll number <span className="uppercase">{d.roll}</span> appears with different emails ({d.emails.join(", ")}): check whether these are one student.</li>)}
+          </ul>
+        </div>
+      )}
+      {view.courses.length === 0 ? <Empty>No courses in this selection.</Empty> : (
+        <div className={`${card} max-h-[34rem] overflow-auto p-0`}>
+          <table className="min-w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr>
+                <th className="sticky left-0 top-0 z-20 border-b border-line bg-mist px-3 py-2 text-left text-xs">Student</th>
+                {view.courses.map((c) => (
+                  <th key={c.courseId} className="sticky top-0 z-10 min-w-28 border-b border-line bg-mist px-3 py-2 text-left align-bottom text-xs">
+                    <span className="block font-bold">{c.code}{c.section ? ` (${c.section})` : ""}</span>
+                    <span className="block font-normal text-muted">{c.teacher}</span>
+                    <span className="block font-normal text-muted">{c.students} students</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {view.students.map((s) => (
+                <tr key={s.roll} className="hover:bg-mist/60">
+                  <th scope="row" className="sticky left-0 border-b border-line bg-white px-3 py-1.5 text-left font-medium dark:bg-dark-card">{s.name}<span className="block text-[11px] font-normal uppercase text-muted">{s.roll}</span></th>
+                  {view.courses.map((c) => <td key={c.courseId} className="border-b border-line px-3 py-1.5 text-center">{s.courses.includes(c.courseId) ? <span aria-label="Enrolled" className="font-bold text-deep-sage">●</span> : <span className="text-line" aria-label="Not enrolled">·</span>}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

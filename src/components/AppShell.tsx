@@ -6,6 +6,8 @@ import Link from "next/link";
 import { AiJobsNotice } from "./AiJobsNotice";
 import { rememberTrashOrigin } from "@/lib/trash";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { myAdminAccess } from "@/lib/admin";
 import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User, Trash2 } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
 import { PasswordButton, PasswordPrompt } from "./PasswordPrompt";
@@ -17,6 +19,7 @@ export function AppShell({
   userName = "Faculty",
   student = false,
   guest = false,
+  homeHref,
   children,
 }: {
   title: string;
@@ -25,10 +28,18 @@ export function AppShell({
   student?: boolean;
   /** A guest collaborator's view: no Trash, no notifications, the brand goes to the collaborator home. */
   guest?: boolean;
+  /** Where the brand mark leads, when not the default for the view. */
+  homeHref?: string;
   children: React.ReactNode;
 }) {
   const { dark, toggleDark } = useTheme();
   const router = useRouter();
+  // Faculty who are also administrators get a link to the console (a web page; never shown to students or guests).
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    if (student || guest) return;
+    void myAdminAccess().then((a) => setIsAdmin(a.assignments.length > 0)).catch(() => undefined);
+  }, [student, guest]);
 
   const saveStatus = useSaveStatus();
   useUnsavedChangesGuard();
@@ -44,7 +55,7 @@ export function AppShell({
       <header className="sticky top-0 z-30 print:hidden border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href={guest ? "/collaborator/" : student ? "/student/" : "/dashboard/"} aria-label="EduLoom: back to the dashboard" className="rounded-xl">
+            <Link href={homeHref ?? (guest ? "/collaborator/" : student ? "/student/" : "/dashboard/")} aria-label="EduLoom: back to the dashboard" className="rounded-xl">
               <BrandMark size={40} />
             </Link>
             <div>
@@ -85,6 +96,11 @@ export function AppShell({
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
+            {isAdmin && (
+              <Link href="/admin/" className="hidden rounded-xl border border-line px-3 py-1.5 text-xs font-bold text-slate hover:bg-mist sm:inline-block dark:text-sky">
+                Administration
+              </Link>
+            )}
             {student && !guest && <NotificationBell />}
             {!student && !guest && (
               <Link
