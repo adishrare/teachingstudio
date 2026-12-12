@@ -2,23 +2,58 @@
 
 /** A student's own attendance: the percentage, each class, and the remarks the teacher made visible. */
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, ScanFace, XCircle } from "lucide-react";
 import { EmptyNote, PanelHeader } from "@/components/student/PanelHeader";
+import { faceDeleteMine, faceStatus, type FaceStatus } from "@/lib/selfie";
 import { attendanceSummary, myAttendance, type AttendanceRow } from "@/lib/student-data";
 
 export function AttendancePanel({ courseId }: { courseId: string }) {
   const [rows, setRows] = useState<AttendanceRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [face, setFace] = useState<FaceStatus | null>(null);
 
   useEffect(() => {
     myAttendance(courseId).then(setRows).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [courseId]);
+  useEffect(() => {
+    faceStatus().then(setFace).catch(() => setFace(null));
+  }, []);
 
   const sum = attendanceSummary(rows ?? []);
   const low = sum.held > 0 && sum.percent < 75;
   return (
     <div className="space-y-5">
       <PanelHeader title="Attendance" note="Every class recorded for you, with notes from your teacher." />
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-4 text-sm">
+        <ScanFace className="h-5 w-5 shrink-0" aria-hidden />
+        <p className="min-w-0 flex-1">
+          <span className="font-black">Selfie attendance.</span>{" "}
+          <span className="text-muted">
+            {!face || !face.enrolled
+              ? "Register your face once, then mark attendance with the code on the classroom screen."
+              : face.status === "pending"
+                ? "Registered. Waiting for your teacher to approve."
+                : face.status === "rejected"
+                  ? "Your teacher did not approve the registration. Speak to your teacher."
+                  : "Registered and approved."}
+          </span>
+        </p>
+        <Link href="/student/selfie/" className="rounded-xl bg-slate px-4 py-2 font-bold text-white">
+          {face?.enrolled && face.status === "approved" ? "Mark attendance" : face?.enrolled ? "Open" : "Register my face"}
+        </Link>
+        {face?.enrolled && (
+          <button
+            type="button"
+            className="font-bold underline"
+            onClick={() => {
+              if (window.confirm("Delete your registered face numbers? You can register again later.")) void faceDeleteMine().then(() => faceStatus().then(setFace));
+            }}
+          >
+            Delete my face data
+          </button>
+        )}
+      </div>
       {error && <p role="alert" className="rounded-xl bg-peach-tint px-4 py-3 text-sm text-rose">{error}</p>}
       {!error && rows === null && <p className="text-sm text-muted">Loading…</p>}
       {rows && rows.length === 0 && <EmptyNote>No class has been recorded for you in this course yet.</EmptyNote>}

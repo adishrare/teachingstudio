@@ -35,6 +35,14 @@ fs.copyFileSync(
   pub("tesseract", "lang", "eng.traineddata.gz")
 );
 
+// Face models for selfie attendance: the face finder, the 68-point landmarks (blink and head turn),
+// and the recognition network that makes the 128 face numbers. Only these three are copied.
+fs.rmSync(pub("face-models"), { recursive: true, force: true });
+fs.mkdirSync(pub("face-models"), { recursive: true });
+for (const n of ["tiny_face_detector_model", "face_landmark_68_tiny_model", "face_recognition_model"]) {
+  for (const f of [`${n}-weights_manifest.json`, `${n}.bin`]) fs.copyFileSync(nm("@vladmandic", "face-api", "model", f), pub("face-models", f));
+}
+
 // Old location used before this script existed
 fs.rmSync(pub("pdf.worker.min.mjs"), { force: true });
-console.log("Browser assets for PDF reading and OCR copied to public/pdfjs and public/tesseract.");
+console.log("Browser assets copied to public/pdfjs, public/tesseract and public/face-models.");
