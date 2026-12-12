@@ -76,7 +76,7 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
     return out;
   }, [plan]);
 
-  const type = course.courseType === "theory" ? "Theory" : course.courseType === "sessional" ? "Sessional (laboratory)" : "Integrated (theory + laboratory)";
+  const type = course.courseType === "theory" ? "Theory" : course.courseType === "sessional" ? "Sessional (laboratory)" : "Laboratory integrated (theory + laboratory)";
   const credits = [course.theoryCredits ? `${course.theoryCredits} theory` : "", course.labCredits ? `${course.labCredits} lab` : ""].filter(Boolean).join(" + ");
 
   return (
