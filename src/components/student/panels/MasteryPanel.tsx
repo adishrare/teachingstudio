@@ -4,7 +4,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Target } from "lucide-react";
-import { MasteryLeaderboard } from "@/components/mastery/MasteryLeaderboard";
 import { EmptyNote, PanelHeader } from "@/components/student/PanelHeader";
 import { percent, studentMastery, type StudentMasterySet } from "@/lib/mastery";
 
@@ -15,7 +14,7 @@ const STATUS: Record<StudentMasterySet["status"], string> = {
   forced: "Ended early",
 };
 
-export function MasteryPanel({ courseId, courseCode }: { courseId: string; courseCode: string }) {
+export function MasteryPanel({ courseId }: { courseId: string; courseCode?: string }) {
   const [sets, setSets] = useState<StudentMasterySet[] | null>(null);
   useEffect(() => {
     void studentMastery(courseId).then(setSets).catch(() => setSets([]));
@@ -45,7 +44,6 @@ export function MasteryPanel({ courseId, courseCode }: { courseId: string; cours
           );
         })}
       </section>
-      <MasteryLeaderboard courseId={courseId} courseCode={courseCode} />
     </div>
   );
 }

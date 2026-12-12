@@ -221,7 +221,19 @@ await step("Mastery check lists the check and the ranking", async () => {
   await page.goto(`${W}&section=mastery`);
   await page.getByText("Diodes").waitFor();
   await page.getByText("Continue").waitFor();
-  await page.getByText(/You are/).waitFor();
+  assert.equal(await page.getByRole("region", { name: /Mastery ranking/ }).count(), 0, "the ranking now lives on the home page");
+});
+
+await step("the leaderboard sits on the right of the course cards on the home page", async () => {
+  const page = await newPage();
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto(`${BASE}/student/`);
+  const board = page.getByRole("complementary", { name: "Leaderboard" });
+  await board.getByText(/You are/).waitFor();
+  const card = await page.getByRole("link", { name: /Analog Circuit/ }).boundingBox();
+  const side = await board.boundingBox();
+  assert.ok(side.x > card.x + card.width - 5, `leaderboard (x ${side.x}) is right of the course card (ends ${card.x + card.width})`);
+  assert.ok(side.y < card.y + 400, "level with the cards, not below them");
 });
 
 await step("live assessment: the phone shows only the buttons A to D, never the question or the class's answers", async () => {
