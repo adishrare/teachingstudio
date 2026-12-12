@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { correctShare, projectorTick, remainingMs, REVEAL_MS, revealSecondsLeft } from "../../src/lib/continuous-assessment";
+import { correctShare, optionShares, projectorTick, remainingMs, REVEAL_MS, revealSecondsLeft } from "../../src/lib/continuous-assessment";
 import type { CAResponse } from "../../src/lib/store";
 
 const open = (index: number, endsAt: number) => ({ state: "question_open" as const, currentQuestionIndex: index, questionEndsAtMs: endsAt });
@@ -10,11 +10,11 @@ describe("projector at time-up (CA-26)", () => {
   it("nothing happens before the time is up", () => {
     expect(projectorTick(open(0, 10_000), 3, 9_999, on)).toEqual({ type: "none" });
   });
-  it("at 0 the question closes; after 2 s of answer the next one opens", () => {
-    expect(REVEAL_MS).toBe(2000);
+  it("at 0 the question closes; after 3 s of answer the next one opens", () => {
+    expect(REVEAL_MS).toBe(3000);
     expect(projectorTick(open(0, 10_000), 3, 10_000, on)).toEqual({ type: "close" });
-    expect(projectorTick(closed(0), 3, 11_999, on, 10_000)).toEqual({ type: "none" });
-    expect(projectorTick(closed(0), 3, 12_000, on, 10_000)).toEqual({ type: "open", index: 1 });
+    expect(projectorTick(closed(0), 3, 12_999, on, 10_000)).toEqual({ type: "none" });
+    expect(projectorTick(closed(0), 3, 13_000, on, 10_000)).toEqual({ type: "open", index: 1 });
   });
   it("after the last question the session finishes", () => {
     expect(projectorTick(closed(2), 3, 15_000, on, 10_000)).toEqual({ type: "finish" });
@@ -38,6 +38,12 @@ describe("projector at time-up (CA-26)", () => {
     expect(revealSecondsLeft(16_000, 10_000, 5000)).toBe(0);
     expect(remainingMs(30_000, 12_500)).toBe(17_500);
     expect(remainingMs(undefined, 1)).toBe(0);
+  });
+  it("share of the class that chose each option", () => {
+    const r = (studentId: string, selectedOption: number | null, noResponse = false) =>
+      ({ sessionId: "s", questionId: "q", studentId, selectedOption, noResponse }) as CAResponse;
+    expect(optionShares([r("a", 1), r("b", 1), r("c", 0), r("d", null, true)], "s", "q", 4)).toEqual({ answered: 3, counts: [1, 2, 0, 0], pct: [33, 67, 0, 0] });
+    expect(optionShares([], "s", "q", 2).pct).toEqual([0, 0]);
   });
   it("share of those who answered that chose the correct option", () => {
     const r = (studentId: string, selectedOption: number | null, noResponse = false) =>

@@ -172,7 +172,9 @@ d("migrations, roles and live Continuous Assessment", () => {
     const live = (await rpc(student, "ca_live_state", [sessionId])) as Record<string, any>;
     expect(live.state).toBe("question_open");
     expect(live.verified).toBe(true);
-    expect(live.question.text).toContain("ROC");
+    expect(live.question).not.toHaveProperty("text");
+    expect(live.question).not.toHaveProperty("options");
+    expect(live.question.optionCount).toBe(4);
     expect(live.question).not.toHaveProperty("correctIndex");
     expect(JSON.stringify(live)).not.toContain("correct");
 
