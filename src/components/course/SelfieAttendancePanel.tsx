@@ -12,6 +12,10 @@ import { QRCodeSVG } from "qrcode.react";
 import { Check, Maximize2, Minimize2, Play, ScanFace, Square, X } from "lucide-react";
 import { useFullscreen } from "@/components/student/useFullscreen";
 import {
+  CAMPUS_ERRORS,
+  campusAdd,
+  campusList,
+  campusRemove,
   faceReview,
   faceRoster,
   presentIds,
@@ -22,6 +26,7 @@ import {
   roundToken,
   selfieDecide,
   selfieUrl,
+  type CampusInfo,
   type RosterRow,
   type RoundResults,
 } from "@/lib/selfie";
@@ -33,6 +38,82 @@ const STATUS_TEXT: Record<RosterRow["status"], string> = {
   approved: "Approved",
   rejected: "Rejected",
 };
+
+/** The institute network: saved once from the campus Wi-Fi; selfie attendance is refused from anywhere else. */
+function Networks({ onChange }: { onChange: (n: number) => void }) {
+  const [info, setInfo] = useState<CampusInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [label, setLabel] = useState("Institute Wi-Fi");
+  const [range, setRange] = useState("");
+  const load = useCallback(
+    () =>
+      campusList()
+        .then((i) => {
+          setInfo(i);
+          onChange(i.networks.length);
+        })
+        .catch((e) => setError(e instanceof Error ? e.message : String(e))),
+    [onChange],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function add(cidr: string | null) {
+    setError(null);
+    try {
+      const r = await campusAdd(label, cidr);
+      if (!r.ok) setError(CAMPUS_ERRORS[r.error ?? ""] ?? "Could not save.");
+      else {
+        setRange("");
+        await load();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return (
+    <section className="space-y-3 rounded-2xl border border-line p-4">
+      <h2 className="text-sm font-black">Institute network</h2>
+      <p className="text-xs text-muted">
+        Students can register a face and mark attendance only from these networks, so mobile data and home connections are refused. Save the network while you are connected to the institute Wi-Fi.
+        A web page cannot read the Wi-Fi name, so the check is on the public address of the connection. If your institute has several connections or its address changes, save each one.
+      </p>
+      {error && <p role="alert" className="rounded-xl bg-peach-tint px-3 py-2 text-xs text-rose">{error}</p>}
+      {info && (
+        <>
+          <p className="text-xs">
+            You are connecting from <span className="font-black">{info.myIp ?? "an unknown address"}</span>:{" "}
+            <span className={info.onCampus ? "font-bold text-deep-sage" : "font-bold text-rose"}>{info.onCampus ? "this is a saved institute network" : "not a saved institute network"}</span>
+          </p>
+          {info.networks.length > 0 && (
+            <ul className="divide-y divide-line text-sm">
+              {info.networks.map((n) => (
+                <li key={n.id} className="flex items-center gap-2 py-1.5">
+                  <span className="flex-1">
+                    <span className="font-bold">{n.label || "Network"}</span> <span className="text-xs text-muted">{n.cidr}</span>
+                  </span>
+                  <button type="button" onClick={() => campusRemove(n.id).then(load)} className="text-xs font-bold text-rose underline">
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Name for this network" className="rounded-lg border border-line px-2 py-1.5" />
+            <button type="button" onClick={() => add(null)} className="rounded-lg bg-slate px-3 py-1.5 font-bold text-white">
+              Save the network I am on now
+            </button>
+            <input value={range} onChange={(e) => setRange(e.target.value)} placeholder="or a range, e.g. 203.0.113.0/24" aria-label="Address range" className="rounded-lg border border-line px-2 py-1.5" />
+            <button type="button" disabled={!range.trim()} onClick={() => add(range.trim())} className="rounded-lg border border-line px-3 py-1.5 font-bold disabled:opacity-50">
+              Save range
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
 function Roster({ course }: { course: Course }) {
   const [rows, setRows] = useState<RosterRow[] | null>(null);
@@ -163,6 +244,7 @@ export function SelfieAttendancePanel({ course, state, onUpdateState }: { course
   const [results, setResults] = useState<RoundResults | null>(null);
   const [showCode, setShowCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [networks, setNetworks] = useState<number | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const sessionRef = useRef(sessionId);
@@ -236,6 +318,7 @@ export function SelfieAttendancePanel({ course, state, onUpdateState }: { course
     if (!s) return setError("Add an attendance column first (on the Attendance tab), then choose it here.");
     try {
       const r = await roundStart(course.id, `${s.sessionDate} ${s.sessionTime}`);
+      if (!r.id) return setError(r.error === "network_not_set" ? "Save the institute network first (below), from the institute Wi-Fi." : "Could not start.");
       try {
         window.sessionStorage.setItem(`${key}_${r.id}`, sessionId);
       } catch {
@@ -298,7 +381,7 @@ export function SelfieAttendancePanel({ course, state, onUpdateState }: { course
             ))}
           </select>
           {!round ? (
-            <button type="button" onClick={start} disabled={!sessionId} className="inline-flex items-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+            <button type="button" onClick={start} disabled={!sessionId || networks === 0} className="inline-flex items-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
               <Play className="h-3 w-3" aria-hidden /> Start
             </button>
           ) : (
@@ -337,6 +420,7 @@ export function SelfieAttendancePanel({ course, state, onUpdateState }: { course
           </div>
         )}
       </section>
+      <Networks onChange={setNetworks} />
       <Roster course={course} />
     </div>
   );

@@ -85,6 +85,7 @@ export const selfieSubmit = (checkin: string, embedding: number[]) =>
   rpc<Verdict>("selfie_submit", { p_checkin: checkin, p_embedding: embedding });
 
 export const SELFIE_ERRORS: Record<string, string> = {
+  off_campus: "Selfie attendance works only on the institute Wi-Fi or network. Connect to it (turn off mobile data and any VPN) and try again.",
   not_a_student: "Only students enrolled by a teacher can register a face.",
   consent_needed: "You need to agree before your face can be registered.",
   bad_face_data: "The face could not be read. Try again in better light.",
@@ -137,7 +138,7 @@ export interface RoundResults {
   approved: number;
   checkins: RoundCheckin[];
 }
-export const roundStart = (course: string, title: string) => rpc<{ id: string }>("selfie_round_start", { p_course: course, p_title: title });
+export const roundStart = (course: string, title: string) => rpc<{ id?: string; error?: string }>("selfie_round_start", { p_course: course, p_title: title });
 export const roundEnd = (round: string) => rpc<{ ok: boolean }>("selfie_round_end", { p_round: round });
 export const roundToken = (round: string) =>
   rpc<{ closed?: boolean; token?: string; rotationSec?: number; expiresInMs?: number }>("selfie_round_token", { p_round: round });
@@ -148,3 +149,26 @@ export const selfieDecide = (checkin: string, accept: boolean) => rpc<{ ok: bool
 /** Students who count as present from a round's results. */
 export const presentIds = (r: RoundResults): Set<string> =>
   new Set(r.checkins.filter((c) => c.status === "matched" || c.status === "accepted").map((c) => c.studentId));
+
+// ---- institute network ---------------------------------------------------------------------------
+
+export interface CampusNetwork {
+  id: string;
+  label: string;
+  cidr: string;
+}
+export interface CampusInfo {
+  myIp: string | null;
+  onCampus: boolean;
+  networks: CampusNetwork[];
+}
+export const campusList = () => rpc<CampusInfo>("campus_list");
+export const campusAdd = (label: string, cidr: string | null) => rpc<{ ok: boolean; error?: string }>("campus_add", { p_label: label, p_cidr: cidr });
+export const campusRemove = (id: string) => rpc<{ ok: boolean }>("campus_remove", { p_id: id });
+export const campusCheck = () => rpc<{ onCampus: boolean }>("campus_check");
+
+export const CAMPUS_ERRORS: Record<string, string> = {
+  no_address: "The server could not see your network address. Try again.",
+  bad_range: "That is not a valid address range. Use a form like 203.0.113.0/24.",
+  range_too_wide: "That range is too wide to be one institute network. Use a narrower one.",
+};

@@ -33,7 +33,7 @@ describe("SEC-16, SEC-17, SEC-19, SEC-30 Security Verification (All Migrations)"
     // Server-only tables: RLS on, no policies, no grants — reachable only through SECURITY DEFINER functions.
     const FORUM = ["forum_posts", "forum_replies", "forum_reactions", "forum_markups", "forum_reports", "forum_deletions", "forum_reads"];
     // Face data and selfie rounds are never readable by a client: only the guarded functions of migration 032.
-    const FACE = ["face_enrolments", "selfie_rounds", "selfie_checkins"];
+    const FACE = ["face_enrolments", "selfie_rounds", "selfie_checkins", "campus_networks"];
     const SERVER_ONLY = new Set(["ca_secrets", ...FORUM, ...FACE]);
     for (const t of FACE) {
       expect(combinedSql, `RLS must be on for public.${t}`).toMatch(new RegExp(`alter table public\\.${t} enable row level security`, "i"));
