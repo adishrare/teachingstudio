@@ -10,6 +10,29 @@ import { rememberNextFromUrl, takeNextPath } from "@/lib/workspace";
 import { otpEmailSchema } from "@/lib/validation";
 import { setDemoSession } from "@/lib/store";
 import { authErrorFromUrl, friendlyAuthError } from "@/lib/auth-errors";
+import { Captcha } from "@/components/Captcha";
+import { CodeStep } from "@/components/security/CodeStep";
+import { captchaEnabled, captchaOption, isCaptchaError } from "@/lib/captcha";
+import { HAS_PASSWORD_KEY, needsCode, waitAfterFailures } from "@/lib/teacher-auth";
+
+const FAIL_KEY = "ts_login_failures";
+function readFailures(): { n: number; at: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(FAIL_KEY) ?? "null") as { n: number; at: number } | null;
+    if (v && typeof v.n === "number" && typeof v.at === "number" && Date.now() - v.at < 60 * 60 * 1000) return v;
+  } catch {
+    /* storage unavailable */
+  }
+  return { n: 0, at: 0 };
+}
+function writeFailures(v: { n: number; at: number } | null) {
+  try {
+    if (v) localStorage.setItem(FAIL_KEY, JSON.stringify(v));
+    else localStorage.removeItem(FAIL_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -21,6 +44,46 @@ export default function LoginPage() {
   const [consentChecked, setConsentChecked] = useState(true);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const [codeStep, setCodeStep] = useState(false);
+  const [waitSeconds, setWaitSeconds] = useState(0);
+
+  // Teachers who already set a password see that tab first; after a few wrong passwords the button waits.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(HAS_PASSWORD_KEY) === "1") setMode("password");
+    } catch {
+      /* storage unavailable */
+    }
+    const f = readFailures();
+    const left = Math.ceil((f.at + waitAfterFailures(f.n) * 1000 - Date.now()) / 1000);
+    if (left > 0) setWaitSeconds(left);
+  }, []);
+  useEffect(() => {
+    if (waitSeconds <= 0) return;
+    const t = setTimeout(() => setWaitSeconds((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [waitSeconds]);
+
+  const needsCaptcha = captchaEnabled && !captcha;
+  // Each sign-in attempt uses up the check: ask for a fresh one.
+  function renewCaptcha() {
+    setCaptcha(null);
+    setCaptchaReset((n) => n + 1);
+  }
+
+  /** After the first step succeeds: ask for the authenticator code if the account has one, else go on. */
+  async function afterSignIn() {
+    const supabase = getSupabaseClient();
+    const { data } = (await supabase?.auth.mfa.getAuthenticatorAssuranceLevel()) ?? { data: null };
+    if (needsCode(data)) {
+      setCodeStep(true);
+      setLoading(false);
+      return;
+    }
+    router.push(takeNextPath() ?? "/dashboard/");
+  }
 
   // A failed Google sign-in or email link comes back with its reason in the address: show it.
   useEffect(() => {
@@ -81,11 +144,15 @@ export default function LoginPage() {
         options: {
           shouldCreateUser: false,
           emailRedirectTo: `${window.location.origin}/dashboard/`,
+          ...captchaOption(captcha),
         },
       });
+      renewCaptcha();
       // SEC-12: Always show the same generic message so unregistered vs registered emails cannot be discovered.
       // With shouldCreateUser: false, Supabase does not create accounts or send OTPs to unregistered emails.
-      if (error && error.status === 429) {
+      if (error && isCaptchaError(error)) {
+        setMessage({ type: "err", text: "The security check did not pass. Please try again." });
+      } else if (error && error.status === 429) {
         setMessage({ type: "err", text: "Too many OTP requests. Please wait a few minutes and try again." });
       } else {
         setOtpSent(true);
@@ -112,7 +179,8 @@ export default function LoginPage() {
       if (error) {
         setMessage({ type: "err", text: "Invalid or expired OTP. Please try again." });
       } else {
-        router.push(takeNextPath() ?? "/dashboard/");
+        await afterSignIn();
+        return;
       }
     }
     setLoading(false);
@@ -131,18 +199,41 @@ export default function LoginPage() {
       setMessage({ type: "err", text: "Supabase is not configured yet. Use Local Pilot Preview below." });
       return;
     }
+    if (waitSeconds > 0) return;
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
+      options: captchaOption(captcha),
     });
+    renewCaptcha();
     if (error) {
-      // SEC-12: Same generic message for wrong email or wrong password
-      setMessage({ type: "err", text: "Invalid email or password." });
       setLoading(false);
+      if (isCaptchaError(error)) {
+        setMessage({ type: "err", text: "The security check did not pass. Please try again." });
+        return;
+      }
+      // SEC-12: Same generic message for wrong email or wrong password
+      const prev = readFailures();
+      const next = { n: prev.n + 1, at: Date.now() };
+      writeFailures(next);
+      const wait = waitAfterFailures(next.n);
+      if (wait > 0) setWaitSeconds(wait);
+      setMessage({
+        type: "err",
+        text: wait > 0
+          ? `Invalid email or password. For safety, please wait ${wait} seconds before trying again, or sign in with a one-time code.`
+          : "Invalid email or password.",
+      });
       return;
     }
-    router.push(takeNextPath() ?? "/dashboard/");
+    writeFailures(null);
+    try {
+      localStorage.setItem(HAS_PASSWORD_KEY, "1");
+    } catch {
+      /* storage unavailable */
+    }
+    await afterSignIn();
   }
 
   function handleLocalPreviewLogin() {
@@ -166,9 +257,21 @@ export default function LoginPage() {
         <div className="rounded-2xl bg-white p-7 shadow-xs dark:bg-dark-card">
           <h1 className="text-2xl font-black">Sign in to EduLoom</h1>
           <p className="mt-1 text-xs text-muted dark:text-dark-text/80">
-            Sign in with the email address your institute gave you
+            Sign in with the email address you registered with
           </p>
 
+          {codeStep ? (
+            <div className="mt-5">
+              <CodeStep
+                onDone={() => router.push(takeNextPath() ?? "/dashboard/")}
+                onCancel={() => {
+                  void getSupabaseClient()?.auth.signOut();
+                  setCodeStep(false);
+                }}
+              />
+            </div>
+          ) : (
+            <>
           <button
             type="button"
             disabled={loading}
@@ -204,11 +307,11 @@ export default function LoginPage() {
           {mode === "otp" ? (
             <form onSubmit={handleOtpSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold mb-1">Institute email</label>
+                <label className="block text-xs font-bold mb-1">Email</label>
                 <input
                   type="email"
                   required
-                  placeholder="name@institute.edu.in"
+                  placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-sm dark:border-dark-bg dark:bg-dark-bg"
@@ -230,9 +333,10 @@ export default function LoginPage() {
                   />
                 </div>
               )}
+              {!otpSent && <Captcha onToken={setCaptcha} resetKey={captchaReset} />}
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || (!otpSent && needsCaptcha)}
                 className="w-full rounded-xl bg-sage px-4 py-2.5 text-sm font-bold text-ink transition hover:opacity-95 disabled:opacity-60"
               >
                 {otpSent ? "Verify 6-digit OTP" : "Send 6-digit OTP"}
@@ -241,11 +345,11 @@ export default function LoginPage() {
           ) : (
             <form onSubmit={handlePasswordSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold mb-1">Institute email</label>
+                <label className="block text-xs font-bold mb-1">Email</label>
                 <input
                   type="email"
                   required
-                  placeholder="name@institute.edu.in"
+                  placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-sm dark:border-dark-bg dark:bg-dark-bg"
@@ -262,12 +366,13 @@ export default function LoginPage() {
                   className="w-full rounded-xl border border-mist bg-mist/40 px-3 py-2 text-sm dark:border-dark-bg dark:bg-dark-bg"
                 />
               </div>
+              <Captcha onToken={setCaptcha} resetKey={captchaReset} />
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || needsCaptcha || waitSeconds > 0}
                 className="w-full rounded-xl bg-sage px-4 py-2.5 text-sm font-bold text-ink transition hover:opacity-95 disabled:opacity-60"
               >
-                Sign in
+                {waitSeconds > 0 ? `Wait ${waitSeconds} s` : "Sign in"}
               </button>
             </form>
           )}
@@ -277,7 +382,17 @@ export default function LoginPage() {
             </p>
           )}
 
+            </>
+          )}
+
           <p className="mt-4 text-xs text-muted">
+            New teacher?{" "}
+            <Link href="/register/" className="font-bold text-slate underline dark:text-sky">
+              Register with your email
+            </Link>
+          </p>
+
+          <p className="mt-2 text-xs text-muted">
             New student?{" "}
             <Link href="/student-signup/" className="font-bold text-slate underline dark:text-sky">
               Register with your roll numbers
