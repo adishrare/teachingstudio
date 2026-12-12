@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { MasteryLeaderboard } from "@/components/mastery/MasteryLeaderboard";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BookOpen, ClipboardList, QrCode, Target } from "lucide-react";
 import { StudentShell } from "@/components/student/StudentShell";
@@ -129,7 +130,8 @@ export default function StudentHomePage() {
           </section>
         ) : null;
       })()}
-      <section aria-label="My courses">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+      <section aria-label="My courses" className="order-2 min-w-0 lg:col-start-1 lg:row-start-1">
         <h2 className="mb-3 flex items-center gap-2 text-sm font-black">
           <BookOpen className="h-4 w-4 text-slate" /> My courses
         </h2>
@@ -138,7 +140,7 @@ export default function StudentHomePage() {
             You are not enrolled in any course yet. Your teacher adds you using your institute email ({user.email}).
           </p>
         )}
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-4 sm:grid-cols-2">
           {courses.map((c) => {
             const list = assignments.filter((a) => a.courseId === c.id && a.state === "open" && a.dueAt && new Date(a.dueAt).getTime() > Date.now());
             const checks = notices.filter((n) => n.courseId === c.id).length;
@@ -191,6 +193,14 @@ export default function StudentHomePage() {
           })}
         </ul>
       </section>
+      {courses.length > 0 && (
+        <aside aria-label="Leaderboard" className="order-1 mb-6 space-y-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4 lg:mb-0">
+          {courses.map((c) => (
+            <MasteryLeaderboard key={c.id} courseId={c.id} courseCode={c.code} compact />
+          ))}
+        </aside>
+      )}
+      </div>
       <p className="mt-6 flex items-start gap-2 text-xs text-muted">
         <QrCode className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         In a live assessment, scan the QR code your teacher shows on the screen. Stay in the app until you have answered.

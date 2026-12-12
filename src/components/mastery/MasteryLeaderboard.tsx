@@ -30,7 +30,7 @@ function Badges({ row }: { row: Pick<BoardRow, "gold" | "diamond" | "mastery"> }
   );
 }
 
-export function MasteryLeaderboard({ courseId, courseCode }: { courseId: string; courseCode: string }) {
+export function MasteryLeaderboard({ courseId, courseCode, compact = false }: { courseId: string; courseCode: string; compact?: boolean }) {
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [all, setAll] = useState(false);
 
@@ -45,18 +45,18 @@ export function MasteryLeaderboard({ courseId, courseCode }: { courseId: string;
   const days = board.leaderSince ? Math.floor((Date.now() - new Date(board.leaderSince).getTime()) / 86400000) : 0;
 
   return (
-    <section aria-label={`Mastery ranking for ${courseCode}`} className="rounded-2xl border border-line bg-white p-5 dark:bg-dark-card">
+    <section aria-label={`Mastery ranking for ${courseCode}`} data-compact={compact ? "true" : undefined} className={`rounded-2xl border border-line bg-white dark:bg-dark-card ${compact ? "p-4" : "p-5"}`}>
       <div className="flex flex-wrap items-center gap-3">
         <Trophy className="h-5 w-5 text-clay" aria-hidden />
-        <h2 className="text-base font-bold">Mastery ranking · {courseCode}</h2>
+        <h2 className="text-base font-bold">{compact ? "Leaderboard" : "Mastery ranking"} · {courseCode}</h2>
         {me && (
-          <p className="ml-auto text-sm">
+          <p className={`text-sm ${compact ? "w-full" : "ml-auto"}`}>
             {me.rank ? (
               <>
                 You are <strong>#{me.rank}</strong> of {ranked} · {me.points} points
               </>
             ) : (
-              <span className="text-muted">Finish a Mastery check to get a rank.</span>
+              <span className="text-muted">Answer a Mastery check question to get on the board.</span>
             )}
           </p>
         )}
@@ -64,18 +64,18 @@ export function MasteryLeaderboard({ courseId, courseCode }: { courseId: string;
       {board.leaderSince && days >= 1 && <p className="mt-1 text-xs text-muted">The student in first place has held it for {days} {days === 1 ? "day" : "days"}. A week earns a gold badge, two weeks a diamond, a month a mastery badge.</p>}
       <ol className="mt-4 space-y-2">
         {shown.map((r, i) => (
-          <li key={`${r.label}-${i}`} className={`flex items-center gap-3 rounded-lg px-2 py-1.5 ${r.me ? "bg-sand/40 ring-1 ring-clay/40" : ""}`}>
+          <li key={`${r.label}-${i}`} className={`flex items-center ${compact ? "gap-2" : "gap-3"} rounded-lg px-2 py-1.5 ${r.me ? "bg-sand/40 ring-1 ring-clay/40" : ""}`}>
             <span className="w-7 shrink-0 text-right text-sm font-bold tabular-nums">{r.rank ?? "–"}</span>
-            <span className="w-32 shrink-0 truncate text-sm font-medium">
+            <span className={`${compact ? "w-24" : "w-32"} shrink-0 truncate text-sm font-medium`}>
               {r.label}
               {r.me && <span className="ml-1 text-xs text-clay"> (you)</span>}
             </span>
             <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-mist" role="progressbar" aria-valuenow={r.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${r.label} completion`}>
               <div className="h-full rounded-full bg-slate" style={{ width: `${r.progress}%` }} />
             </div>
-            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted">{r.progress}%</span>
-            <span className="w-14 shrink-0 text-right text-xs font-semibold tabular-nums">{r.points} pts</span>
-            <Badges row={r} />
+            {!compact && <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted">{r.progress}%</span>}
+            <span className={`${compact ? "w-12" : "w-14"} shrink-0 text-right text-xs font-semibold tabular-nums`}>{r.points} pts</span>
+            {!compact && <Badges row={r} />}
           </li>
         ))}
       </ol>
