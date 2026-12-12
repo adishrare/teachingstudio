@@ -37,10 +37,11 @@ export function AppShell({
 }) {
   const { dark, toggleDark } = useTheme();
   const router = useRouter();
-  // Faculty who are also administrators get a link to the console (a web page; never shown to students or guests).
+  // Anyone with an administrator appointment gets a link to the console (a web page; never shown to guests).
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
-    if (student || guest) return;
+    // Students' accounts are checked too: an administrator whose account began as a student still needs the link.
+    if (guest) return;
     void myAdminAccess().then((a) => setIsAdmin(a.assignments.length > 0)).catch(() => undefined);
   }, [student, guest]);
 
