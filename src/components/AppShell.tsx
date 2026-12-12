@@ -11,6 +11,9 @@ import { myAdminAccess } from "@/lib/admin";
 import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User, Trash2 } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
 import { PasswordButton, PasswordPrompt } from "./PasswordPrompt";
+import { SecurityButton, SecurityPanel } from "./security/SecurityPanel";
+import { AppLock } from "./security/AppLock";
+import { MfaGuard } from "./security/MfaGuard";
 import { clearSessionAndCache } from "@/lib/store";
 import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib/workspace";
 
@@ -131,6 +134,7 @@ export function AppShell({
             )}
 
             <PasswordButton />
+            {!guest && <SecurityButton />}
 
             <button
               type="button"
@@ -144,8 +148,10 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</div>
+      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6"><MfaGuard onSignOut={handleSignOut}>{children}</MfaGuard></div>
       <PasswordPrompt />
+      <SecurityPanel onSignedOutEverywhere={() => { clearSessionAndCache(); router.push("/login/"); }} />
+      <AppLock onSignOut={handleSignOut} />
       <AiJobsNotice />
     </div>
   );

@@ -225,3 +225,17 @@ Migration `018_class_presentation.sql` adds four columns to `lecture_recordings`
 again. Without it, classes can still be presented, recorded and ended, but the slide timeline is not
 kept, so the class note cannot tell which slide was on the screen. Then redeploy the **class-notes**
 Edge Function.
+
+## Teacher registration for teachers anywhere (migration 036)
+
+1. Run `supabase/migrations/036_teacher_signup.sql` in the SQL Editor (after 035).
+2. **Switch registration on when you are ready to launch.** It is off by default, so the pilot behaves as before (institute emails only):
+   `update public.app_settings set value = 'true'::jsonb where key = 'open_teacher_signup';`
+   Switch it off again with `'false'`. Existing accounts are not affected either way.
+3. **Bot check (strongly recommended before opening registration).** Create a free Cloudflare Turnstile widget, then:
+   - Supabase, Authentication, Attack Protection: turn on CAPTCHA, choose Turnstile, paste the **secret** key there.
+   - Vercel, Environment Variables: add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the **site** key, which is public) and redeploy.
+   Turn both on together: if Supabase checks the CAPTCHA but the site has no key, nobody can sign in.
+4. **Authenticator-app two-step.** Supabase, Authentication, Multi-Factor: make sure TOTP is enabled. Teachers switch it on themselves from the *Security* button in the top bar. Once a teacher has it on, the database itself refuses teaching data to a session that did not pass the code step.
+5. **Email template.** The "Magic Link" and "Confirm signup" emails must show the 6-digit code (`{{ .Token }}`), as for the existing code sign-in.
+6. Self-registered teachers are listed in `public.teacher_registrations` (name, institution, country, when). `verified_at` is empty until you decide how you want to verify teachers.
