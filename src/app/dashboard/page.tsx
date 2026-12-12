@@ -1,5 +1,7 @@
 "use client";
 
+import { getSupabaseClient } from "@/lib/supabase";
+import { myAdminAccess } from "@/lib/admin";
 import { authErrorQuery } from "@/lib/auth-errors";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -95,6 +97,14 @@ export default function DashboardPage() {
       } catch (e) {
         setLoadError(e instanceof Error ? e.message : String(e));
         return;
+      }
+      if (loaded.courses.length === 0 && getSupabaseClient()) {
+        // An administrator with no courses of their own goes straight to the console.
+        const a = await myAdminAccess().catch(() => null);
+        if (a && a.assignments.length > 0) {
+          router.replace("/admin/");
+          return;
+        }
       }
       setState(loaded);
       setSelectedYearId(loaded.academicYears[0]?.id ?? "");

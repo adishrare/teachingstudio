@@ -1,0 +1,123 @@
+/**
+ * Department admin console (DPR 4.4): client side of migration 035. Every call goes to a database function that
+ * checks the caller's admin assignment, two-step session and department; an answer {denied: "..."} becomes an Error.
+ * The console is a web page only: it is not part of any app-store package (see isNativeShell).
+ */
+import { getSupabaseClient } from "./supabase";
+import { sanitizeCsvCell } from "./sanitize";
+
+export const ADMIN_IDLE_MS = 30 * 60 * 1000; // DA-3
+
+export type LearnerStatus = "slow" | "fast" | "none" | "unclassified";
+
+const DENIED: Record<string, string> = {
+  signin: "Please sign in again.",
+  not_admin: "This account has no administrator access, or the access has ended.",
+  two_step: "Two-step verification is needed before the console opens.",
+  department: "You do not administer that department.",
+  not_allowed: "Only the head of the department or the institute admin can do this.",
+  not_found: "That record was not found in this department.",
+};
+
+async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error("EduLoom is not connected to its database in this preview.");
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  const d = data as { denied?: string } | null;
+  if (d && typeof d === "object" && !Array.isArray(d) && typeof d.denied === "string") throw new Error(DENIED[d.denied] ?? "Not allowed.");
+  return data as T;
+}
+
+export interface AdminAccess {
+  twoStep: boolean;
+  instituteAdmin: boolean;
+  departments: string[];
+  assignments: { role: "institute_admin" | "dept_admin" | "authorised_admin"; department: string | null; validTo: string | null }[];
+}
+export const ROLE_LABEL = { institute_admin: "Institute admin", dept_admin: "Head of department", authorised_admin: "Authorised admin" } as const;
+
+export const myAdminAccess = () => rpc<AdminAccess>("adm_my_access");
+export const adminYears = (dept: string) => rpc<string[]>("adm_years", { p_dept: dept });
+
+export interface Overview {
+  teachers: number; teachersInDepartment: number; courses: number; students: number; slow: number; fast: number; unclassified: number;
+  lowAttendance: number; emptyCourses: number;
+  settings: { department: string; slow_percentile: number; fast_percentile: number; min_subjects: number };
+}
+export const adminOverview = (dept: string, year: string | null) => rpc<Overview>("adm_overview", { p_dept: dept, p_year: year });
+
+export interface StudentRow { roll: string; name: string; email: string; subjects: number; combined: number | null; attendance: number | null; status: LearnerStatus; slowSubjects: number }
+export const adminStudents = (dept: string, year: string | null) => rpc<StudentRow[]>("adm_students", { p_dept: dept, p_year: year });
+
+export interface SubjectRow {
+  courseId: string; code: string; name: string; type: string; section: string | null; semester: number; year: string; teacher: string; classSize: number;
+  attendance: number | null; tests: number | null; assignments: number | null; percentile: number | null;
+}
+export interface StudentDetail { roll: string; name: string; email: string; status: LearnerStatus; combined: number | null; attendance: number | null; scored: number; slowSubjects: number; subjects: SubjectRow[] }
+export const adminStudent = (dept: string, year: string | null, roll: string) => rpc<StudentDetail>("adm_student", { p_dept: dept, p_year: year, p_roll: roll });
+
+export interface TeacherRow { id: string; name: string; email: string; courses: number; students: number }
+export const adminTeachers = (dept: string, year: string | null) => rpc<TeacherRow[]>("adm_teachers", { p_dept: dept, p_year: year });
+export interface TeacherCourse {
+  courseId: string; code: string; name: string; type: string; section: string | null; semester: number; year: string; classSize: number;
+  syllabus: { topics: number; taught: number }; classesHeld: number; attendance: number | null; tests: number; testMean: number | null;
+  assignments: number; assignmentRate: number | null; liveSessions: number; earlier: { year: string; classSize: number; testMean: number | null }[];
+}
+export const adminTeacher = (dept: string, year: string | null, id: string) =>
+  rpc<{ id: string; name: string; email: string; courses: TeacherCourse[] }>("adm_teacher", { p_dept: dept, p_year: year, p_teacher: id });
+
+export interface Allocation {
+  courses: { courseId: string; code: string; name: string; type: string; section: string | null; semester: string; teacher: string; students: number }[];
+  students: { roll: string; name: string; courses: string[] }[];
+  emptyCourses: { code: string; name: string; section: string | null; teacher: string }[];
+  teachersWithoutCourses: string[];
+  duplicates: { roll: string; names: string[]; emails: string[] }[];
+}
+export const adminAllocation = (dept: string, year: string | null) => rpc<Allocation>("adm_allocation", { p_dept: dept, p_year: year });
+
+export interface AdminEntry { id: string; name: string; email: string; role: AdminAccess["assignments"][number]["role"]; department: string | null; validFrom: string; validTo: string | null; note: string; revokedAt: string | null; active: boolean }
+export const adminList = (dept: string) => rpc<{ canAppoint: boolean; list: AdminEntry[] }>("adm_admins", { p_dept: dept });
+const APPOINT_ERROR: Record<string, string> = {
+  role: "Choose a role.", hod_by_institute: "Only the institute admin appoints a head of department.", dates: "An authorised admin needs an end date within the next two years.",
+  no_account: "No teacher account has that email. The person must have signed in to EduLoom as faculty first.", duplicate: "This person already has that role in the department.",
+};
+export async function appointAdmin(dept: string, email: string, role: "dept_admin" | "authorised_admin", validTo: string | null, note: string) {
+  const r = await rpc<{ ok: boolean; error?: string }>("adm_appoint", { p_dept: dept, p_email: email, p_role: role, p_valid_to: validTo || null, p_note: note });
+  if (!r.ok) throw new Error(APPOINT_ERROR[r.error ?? ""] ?? "That did not work.");
+}
+export async function revokeAdmin(id: string) {
+  const r = await rpc<{ ok: boolean; error?: string }>("adm_revoke", { p_id: id });
+  if (!r.ok) throw new Error(r.error === "contract" ? "The institute admin is set by the EduLoom contract and cannot be removed here." : "That did not work.");
+}
+export async function saveAdminSettings(dept: string, slow: number, fast: number, min: number) {
+  const r = await rpc<{ ok: boolean }>("adm_settings_save", { p_dept: dept, p_slow: slow, p_fast: fast, p_min: min });
+  if (!r.ok) throw new Error("The slow limit must be 1 to 50, the fast limit 50 to 99, and the minimum 1 to 10 subjects.");
+}
+export interface AuditEntry { at: string; actor: string; action: string; subjectType: string; subject: string; detail: Record<string, unknown> }
+export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_dept: dept, p_limit: 300 });
+
+export const AUDIT_LABEL: Record<string, string> = {
+  view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
+  settings: "Changed department settings", refused: "Refused", provision: "Provisioned by EduLoom",
+};
+
+/** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */
+export function isNativeShell(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as { ReactNativeWebView?: unknown; Capacitor?: { isNativePlatform?: () => boolean }; webkit?: { messageHandlers?: Record<string, unknown> } };
+  if (w.ReactNativeWebView) return true;
+  if (w.Capacitor?.isNativePlatform?.()) return true;
+  if (/;\s*wv\)/.test(navigator.userAgent)) return true; // Android WebView
+  if (document.referrer.startsWith("android-app://")) return true; // trusted web activity
+  return false;
+}
+
+export function allocationCsv(a: Allocation): string {
+  const q = (s: string) => `"${sanitizeCsvCell(s).replace(/"/g, '""')}"`;
+  const head = ["Roll no", "Student", ...a.courses.map((c) => `${c.code}${c.section ? ` (${c.section})` : ""} ${c.teacher}`)];
+  const rows = a.students.map((s) => [s.roll.toUpperCase(), s.name, ...a.courses.map((c) => (s.courses.includes(c.courseId) ? "Yes" : ""))]);
+  return [head, ...rows].map((r) => r.map(q).join(",")).join("\r\n");
+}
+
+export const STATUS_LABEL: Record<LearnerStatus, string> = { slow: "Slow learner", fast: "Fast learner", none: "On track", unclassified: "Not yet classified" };
