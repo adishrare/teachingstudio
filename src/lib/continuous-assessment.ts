@@ -476,7 +476,7 @@ export function projectorTick(
 
 /** Seconds left of the answer reveal, for "Next question in 3 s". */
 /** CA-26: how long the projector shows the correct answer before the next question. */
-export const REVEAL_MS = 2000;
+export const REVEAL_MS = 3000;
 
 export function revealSecondsLeft(nowMs: number, closedAtMs: number | undefined, revealMs: number): number {
   if (closedAtMs === undefined) return 0;
@@ -489,6 +489,13 @@ export function remainingMs(endsAtMs: number | undefined, nowMs: number): number
 }
 
 /** Share of those who answered that chose the correct option (CA-26). */
+/** What share of those who answered chose each option (whole percentages), for the projector once a question has closed. */
+export function optionShares(responses: CAResponse[], sessionId: string, questionId: string, optionCount: number) {
+  const answered = responses.filter((r) => r.sessionId === sessionId && r.questionId === questionId && !r.noResponse && r.selectedOption !== null);
+  const counts = Array.from({ length: optionCount }, (_, i) => answered.filter((r) => r.selectedOption === i).length);
+  return { answered: answered.length, counts, pct: counts.map((c) => (answered.length ? Math.round((c / answered.length) * 100) : 0)) };
+}
+
 export function correctShare(responses: CAResponse[], sessionId: string, questionId: string, correctIndex: number) {
   const answered = responses.filter((r) => r.sessionId === sessionId && r.questionId === questionId && !r.noResponse && r.selectedOption !== null);
   const correct = answered.filter((r) => r.selectedOption === correctIndex).length;

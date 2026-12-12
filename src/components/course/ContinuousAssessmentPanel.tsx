@@ -28,6 +28,7 @@ import {
   matchStudentsByRollRange,
   caEditLevel,
   correctShare,
+  optionShares,
   deleteCode,
   projectorTick,
   remainingMs,
@@ -850,7 +851,7 @@ export function ContinuousAssessmentPanel({
                     saveSetting("ts_ca_reveal", e.target.checked);
                   }}
                 />
-                Show answer 2 s
+                Show answer 3 s
               </label>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1000,22 +1001,37 @@ export function ContinuousAssessmentPanel({
                   <h2 className="text-3xl font-bold leading-snug lg:text-5xl">{currentQ.text}</h2>
                   <div className="grid gap-4 sm:grid-cols-2">
                     {currentQ.options.map((opt, idx) => {
-                      const revealCorrect =
-                        activeSession.state === "question_closed" && idx === currentQ.correctIndex;
+                      const closed = activeSession.state === "question_closed";
+                      const revealCorrect = closed && idx === currentQ.correctIndex;
+                      const shares = closed ? optionShares(state.caResponses, activeSession.id, currentQ.id, currentQ.options.length) : null;
+                      const pct = shares ? shares.pct[idx] ?? 0 : null;
                       return (
                         <div
                           key={idx}
-                          className={`rounded-xl border p-5 text-xl font-semibold lg:text-3xl ${
+                          data-correct={revealCorrect ? "true" : undefined}
+                          className={`relative overflow-hidden rounded-xl border p-5 text-xl font-semibold lg:text-3xl ${
                             revealCorrect
                               ? "border-sage bg-sage-tint text-deep-sage"
                               : "border-mist bg-mist/40"
                           }`}
                         >
-                          <span className="mr-2 font-black text-slate">
-                            {String.fromCharCode(65 + idx)}.
-                          </span>
-                          {opt}
-                          {revealCorrect && <CheckCircle2 className="ml-2 inline h-6 w-6 align-[-4px] lg:h-8 lg:w-8" aria-label="correct" />}
+                          {pct !== null && (
+                            <div
+                              aria-hidden="true"
+                              className={`absolute inset-y-0 left-0 ${revealCorrect ? "bg-sage/40" : "bg-sand"}`}
+                              style={{ width: `${pct}%`, transition: "width .5s ease-out" }}
+                            />
+                          )}
+                          <div className="relative flex items-center justify-between gap-3">
+                            <span>
+                              <span className="mr-2 font-black text-slate">
+                                {String.fromCharCode(65 + idx)}.
+                              </span>
+                              {opt}
+                              {revealCorrect && <CheckCircle2 className="ml-2 inline h-6 w-6 align-[-4px] lg:h-8 lg:w-8" aria-label="correct" />}
+                            </span>
+                            {pct !== null && <span data-share className="font-black tabular-nums">{pct}%</span>}
+                          </div>
                         </div>
                       );
                     })}
