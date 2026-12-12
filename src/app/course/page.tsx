@@ -36,6 +36,7 @@ import { courseOutcomeSchema, studentSchema } from "@/lib/validation";
 import { SyllabusPanel } from "@/components/course/SyllabusPanel";
 import { LessonPlanPanel } from "@/components/course/LessonPlanPanel";
 import { AttendancePanel } from "@/components/course/AttendancePanel";
+import { CollaboratorsPanel } from "@/components/course/CollaboratorsPanel";
 import { ContinuousAssessmentPanel } from "@/components/course/ContinuousAssessmentPanel";
 import { TestsPanel } from "@/components/course/TestsPanel";
 import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
@@ -100,6 +101,7 @@ const SIDE_TREE: SideNode[] = [
       { id: "lectures", label: "Lectures and class notes", ready: true },
     ],
   },
+  { id: "collaborators", label: "Collaborations", ready: true },
   { id: "forum", label: "Forum discussion", ready: true },
 ];
 const isGroup = (n: SideNode): n is Extract<SideNode, { group: string }> => "group" in n;
@@ -766,6 +768,8 @@ function CourseWorkspaceInner() {
           {activeSection === "mastery" && <MasteryPanel course={course} state={state} onApply={applyUpdate} />}
           {activeSection === "lectures" && <LectureNotesPanel course={course} state={state} onApply={applyUpdate} />}
           {activeSection === "performance" && <PerformancePanel course={course} state={state} />}
+
+          {activeSection === "collaborators" && <CollaboratorsPanel course={course} />}
 
           {activeSection === "forum" && (
             <ForumView

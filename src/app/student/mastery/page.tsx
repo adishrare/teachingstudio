@@ -8,6 +8,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
+import { MathText } from "@/components/MathText";
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { answerMastery, forceEndMastery, openMastery, percent, type MasteryAnswerResult, type MasteryView } from "@/lib/mastery";
@@ -166,7 +167,7 @@ function Inner() {
               <p className="text-xs font-semibold text-muted">
                 {view.round > 1 ? `Round ${view.round} · ` : ""}Question {view.questions.findIndex((x) => x.qid === current.qid) + 1} of {view.questions.length}
               </p>
-              <h2 className="mt-2 text-base font-semibold leading-7">{current.text}</h2>
+              <h2 className="mt-2 text-base font-semibold leading-7"><MathText text={current.text} /></h2>
               <ul className="mt-4 space-y-2" role="radiogroup" aria-label="Options">
                 {current.options.map((o, i) => {
                   const a = last ? current.answered : null;
@@ -184,7 +185,7 @@ function Inner() {
                         }`}
                       >
                         <span className="font-bold">{String.fromCharCode(65 + i)}</span>
-                        <span className="flex-1">{o}</span>
+                        <span className="flex-1"><MathText text={o} /></span>
                         {state === "right" && <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-label="Correct" />}
                         {state === "wrong" && <XCircle className="h-4 w-4 text-red-600" aria-label="Wrong" />}
                       </button>
@@ -194,7 +195,7 @@ function Inner() {
               </ul>
               {last && (
                 <p className="mt-4 rounded-lg bg-mist p-3 text-sm" aria-live="polite">
-                  <strong>{last.correct ? "Right." : "Not quite."}</strong> {last.explanation}
+                  <strong>{last.correct ? "Right." : "Not quite."}</strong> <MathText text={last.explanation} />
                 </p>
               )}
               <div className="mt-5 flex flex-wrap items-center gap-3">

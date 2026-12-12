@@ -12,6 +12,7 @@ import {
   MAX_ATTACHMENTS,
   SCOPE_LABEL,
   allowedScopes,
+  roleTag,
   badgeList,
   canDelete,
   canEdit,
@@ -179,6 +180,7 @@ export function ForumView({
           scopes={scopes}
           isStudent={viewer.role === "student"}
           isAdmin={list.isAdmin && ctx.channel === "FACULTY"}
+          isCollaborator={viewer.role === "collaborator"}
           backend={backend}
           onDone={(id) => {
             setComposing(false);
@@ -223,7 +225,7 @@ export function ForumView({
                   </span>
                   <span className="mt-0.5 block text-xs text-muted">
                     {p.authorName}
-                    {p.authorRole === "teacher" ? " (teacher)" : ""}, {when(p.lastActivityAt)}
+                    {roleTag(p.authorRole)}, {when(p.lastActivityAt)}
                   </span>
                 </span>
                 <span className="shrink-0 text-right text-xs text-muted">
@@ -314,6 +316,7 @@ function Composer({
   scopes,
   isStudent,
   isAdmin,
+  isCollaborator,
   backend,
   onDone,
 }: {
@@ -321,6 +324,7 @@ function Composer({
   scopes: Scope[];
   isStudent: boolean;
   isAdmin: boolean;
+  isCollaborator: boolean;
   backend: ForumBackend;
   onDone: (openId?: string) => void;
 }) {
@@ -331,6 +335,7 @@ function Composer({
   const [files, setFiles] = useState<File[]>([]);
   const [faculty, setFaculty] = useState<{ id: string; name: string }[]>([]);
   const [targets, setTargets] = useState<string[]>([]);
+  const [people, setPeople] = useState<{ id: string; name: string; note: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -338,10 +343,15 @@ function Composer({
     if (isAdmin) void backend.faculty().then(setFaculty).catch(() => undefined);
   }, [isAdmin, backend]);
 
+  useEffect(() => {
+    if (isCollaborator && ctx.courseId) void backend.recipients(ctx.courseId).then(setPeople).catch(() => undefined);
+  }, [isCollaborator, ctx.courseId, backend]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     if (!title.trim()) return setError("Give the post a title.");
+    if (scope === "COLLAB_DIRECT" && targets.length === 0) return setError("Choose who this message is for.");
     if (files.length > MAX_ATTACHMENTS) return setError("At most 5 attachments.");
     const big = files.find((f) => f.size > 5 * 1024 * 1024);
     if (big) return setError(`${big.name} is larger than 5 MB.`);
@@ -388,7 +398,7 @@ function Composer({
             Hide my name from classmates (the teacher still sees it)
           </label>
         )}
-        <label className={`${quietBtn} cursor-pointer`}>
+        {!isCollaborator && <label className={`${quietBtn} cursor-pointer`}>
           <Paperclip className="h-3.5 w-3.5" /> Attach files
           <input
             type="file"
@@ -402,8 +412,28 @@ function Composer({
               e.target.value = "";
             }}
           />
-        </label>
+        </label>}
       </div>
+      {isCollaborator && scope === "COLLAB_DIRECT" && (
+        <fieldset className="text-sm">
+          <legend className="font-medium">Send to (up to 10)</legend>
+          <div className="mt-1 max-h-48 overflow-y-auto">
+            {people.length === 0 ? (
+              <p className="text-muted">No one to write to yet. Students appear here once they have an account.</p>
+            ) : (
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {people.map((f) => (
+                  <label key={f.id} className="inline-flex items-center gap-2">
+                    <input type="checkbox" checked={targets.includes(f.id)} disabled={!targets.includes(f.id) && targets.length >= 10} onChange={(e) => setTargets((t) => (e.target.checked ? [...t, f.id] : t.filter((x) => x !== f.id)))} />
+                    {f.name}
+                    {f.note ? <span className="text-xs text-muted">({f.note})</span> : null}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </fieldset>
+      )}
       {isAdmin && scope === "SELECTED_FACULTY" && (
         <fieldset className="text-sm">
           <legend className="font-medium">Send to</legend>
@@ -494,7 +524,7 @@ function Thread({ postId, backend, list, ctx, onBack }: { postId: string; backen
             <h1 className="text-xl font-bold">{post.title}</h1>
             <p className="text-xs text-muted">
               {post.authorName}
-              {post.authorRole === "teacher" ? " (teacher)" : ""}, {when(post.createdAt)}
+              {roleTag(post.authorRole)}, {when(post.createdAt)}
               {post.editedAt ? ", edited" : ""}. Visible to: {SCOPE_LABEL[post.scope].toLowerCase()}
               {post.anonymous && list.isTeacher ? ". Posted anonymously to classmates" : ""}
             </p>
@@ -531,7 +561,7 @@ function Thread({ postId, backend, list, ctx, onBack }: { postId: string; backen
             )}
             <p className="mb-1 text-xs text-muted">
               {r.authorName}
-              {r.authorRole === "teacher" ? " (teacher)" : ""}, {when(r.createdAt)}
+              {roleTag(r.authorRole)}, {when(r.createdAt)}
               {r.editedAt ? ", edited" : ""}
             </p>
             <Item item={r} type="reply" post={post} viewer={viewer} replyCount={0} backend={backend} act={act} />

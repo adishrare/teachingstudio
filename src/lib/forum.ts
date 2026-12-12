@@ -12,9 +12,11 @@ export type Scope =
   | "GROUP"
   | "PRIVATE_ADMIN"
   | "SELECTED_FACULTY"
-  | "BROADCAST_FACULTY";
+  | "BROADCAST_FACULTY"
+  | "COLLAB_ALL"
+  | "COLLAB_DIRECT";
 export type ItemType = "post" | "reply";
-export type ForumRole = "student" | "teacher" | "admin";
+export type ForumRole = "student" | "teacher" | "admin" | "collaborator";
 
 export const EDIT_WINDOW_MS = 15 * 60 * 1000; // FD-7
 export const MAX_ATTACHMENTS = 5; // FD-4
@@ -30,6 +32,8 @@ export interface ForumUser {
   enrolled: Record<string, string>;
   /** Group ids the user's student records belong to. */
   groups: string[];
+  /** Course ids the user takes part in as a guest collaborator. */
+  collab?: string[];
 }
 
 export interface Attachment {
@@ -82,7 +86,10 @@ export function canAccessForumItem(user: ForumUser | null, post: Pick<PostRecord
   if (post.channel === "COURSE") {
     if (!post.courseId) return false;
     if (user.teaches.includes(post.courseId)) return true;
+    const direct = post.authorId === user.id || post.targetUserIds.includes(user.id);
+    if (user.collab?.includes(post.courseId)) return post.scope === "COLLAB_DIRECT" ? direct : post.scope === "COURSE_ALL" || post.scope === "ALL_MY_COURSES" || post.scope === "COLLAB_ALL";
     if (!(post.courseId in user.enrolled)) return false;
+    if (post.scope === "COLLAB_DIRECT") return direct;
     return post.scope !== "PRIVATE_TEACHER" || post.authorId === user.id;
   }
   if (post.channel === "GROUP") {
@@ -99,6 +106,7 @@ export function canAccessForumItem(user: ForumUser | null, post: Pick<PostRecord
 export function allowedScopes(user: ForumUser, channel: Channel, courseId?: string | null): Scope[] {
   if (channel === "COURSE") {
     if (courseId && user.teaches.includes(courseId)) return ["COURSE_ALL", "ALL_MY_COURSES"];
+    if (courseId && user.collab?.includes(courseId)) return ["COLLAB_ALL", "COLLAB_DIRECT"];
     if (courseId && courseId in user.enrolled) return ["COURSE_ALL", "PRIVATE_TEACHER"];
     return [];
   }
@@ -187,4 +195,11 @@ export const SCOPE_LABEL: Record<Scope, string> = {
   PRIVATE_ADMIN: "Private to the admins",
   SELECTED_FACULTY: "Selected faculty",
   BROADCAST_FACULTY: "All faculty",
+  COLLAB_ALL: "Whole class",
+  COLLAB_DIRECT: "Chosen people",
 };
+
+/** The tag after an author's name: " (teacher)", " (guest)" for a collaborator, nothing for a student. */
+export function roleTag(role: ForumRole): string {
+  return role === "teacher" ? " (teacher)" : role === "collaborator" ? " (guest)" : "";
+}

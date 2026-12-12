@@ -284,6 +284,13 @@ export default function LoginPage() {
             </Link>
           </p>
 
+          <p className="mt-2 text-xs text-muted">
+            Invited as a guest collaborator by a teacher?{" "}
+            <Link href="/collaborator-signin/" className="font-bold text-slate underline dark:text-sky">
+              Sign in with your email
+            </Link>
+          </p>
+
           {/* DPDP Consent Notice (Section 5.7) */}
           <label className="mt-4 flex items-start gap-2 text-xs text-muted dark:text-dark-text/80">
             <input

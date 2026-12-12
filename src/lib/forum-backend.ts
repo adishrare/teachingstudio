@@ -35,7 +35,7 @@ interface ItemView {
   id: string;
   authorId: string | null;
   authorName: string;
-  authorRole: "student" | "teacher" | "admin";
+  authorRole: "student" | "teacher" | "admin" | "collaborator";
   content: string;
   attachments: Attachment[];
   createdAt: string;
@@ -70,6 +70,8 @@ export interface ListResult {
   readOnly: boolean;
   isTeacher: boolean;
   isAdmin: boolean;
+  /** A guest collaborator of this course (sent by the database; absent in the local preview). */
+  isCollaborator?: boolean;
   me: string;
   myStudentId: string | null;
   lastSeenAt: string | null;
@@ -110,6 +112,8 @@ export interface ForumBackend {
   stats(courseId: string): Promise<{ unanswered: number; oldest: string | null }>;
   archive(courseId: string): Promise<Record<string, unknown[]>>;
   faculty(): Promise<{ id: string; name: string }[]>;
+  /** People a collaborator can write to in a course: the teacher and the students with accounts. */
+  recipients(courseId: string): Promise<{ id: string; name: string; note: string }[]>;
   markRead(ctx: ForumCtx): Promise<void>;
   attach(type: ItemType, id: string, postId: string, file: File): Promise<void>;
   download(a: Attachment): Promise<Blob>;
@@ -162,6 +166,7 @@ export function supabaseForum(): ForumBackend {
     },
     archive: (courseId) => rpc("forum_archive", { p_course: courseId }),
     faculty: () => rpc("forum_faculty"),
+    recipients: (courseId) => rpc("collab_recipients", { p_course: courseId }),
     markRead: (c) => rpc("forum_mark_read", { p_key: ctxKey(c) }),
     attach: async (t, id, postId, file) => {
       checkFile(file);
@@ -493,6 +498,9 @@ export function localForum(): ForumBackend {
     async faculty() {
       return [];
     },
+    async recipients() {
+      return [];
+    },
     async markRead(c) {
       const d = loadDb();
       d.reads[`${me().id}|${ctxKey(c)}`] = new Date().toISOString();
@@ -525,7 +533,8 @@ export function viewerFrom(list: ListResult, ctx: ForumCtx): ForumUser {
   return {
     id: list.me,
     name: "",
-    role: list.isAdmin && ctx.channel === "FACULTY" ? "admin" : list.isTeacher || ctx.channel === "FACULTY" ? "teacher" : "student",
+    role: list.isCollaborator ? "collaborator" : list.isAdmin && ctx.channel === "FACULTY" ? "admin" : list.isTeacher || ctx.channel === "FACULTY" ? "teacher" : "student",
+    collab: list.isCollaborator && cid ? [cid] : [],
     teaches: list.isTeacher && cid ? [cid] : [],
     enrolled: list.myStudentId && cid ? { [cid]: list.myStudentId } : {},
     groups: list.isTeacher ? [] : list.groups.map((g) => g.id),
