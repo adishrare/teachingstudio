@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BarChart3, BookOpen, CheckSquare, Plus, Printer, Trash2 } from "lucide-react";
+import { BarChart3, BookOpen, CheckSquare, Plus, Printer, ScanFace, Trash2 } from "lucide-react";
+import { SelfieAttendancePanel } from "@/components/course/SelfieAttendancePanel";
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { coveredDates } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
@@ -26,7 +27,7 @@ export function AttendancePanel({
   state: WorkspaceState;
   onUpdateState: (next: WorkspaceState) => void;
 }) {
-  const [tab, setTab] = useState<"attendance" | "reports">("attendance");
+  const [tab, setTab] = useState<"attendance" | "selfie" | "reports">("attendance");
   const [rollMode, setRollMode] = useState<"institute" | "university">("institute");
   const [reportView, setReportView] = useState<"visual" | "numeral">("visual");
   const [labGroup, setLabGroup] = useState<string>("All");
@@ -201,6 +202,15 @@ export function AttendancePanel({
           </button>
           <button
             type="button"
+            onClick={() => setTab("selfie")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              tab === "selfie" ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"
+            }`}
+          >
+            <ScanFace className="h-3.5 w-3.5" /> Selfie
+          </button>
+          <button
+            type="button"
             onClick={() => setTab("reports")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
               tab === "reports" ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"
@@ -211,7 +221,9 @@ export function AttendancePanel({
         </div>
       </div>
 
-      {tab === "attendance" ? (
+      {tab === "selfie" ? (
+        <SelfieAttendancePanel course={course} state={state} onUpdateState={onUpdateState} />
+      ) : tab === "attendance" ? (
         <div className="space-y-4">
           {/* Controls bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/60 p-3 dark:bg-dark-bg">
