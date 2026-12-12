@@ -22,6 +22,11 @@ import { academicYearSchema, courseSchema, semesterSchema } from "@/lib/validati
 import { removeFiles } from "@/lib/material-storage";
 import { TAB_LABEL, tabsForCourse } from "@/lib/rubrics";
 
+const DAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const sortedSlots = <T extends { day: string; startTime: string }>(slots: T[]) =>
+  [...slots].sort((a, b) => DAY_ORDER.indexOf(a.day) - DAY_ORDER.indexOf(b.day) || a.startTime.localeCompare(b.startTime));
+const courseTypeLabel = (t: "theory" | "sessional" | "integrated") => (t === "integrated" ? "Laboratory integrated" : t === "sessional" ? "Laboratory" : "Theory");
+
 export default function DashboardPage() {
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState | null>(null);
@@ -908,35 +913,54 @@ export default function DashboardPage() {
                     className="group flex flex-col rounded-xl border border-mist bg-mist/30 transition hover:border-slate hover:bg-sky-tint/30 dark:border-dark-bg dark:bg-dark-bg"
                   >
                     <Link href={`/course/?id=${encodeURIComponent(c.id)}`} className="flex-1 p-5 pb-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="rounded-lg bg-sage-tint px-2.5 py-1 text-xs font-bold text-deep-sage">{c.code}</span>
-                        {creditTags(c).map((t) => (
-                          <span key={t} title={t.startsWith("T") ? "Theory credit" : c.courseType === "sessional" ? "Sessional credit" : "Lab credit"} className="rounded-lg border border-line px-2 py-0.5 text-xs font-bold tabular-nums">
-                            {t}
-                          </span>
-                        ))}
-                        {creditTags(c).length === 0 && <span className="text-[11px] text-muted">Credits not set</span>}
-                      </span>
-                      <span className="text-[11px] font-bold uppercase text-muted">
-                        {c.courseType} · Yr {c.yearOfStudy}
-                      </span>
-                    </div>
-                    <h3 className="mt-3 text-base font-bold group-hover:text-slate dark:group-hover:text-sky">
-                      {c.name}
-                    </h3>
-                    <p className="mt-1 text-xs text-muted">
-                      Sem {c.semesterNumber} {c.section ? `· Sec ${c.section}` : ""} ·{" "}
-                      {c.weeklySchedule.map((s) => `${s.day} ${s.startTime} (${s.room})`).join(", ")}
-                    </p>
-                    <div className="mt-4 flex items-center gap-4 text-xs font-medium text-muted">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5" /> {enrolledCount} students
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <BookOpen className="h-3.5 w-3.5" /> {coCount} COs
-                      </span>
-                    </div>
+                        <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                          <span className="rounded-full bg-sand/60 px-2.5 py-1 text-clay">{courseTypeLabel(c.courseType)}</span>
+                          <span className="rounded-full border border-line px-2.5 py-1 text-muted">Year {c.yearOfStudy}</span>
+                        </span>
+                      </div>
+                      <h3 className="mt-3 text-lg font-black leading-snug group-hover:text-slate dark:group-hover:text-sky">{c.name}</h3>
+                      <dl className="mt-3 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-xs">
+                        <dt className="font-bold text-muted">Semester</dt>
+                        <dd className="font-semibold">
+                          {c.semesterNumber}
+                          {c.section ? <span className="ml-2 rounded-md bg-mist px-1.5 py-0.5 text-[11px] font-bold">Section {c.section}</span> : null}
+                        </dd>
+                        <dt className="font-bold text-muted">Credits</dt>
+                        <dd className="flex flex-wrap items-center gap-1.5">
+                          {creditTags(c).map((t) => (
+                            <span key={t} title={t.startsWith("T") ? "Theory credit" : c.courseType === "sessional" ? "Sessional credit" : "Lab credit"} className="rounded-md border border-line px-1.5 py-0.5 text-[11px] font-bold tabular-nums">
+                              {t}
+                            </span>
+                          ))}
+                          {creditTags(c).length === 0 && <span className="text-muted">Not set</span>}
+                        </dd>
+                        <dt className="self-start pt-1 font-bold text-muted">Classes</dt>
+                        <dd>
+                          {c.weeklySchedule.length === 0 ? (
+                            <span className="text-muted">No weekly schedule yet</span>
+                          ) : (
+                            <ul className="grid gap-1" aria-label="Weekly schedule">
+                              {sortedSlots(c.weeklySchedule).map((sl, i) => (
+                                <li key={i} className="flex items-center gap-2 rounded-md bg-white/70 px-2 py-1 dark:bg-dark-card">
+                                  <span className="w-8 font-black text-slate dark:text-sky">{sl.day}</span>
+                                  <span className="tabular-nums font-semibold">{sl.startTime}{sl.endTime ? `–${sl.endTime}` : ""}</span>
+                                  {sl.room && <span className="ml-auto rounded bg-mist px-1.5 py-0.5 text-[11px] font-bold text-muted">{sl.room}</span>}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </dd>
+                      </dl>
+                      <div className="mt-4 flex items-center gap-2 text-xs font-bold">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-slate shadow-xs dark:bg-dark-card">
+                          <Users className="h-3.5 w-3.5" /> {enrolledCount} students
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-slate shadow-xs dark:bg-dark-card">
+                          <BookOpen className="h-3.5 w-3.5" /> {coCount} COs
+                        </span>
+                      </div>
                   </Link>
                     <div className="flex items-center justify-end gap-1 border-t border-mist px-3 py-1.5 dark:border-dark-card">
                       <button

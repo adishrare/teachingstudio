@@ -59,6 +59,22 @@ await page.evaluate(() => {
 });
 const COURSE = (await state()).courses[0].id;
 
+await step("the dashboard course card is laid out: type, year, credits and one row per class", async () => {
+  await page.goto(`${BASE}/dashboard/`);
+  const card = page.getByRole("list", { name: "Weekly schedule" });
+  await card.waitFor();
+  assert.equal(await card.locator("li").count(), 3);
+  const first = await card.locator("li").first().innerText();
+  assert.match(first, /Mon/);
+  assert.match(first, /11:00–12:00/);
+  assert.match(first, /ICT 506/);
+  const text = await page.locator("body").innerText();
+  assert.doesNotMatch(text, /INTEGRATED · YR/i);
+  assert.match(text, /Year \d/);
+  assert.match(text, /Laboratory integrated|Theory|Laboratory/);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/dashboard-card.png` });
+});
+
 await step("the Overview shows the course, key figures and a timetable grid with rooms", async () => {
   await page.goto(`${BASE}/course/?id=${COURSE}`);
   await page.getByRole("heading", { level: 1, name: "Digital Signal Processing" }).waitFor();
