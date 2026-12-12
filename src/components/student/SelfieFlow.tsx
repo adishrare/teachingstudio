@@ -16,7 +16,7 @@ import { LoadingScreen } from "@/components/LoadStatus";
 import { getFaceEngine } from "@/lib/face-engine";
 import { averageFaces, LivenessSession, type Prompt, type Turn } from "@/lib/face-liveness";
 import { getCurrentUser } from "@/lib/workspace";
-import { faceEnrol, faceStatus, parseSelfieQr, selfieClaim, selfieError, selfieSubmit, type FaceStatus } from "@/lib/selfie";
+import { campusCheck, faceEnrol, faceStatus, parseSelfieQr, selfieClaim, selfieError, selfieSubmit, type FaceStatus } from "@/lib/selfie";
 
 const PROMPTS: Record<Prompt, string> = {
   no_face: "Show your face to the camera.",
@@ -282,25 +282,30 @@ function Inner() {
   const [status, setStatus] = useState<FaceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [again, setAgain] = useState(false);
+  const [onCampus, setOnCampus] = useState<boolean | null>(null);
   const refresh = useCallback(() => faceStatus().then(setStatus).catch((e) => setError(e instanceof Error ? e.message : String(e))), []);
   useEffect(() => {
     void getCurrentUser().then((u) => {
       if (!u) {
         const here = window.location.pathname + window.location.search;
         router.replace(`/login/?next=${encodeURIComponent(here)}`);
-      } else void refresh();
+      } else {
+        void refresh();
+        void campusCheck().then((c) => setOnCampus(c.onCampus)).catch(() => setOnCampus(null));
+      }
     });
   }, [refresh, router]);
 
   const body = useMemo(() => {
     if (error) return <Frame tone="bad">{error}</Frame>;
     if (!status) return <p className="text-sm text-muted">Loading…</p>;
+    if (onCampus === false) return <Frame tone="bad"><AlertTriangle className="mr-2 inline h-4 w-4" aria-hidden />{selfieError("off_campus")}</Frame>;
     if (!status.enrolled || again) return <Enrol onDone={() => { setAgain(false); void refresh(); }} />;
     if (status.status === "pending") return <Frame tone="wait"><Clock className="mr-2 inline h-4 w-4" aria-hidden />Your face is registered. Waiting for your teacher to approve it.</Frame>;
     if (status.status === "rejected") return <Frame tone="bad"><AlertTriangle className="mr-2 inline h-4 w-4" aria-hidden />Your teacher did not approve this registration. Speak to your teacher, then register again.</Frame>;
     if (status.phoneOk === false) return <Frame tone="bad">This is not the phone you registered with. Use your own phone, or ask your teacher to allow a new one.</Frame>;
     return <Attend round={round} token={token} />;
-  }, [error, status, again, round, token, refresh]);
+  }, [error, status, again, round, token, refresh, onCampus]);
 
   return (
     <main className="mx-auto max-w-lg space-y-5 p-5">

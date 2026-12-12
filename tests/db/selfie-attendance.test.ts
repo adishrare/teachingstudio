@@ -1,5 +1,5 @@
 /**
- * Migration 032: selfie attendance. Only face numbers (never a photo) are stored; a teacher approves each
+ * Migrations 032 and 033: selfie attendance. Only face numbers (never a photo) are stored; a teacher approves each
  * enrolment; the QR code changes every 2 seconds; one phone serves one student.
  * Runs only when TEST_DATABASE_URL is set.
  */
@@ -14,11 +14,13 @@ let db: Client;
 let dropDb: (() => Promise<void>) | undefined;
 const sql = (text: string, params: unknown[] = []) => db.query(text, params);
 
+let ip = "10.1.2.3"; // the address the request appears to come from
 async function as<T>(userId: string | null, fn: () => Promise<T>): Promise<T> {
   await sql("begin");
   try {
     await sql("set local role authenticated");
     await sql("select set_config('request.jwt.claim.sub', $1, true)", [userId ?? ""]);
+    await sql("select set_config('request.headers', $1, true)", [JSON.stringify({ "cf-connecting-ip": ip })]);
     const out = await fn();
     await sql("commit");
     return out;
@@ -64,6 +66,7 @@ d("Selfie attendance (migration 032)", () => {
       }
       [stA, stB, stC] = ids as [string, string, string];
     });
+    await sql("insert into public.campus_networks (teacher_id, label, cidr) values ($1, 'Campus', '10.1.2.0/24')", [T]);
   });
   afterAll(async () => {
     await db?.end();
@@ -211,5 +214,50 @@ d("Selfie attendance (migration 032)", () => {
     await call(T, "face_review", [course, stB, "remove"]);
     expect(await call(B, "face_my_status", [PHONE(2)])).toMatchObject({ enrolled: false });
     await expect(call(T, "face_review", [course, stB, "approve"])).rejects.toThrow(/not enrolled a face/);
+  });
+
+  it("works only from the institute network (033)", async () => {
+    const r5 = ((await call(T, "selfie_round_start", [course, "Period 5"])) as { id: string }).id;
+    await call(A, "face_enrol", [face(1), PHONE(1), "m", true]);
+    await call(T, "face_review", [course, stA, "approve"]);
+    const tok = await tokenOf(r5);
+    ip = "203.0.113.9"; // mobile data
+    try {
+      expect(await call(A, "campus_check")).toMatchObject({ onCampus: false });
+      expect(await call(A, "face_enrol", [face(1), PHONE(1), "m", true])).toMatchObject({ ok: false, error: "off_campus" });
+      expect(await call(A, "selfie_claim", [r5, tok, PHONE(1)])).toMatchObject({ ok: false, error: "off_campus" });
+    } finally {
+      ip = "10.1.2.77";
+    }
+    expect(await call(A, "campus_check")).toMatchObject({ onCampus: true });
+    const c = (await call(A, "selfie_claim", [r5, await tokenOf(r5), PHONE(1)])) as { ok: boolean; checkinId: string };
+    expect(c.ok).toBe(true);
+    // leaving the network between the scan and the selfie is refused too
+    ip = "203.0.113.9";
+    try {
+      expect(await call(A, "selfie_submit", [c.checkinId, face(1)])).toMatchObject({ ok: false, error: "off_campus" });
+    } finally {
+      ip = "10.1.2.3";
+    }
+    expect(await call(A, "selfie_submit", [c.checkinId, face(1)])).toMatchObject({ ok: true, status: "matched" });
+    await call(T, "selfie_round_end", [r5]);
+  });
+
+  it("lets a teacher save, list and remove networks, and refuses a round without one", async () => {
+    ip = "198.51.100.20";
+    expect(await call(T2, "campus_add", ["x", null]).catch((e) => String(e))).toMatch(/Only teachers/);
+    expect(await call(T, "campus_add", ["Library", null])).toMatchObject({ ok: true });
+    const list = (await call(T, "campus_list")) as { myIp: string; onCampus: boolean; networks: { id: string; cidr: string }[] };
+    expect(list.myIp).toBe("198.51.100.20");
+    expect(list.onCampus).toBe(true);
+    expect(list.networks.map((n) => n.cidr)).toContain("198.51.100.20/32");
+    expect(await call(T, "campus_add", ["wide", "10.0.0.0/8"])).toMatchObject({ ok: false, error: "range_too_wide" });
+    expect(await call(T, "campus_add", ["bad", "nonsense"])).toMatchObject({ ok: false, error: "bad_range" });
+    expect(await call(T, "campus_add", ["Block", "172.16.4.0/24"])).toMatchObject({ ok: true });
+    for (const n of list.networks) await call(T, "campus_remove", [n.id]);
+    const after = (await call(T, "campus_list")) as { networks: unknown[] };
+    for (const n of (after.networks as { id: string }[])) await call(T, "campus_remove", [n.id]);
+    expect(await call(T, "selfie_round_start", [course, "No network"])).toMatchObject({ error: "network_not_set" });
+    ip = "10.1.2.3";
   });
 });
