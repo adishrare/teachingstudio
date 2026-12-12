@@ -19,6 +19,8 @@ export interface MasterySet {
   started: number;
   passed: number;
   forced: number;
+  /** "Name, Organisation" of the collaborator who added this check, if one did. */
+  addedBy?: string | null;
 }
 
 export interface MasteryQuestionView {
@@ -107,12 +109,13 @@ type SetRow = {
   pass_percent: number;
   error: string | null;
   created_at: string;
+  added_by_label?: string | null;
 };
 
 export async function listMasterySets(courseId: string): Promise<MasterySet[]> {
   const sb = getSupabaseClient();
   if (!sb) return [];
-  const { data: sets, error } = await sb.from("mastery_sets").select("id,class_note_id,title,topic_ids,status,pass_percent,error,created_at").eq("course_id", courseId).order("created_at", { ascending: true });
+  const { data: sets, error } = await sb.from("mastery_sets").select("id,class_note_id,title,topic_ids,status,pass_percent,error,created_at,added_by_label").eq("course_id", courseId).order("created_at", { ascending: true });
   if (error) throw new Error(error.message);
   const rows = (sets ?? []) as SetRow[];
   if (!rows.length) return [];
@@ -131,6 +134,7 @@ export async function listMasterySets(courseId: string): Promise<MasterySet[]> {
     passPercent: r.pass_percent,
     error: r.error,
     createdAt: r.created_at,
+    addedBy: r.added_by_label ?? null,
     questions: count(qs.data as { set_id: string }[] | null, r.id),
     started: count(at.data as { set_id: string }[] | null, r.id),
     passed: count(at.data as { set_id: string; status: string }[] | null, r.id, "passed"),
@@ -272,6 +276,8 @@ export interface BoardRow {
   gold: number;
   diamond: number;
   mastery: number;
+  /** Awards given by guest collaborators, newest first. */
+  awards?: { title: string; by: string; org: string; at: string }[];
 }
 
 export interface Leaderboard {

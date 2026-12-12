@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { MathText } from "@/components/MathText";
 import type { Course, WorkspaceState } from "@/lib/store";
 import { getSupabaseClient } from "@/lib/supabase";
 import { listNotes, type ClassNote } from "@/lib/class-notes";
@@ -102,6 +103,7 @@ export function MasteryPanel({ course, state, onApply }: Props) {
   }
 
   const approved = notes.filter((n) => n.status === "approved");
+  const fromGuests = (sets ?? []).filter((s) => s.classNoteId === null && s.addedBy);
   const setOf = (n: ClassNote) => sets?.find((s) => s.classNoteId === n.id);
 
   return (
@@ -195,6 +197,61 @@ export function MasteryPanel({ course, state, onApply }: Props) {
           );
         })}
       </ul>
+      {fromGuests.length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-base font-bold">Added by collaborators</h3>
+          <p className="text-sm text-muted">Questions a guest collaborator wrote or uploaded. Read them, then release the check to students. They do not lock any topic.</p>
+          <ul className="space-y-3">
+            {fromGuests.map((s) => (
+              <li key={s.id} className="rounded-xl border border-line bg-white p-4 dark:bg-dark-card">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{s.title}</p>
+                    <p className="text-xs text-muted">
+                      By {s.addedBy} · {STATUS[s.status]} · {s.questions} questions · {s.started} started · {s.passed} passed
+                    </p>
+                  </div>
+                  {busy === s.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-muted" aria-label="Working" />
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => void view(s)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:bg-mist">
+                        {open?.id === s.id ? "Hide questions" : "Questions"}
+                      </button>
+                      {s.status === "draft" && (
+                        <button type="button" onClick={() => void toggle(s)} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+                          Release to students
+                        </button>
+                      )}
+                      {(s.status === "ready" || s.status === "off") && (
+                        <button type="button" onClick={() => void toggle(s)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:bg-mist">
+                          {s.status === "ready" ? "Switch off" : "Switch on"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {open?.id === s.id && (
+                  <ol className="mt-4 space-y-3 border-t border-line pt-3 text-sm">
+                    {open.rows.filter((r) => r.variant === 0).map((r) => (
+                      <li key={r.id}>
+                        <p className="font-medium">{r.slot}. <MathText text={r.text} /></p>
+                        <ul className="mt-1 space-y-0.5 pl-4">
+                          {r.options.map((o, i) => (
+                            <li key={i} className={i === r.correctIndex ? "font-semibold text-emerald-700" : "text-muted"}>
+                              {String.fromCharCode(65 + i)}. <MathText text={o} /> {i === r.correctIndex && <CheckCircle2 className="inline h-3.5 w-3.5" aria-label="Correct" />}
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

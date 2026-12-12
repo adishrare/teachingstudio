@@ -32,6 +32,8 @@ interface PageData {
     allowDownload: boolean;
     file: { storagePath: string; fileName: string; mimeType: string; size: number } | null;
     opened: boolean;
+    /** Set when a guest collaborator added it: "Name, Organisation". */
+    addedBy?: string | null;
   }[];
 }
 type Item = PageData["items"][number];
@@ -149,7 +151,10 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
             <FileText className="h-4 w-4" />
           )}
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{it.title}</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+          {it.title}
+          {it.addedBy && <span className="ml-2 text-xs font-normal text-muted">Added by {it.addedBy}</span>}
+        </span>
         {!it.opened && <span className="rounded-full bg-slate px-2 py-0.5 text-[11px] font-semibold text-white">New</span>}
         {busy === it.id && <span className="text-xs text-muted">Opening…</span>}
       </button>

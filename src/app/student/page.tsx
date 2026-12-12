@@ -51,6 +51,10 @@ export default function StudentHomePage() {
         router.push("/dashboard/");
         return;
       }
+      if (u.role === "collaborator") {
+        router.push("/collaborator/");
+        return;
+      }
       setUser(u);
       const supabase = getSupabaseClient();
       if (!supabase) {

@@ -16,12 +16,15 @@ export function AppShell({
   title,
   userName = "Faculty",
   student = false,
+  guest = false,
   children,
 }: {
   title: string;
   userName?: string;
   /** A student's view: no Trash, the brand goes to the student home, Profile to the student profile. */
   student?: boolean;
+  /** A guest collaborator's view: no Trash, no notifications, the brand goes to the collaborator home. */
+  guest?: boolean;
   children: React.ReactNode;
 }) {
   const { dark, toggleDark } = useTheme();
@@ -41,7 +44,7 @@ export function AppShell({
       <header className="sticky top-0 z-30 print:hidden border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href={student ? "/student/" : "/dashboard/"} aria-label="EduLoom: back to the dashboard" className="rounded-xl">
+            <Link href={guest ? "/collaborator/" : student ? "/student/" : "/dashboard/"} aria-label="EduLoom: back to the dashboard" className="rounded-xl">
               <BrandMark size={40} />
             </Link>
             <div>
@@ -82,8 +85,8 @@ export function AppShell({
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            {student && <NotificationBell />}
-            {!student && (
+            {student && !guest && <NotificationBell />}
+            {!student && !guest && (
               <Link
                 href="/trash/"
                 onClick={rememberTrashOrigin}
@@ -95,6 +98,12 @@ export function AppShell({
               </Link>
             )}
 
+            {guest ? (
+              <span className="inline-flex items-center gap-2 rounded-xl bg-mist px-3 py-1.5 text-xs font-bold text-ink dark:bg-dark-bg dark:text-dark-text">
+                <User className="h-3.5 w-3.5 text-slate dark:text-sky" />
+                <span>{userName}</span>
+              </span>
+            ) : (
             <Link
               href={student ? "/student/profile/" : "/profile/"}
               className="inline-flex items-center gap-2 rounded-xl bg-mist px-3 py-1.5 text-xs font-bold text-ink hover:bg-sky-tint dark:bg-dark-bg dark:text-dark-text"
@@ -103,6 +112,7 @@ export function AppShell({
               <span className="hidden sm:inline">{userName}</span>
               <span className="sm:hidden">Profile</span>
             </Link>
+            )}
 
             <PasswordButton />
 

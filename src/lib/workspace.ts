@@ -12,7 +12,7 @@ import { WorkspaceSyncer, loadWorkspaceFromSupabase, type SaveStatus } from "./s
 import { removeFiles } from "./material-storage";
 import { purgeExpired } from "./trash";
 
-export type AppRole = "teacher" | "student" | "dept_admin" | "nba_coordinator" | "institute_admin";
+export type AppRole = "teacher" | "student" | "dept_admin" | "nba_coordinator" | "institute_admin" | "collaborator";
 
 export interface CurrentUser {
   id: string;

@@ -81,6 +81,10 @@ export default function DashboardPage() {
         router.replace(next);
         return;
       }
+      if (user.role === "collaborator") {
+        router.push("/collaborator/");
+        return;
+      }
       if (!canTeach(user)) {
         router.push("/student/");
         return;

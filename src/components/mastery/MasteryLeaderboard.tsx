@@ -2,7 +2,7 @@
 
 /** Student dashboard: my rank, everyone's completion bars, and the badges. */
 import { useEffect, useState } from "react";
-import { Award, Gem, Medal, Trophy } from "lucide-react";
+import { Award, Gem, Medal, Star, Trophy } from "lucide-react";
 import { BADGE_INFO, masteryLeaderboard, type BoardRow, type Leaderboard } from "@/lib/mastery";
 
 function Badges({ row }: { row: Pick<BoardRow, "gold" | "diamond" | "mastery"> }) {
@@ -30,6 +30,20 @@ function Badges({ row }: { row: Pick<BoardRow, "gold" | "diamond" | "mastery"> }
   );
 }
 
+/** Awards from guest collaborators, beside the student's name: a star and the title, with who gave it on hover. */
+function GuestAwards({ row, compact }: { row: BoardRow; compact: boolean }) {
+  const list = row.awards ?? [];
+  if (list.length === 0) return null;
+  const tip = list.map((a) => `${a.title}: ${a.by}${a.org ? `, ${a.org}` : ""}`).join("\n");
+  return (
+    <span title={tip} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sand/60 px-1.5 py-0.5 text-[11px] font-semibold text-clay">
+      <Star className="h-3 w-3" aria-hidden />
+      <span className="sr-only">Awards: {tip}</span>
+      {compact || list.length > 1 ? list.length : <span className="max-w-[7rem] truncate">{list[0]!.title}</span>}
+    </span>
+  );
+}
+
 export function MasteryLeaderboard({ courseId, courseCode, compact = false }: { courseId: string; courseCode: string; compact?: boolean }) {
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [all, setAll] = useState(false);
@@ -38,7 +52,7 @@ export function MasteryLeaderboard({ courseId, courseCode, compact = false }: { 
     void masteryLeaderboard(courseId).then(setBoard).catch(() => setBoard(null));
   }, [courseId]);
 
-  if (!board || board.totalSets === 0) return null;
+  if (!board || (board.totalSets === 0 && !board.rows.some((r) => (r.awards ?? []).length > 0))) return null;
   const me = board.rows.find((r) => r.me);
   const shown = all ? board.rows : board.rows.filter((r, i) => i < 5 || r.me);
   const ranked = board.rows.filter((r) => r.rank !== null).length;
@@ -70,6 +84,7 @@ export function MasteryLeaderboard({ courseId, courseCode, compact = false }: { 
               {r.label}
               {r.me && <span className="ml-1 text-xs text-clay"> (you)</span>}
             </span>
+            <GuestAwards row={r} compact={compact} />
             <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-mist" role="progressbar" aria-valuenow={r.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${r.label} completion`}>
               <div className="h-full rounded-full bg-slate" style={{ width: `${r.progress}%` }} />
             </div>
