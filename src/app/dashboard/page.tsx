@@ -88,7 +88,9 @@ export default function DashboardPage() {
         return;
       }
       if (!canTeach(user)) {
-        router.push("/student/");
+        // An administrator appointed on an account that began as a student goes to the console, not the student page.
+        const a = getSupabaseClient() ? await myAdminAccess().catch(() => null) : null;
+        router.push(a && a.assignments.length > 0 ? "/admin/" : "/student/");
         return;
       }
       let loaded: WorkspaceState;
