@@ -3,7 +3,7 @@
 const NAV = { name: "Course sections" };
 
 export async function openGroups(page) {
-  const closed = page.getByRole("navigation", NAV).locator('button[aria-expanded="false"]');
+  const closed = page.getByRole("navigation", NAV).locator('button[aria-expanded="false"]:not([aria-controls="course-section-list"])'); // not the phone-only "Section" toggle
   for (let n = await closed.count(); n > 0; n--) await closed.first().click();
 }
 

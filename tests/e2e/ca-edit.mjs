@@ -203,6 +203,7 @@ await step("a held assessment: only title and date can change", async () => {
 
 await step("without the online system, AI generation explains itself instead of failing", async () => {
   await page.getByRole("button", { name: "Add Assessment" }).click();
+  await page.getByRole("button", { name: /New assessment/ }).click();
   await page.getByRole("button", { name: "Generate questions with AI" }).click();
   await page.getByRole("alert").getByText("Choose at least one topic that has material.").waitFor();
   await page.getByRole("checkbox", { name: "Sampling theorem, aliasing, and LTI system properties" }).check({ force: true });
