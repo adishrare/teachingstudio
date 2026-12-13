@@ -138,7 +138,7 @@ export const isStraight = (ratio: number) => ratio >= STRAIGHT_MIN && ratio <= S
 export function faceFit(frame: FaceFrame): "none" | "adjust" | "ok" {
   if (frame.faces === 0 || frame.widthRatio === null) return "none";
   if (frame.faces > 1) return "adjust";
-  if (frame.widthRatio < 0.22 || frame.widthRatio > 0.9) return "adjust";
+  if (frame.widthRatio < 0.3 || frame.widthRatio > 0.9) return "adjust";
   const c = frame.center;
   if (c && (Math.abs(c.x - 0.5) > 0.22 || Math.abs(c.y - 0.5) > 0.25)) return "adjust";
   return "ok";

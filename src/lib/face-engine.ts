@@ -29,6 +29,8 @@ let api: FaceApi | null = null;
 let loading: Promise<void> | null = null;
 
 const MODEL_URL = "/face-models";
+/** Width over height of the portrait window the selfie is shown in. */
+const PORTRAIT = 3 / 4;
 
 const realEngine: FaceEngine = {
   model: "face-api-resnet128-v1",
@@ -62,12 +64,16 @@ const realEngine: FaceEngine = {
     const vw = video.videoWidth || 1;
     const vh = video.videoHeight || 1;
     const box = big.detection.box;
+    // The screen shows a 3:4 portrait window onto the picture (a wider picture is cropped at the sides), so
+    // sizes and positions are given against that window; for an upright phone it is the whole picture.
+    const shown = Math.min(vw, vh * PORTRAIT);
+    const left = (vw - shown) / 2;
     return {
       faces: found.length,
       ear: m.ear,
       ratio: m.ratio,
-      widthRatio: box.width / vw,
-      center: { x: (box.x + box.width / 2) / vw, y: (box.y + box.height / 2) / vh },
+      widthRatio: box.width / shown,
+      center: { x: (box.x + box.width / 2 - left) / shown, y: (box.y + box.height / 2) / vh },
     };
   },
   async capture(video) {
