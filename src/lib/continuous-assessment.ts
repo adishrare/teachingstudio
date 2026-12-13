@@ -514,6 +514,7 @@ export function parseCaQr(text: string): { sessionId: string; token: string } | 
   } catch {
     return null;
   }
+}
 
 /** Same question asked twice in different assessments counts once when pooling (case and spacing ignored). */
 const stemKey = (q: QuestionItem) => q.text.toLowerCase().replace(/\s+/g, " ").trim();
