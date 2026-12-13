@@ -11,7 +11,7 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { changePassword } from "@/lib/account";
 import { methodOf, passwordErrorMessage, promptDecision, validateNewPassword } from "@/lib/password";
 
-const OPEN_EVENT = "ts-open-password";
+export const OPEN_EVENT = "ts-open-password";
 
 /** Top-bar button that opens the window to change the password. */
 export function PasswordButton() {

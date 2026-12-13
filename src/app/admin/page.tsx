@@ -151,7 +151,17 @@ export default function AdminConsole() {
       {error && <p role="alert" className="mb-4 rounded-lg bg-peach-tint p-3 text-sm text-rose">{error}</p>}
       <div className="grid gap-6 lg:grid-cols-12">
         <nav aria-label="Administration sections" className="lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
-          <div className={`${card} space-y-4 p-3`}>
+          {/* Phones: one row of sections that scrolls sideways, so the work area starts at once. */}
+          <ul className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:hidden">
+            {NAV.map((n) => (
+              <li key={n.id} className="shrink-0">
+                <button type="button" onClick={() => setSection(n.id)} aria-current={section === n.id ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-bold ${section === n.id ? "border-slate bg-slate text-white" : "border-line bg-white text-ink dark:bg-dark-card dark:text-dark-text"}`}>
+                  <n.icon className="h-4 w-4 shrink-0" aria-hidden /> {n.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className={`${card} hidden space-y-4 p-3 lg:block`}>
             {["Department", "Administration"].map((g) => (
               <div key={g}>
                 <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{g}</p>

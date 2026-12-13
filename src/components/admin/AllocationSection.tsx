@@ -53,7 +53,7 @@ export function AllocationSection({ dept, year }: { dept: string; year: string |
       )}
       {view.courses.length === 0 ? <Empty>No courses in this selection.</Empty> : (
         <div className={`${card} max-h-[34rem] overflow-auto p-0`}>
-          <table className="min-w-full border-separate border-spacing-0 text-sm">
+          <table className="rt min-w-full border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
                 <th className="sticky left-0 top-0 z-20 border-b border-line bg-mist px-3 py-2 text-left text-xs">Student</th>

@@ -84,7 +84,7 @@ export function DashboardPanel({ courseId, onOpen }: { courseId: string; onOpen:
   return (
     <div className="space-y-6">
       <PanelHeader title="Dashboard" note="Where you stand in this course, and what needs doing next." />
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {tiles.map(({ key, icon: Icon, label, value, note, warn }) => (
           <li key={key}>
             <button type="button" onClick={() => onOpen(key)} className="group h-full w-full rounded-2xl border border-line bg-white p-4 text-left transition-colors hover:border-clay/60 hover:bg-sand/20 dark:bg-dark-card">

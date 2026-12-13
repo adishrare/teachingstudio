@@ -66,6 +66,25 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Phones: a grid cell may shrink below its content, so a wide table or timetable scrolls or wraps
+     inside its own card instead of stretching the whole page sideways. */
+  .grid > * {
+    min-width: 0;
+  }
+  /* A scrolling box contains its own absolutely placed children (e.g. screen-reader-only labels in a table),
+     otherwise they sit outside the box and stretch the page sideways. */
+  .overflow-x-auto,
+  .overflow-auto {
+    position: relative;
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+  h1, h2, h3, h4, p, li {
+    overflow-wrap: break-word;
+  }
+
   h1, h2, h3, h4 {
     font-family: var(--font-heading);
     letter-spacing: -0.02em;
@@ -409,5 +428,55 @@
     padding: 24mm 16mm;
     font: 600 16px/1.5 Inter, sans-serif;
     color: #3b2620;
+  }
+}
+
+/* Phones: a list table (one row per person or record) shows each row as a small card, with the column
+   name beside each value. Wide grids of marks keep their sideways scroll instead. The labels come from the
+   header cells (see useResponsiveTables in AppShell). */
+@media (max-width: 639px) {
+  table.rt,
+  table.rt tbody,
+  table.rt tr,
+  table.rt td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  table.rt thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  table.rt tr {
+    margin: 0 0 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+  }
+  table.rt td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0 !important;
+    text-align: right;
+    border: 0;
+  }
+  table.rt td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-muted);
+    text-align: left;
+  }
+  table.rt td[data-label=""]::before {
+    display: none;
+  }
+  table.rt td[data-label=""] {
+    justify-content: flex-end;
   }
 }

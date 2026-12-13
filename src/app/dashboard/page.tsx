@@ -844,7 +844,7 @@ export default function DashboardPage() {
                 </div>
 
                 {scheduleSlots.map((slot, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                  <div key={idx} className="grid grid-cols-6 items-center gap-2 sm:grid-cols-12">
                     <select
                       value={slot.day}
                       onChange={(e) =>
@@ -852,7 +852,7 @@ export default function DashboardPage() {
                           prev.map((s, i) => (i === idx ? { ...s, day: e.target.value as ScheduleSlot["day"] } : s))
                         )
                       }
-                      className="col-span-3 rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
+                      className="col-span-2 rounded-lg bg-white px-2 py-2.5 text-xs sm:col-span-3 sm:py-1.5 dark:bg-dark-card"
                     >
                       {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
                         <option key={d} value={d}>{d}</option>

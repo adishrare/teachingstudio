@@ -226,7 +226,7 @@ function ClassTab({
           <p className="text-sm text-muted">No data yet.</p>
         ) : (
           <div className="max-h-[30rem] overflow-auto">
-            <table className="text-sm">
+            <div className="overflow-x-auto"><table className="text-sm">
               <thead className="sticky top-0 bg-white dark:bg-dark-card">
                 <tr>
                   <th className={thCls}>Student</th>
@@ -262,7 +262,7 @@ function ClassTab({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </section>
@@ -272,7 +272,8 @@ function ClassTab({
           Where the class drops
         </h2>
         <p className="text-xs text-muted">Class mean on each CO in each kind of assessment.</p>
-        <table className="w-full max-w-2xl text-sm">
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full max-w-2xl text-sm">
           <thead>
             <tr className="border-b border-line">
               <th className={thCls}>CO</th>
@@ -303,6 +304,7 @@ function ClassTab({
             ))}
           </tbody>
         </table>
+        </div>
       </section>
 
       <section aria-labelledby="pt-rt" className="space-y-3">
@@ -504,7 +506,7 @@ function StudentTab({
           </p>
         )}
         {cos.length > 0 && (
-          <table className="text-sm">
+          <div className="overflow-x-auto"><table className="text-sm">
             <thead>
               <tr>
                 <th className={thCls}>CO</th>
@@ -530,7 +532,7 @@ function StudentTab({
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
@@ -597,7 +599,7 @@ function TeachingTab({ course, state, view }: { course: Course; state: Workspace
             Assessment balance
           </h2>
           <p className="text-xs text-muted">Share of all assessed marks so far, against the year {course.yearOfStudy} norm.</p>
-          <table className="text-sm">
+          <div className="overflow-x-auto"><table className="text-sm">
             <tbody className="divide-y divide-line">
               {t.balance.map((b) => (
                 <tr key={b.band}>
@@ -610,7 +612,7 @@ function TeachingTab({ course, state, view }: { course: Course; state: Workspace
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p className="text-xs text-muted">
             Marks per CO: {t.coCoverage.map((c) => `${c.code} ${c.marks}`).join(", ") || "none yet"}
             {t.coCoverage.some((c) => c.marks === 0) ? ". Some COs have not been assessed yet." : "."}

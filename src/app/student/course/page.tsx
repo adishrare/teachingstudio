@@ -89,7 +89,7 @@ function Workspace() {
   return (
     <StudentShell title={course ? `${course.code}: ${course.name}` : "Course"} userName={user.fullName || user.email}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href="/student/" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
+        <Link href="/student/" className="hidden items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky sm:inline-flex">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Home
         </Link>
         {course && (
@@ -122,7 +122,22 @@ function Workspace() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           <nav aria-label="Course sections" className="min-w-0 print:hidden lg:sticky lg:top-24 lg:col-span-3 lg:self-start">
-            <ul className="flex flex-col gap-0.5">
+            {/* Phones: every section in one row that scrolls sideways, so the work area starts at once. */}
+            <ul className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:hidden">
+              {ALL.map((sec) => (
+                <li key={sec.id} className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => show(sec.id)}
+                    aria-current={active === sec.id ? "page" : undefined}
+                    className={`min-h-11 whitespace-nowrap rounded-full border px-4 text-sm font-bold ${active === sec.id ? "border-slate bg-slate text-white" : "border-line bg-white text-ink dark:bg-dark-card dark:text-dark-text"}`}
+                  >
+                    {sec.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <ul className="hidden flex-col gap-0.5 lg:flex">
               {TREE.map((node) => {
                 if (!isGroup(node)) {
                   return (
@@ -167,7 +182,7 @@ function Workspace() {
             </ul>
           </nav>
 
-          <section key={`${course.id}-${active}`} className="min-w-0 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card sm:p-8 lg:col-span-9">
+          <section key={`${course.id}-${active}`} className="min-w-0 rounded-2xl border border-line bg-white p-4 dark:bg-dark-card sm:p-8 lg:col-span-9">
             {active === "dashboard" && <DashboardPanel courseId={course.id} onOpen={show} />}
             {active === "materials" && <MaterialsPanel courseId={course.id} />}
             {active === "attendance" && <AttendancePanel courseId={course.id} />}
