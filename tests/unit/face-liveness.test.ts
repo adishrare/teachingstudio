@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   averageFaces,
   BlinkCounter,
+  faceFit,
   eyeAspectRatio,
   faceDistance,
   isStraight,
@@ -72,6 +73,41 @@ describe("blink counter", () => {
     const c = new BlinkCounter();
     [0.22, 0.22, 0.08, 0.22, 0.22, 0.07, 0.22].forEach((e, i) => c.push(e, i * 120));
     expect(c.count).toBe(2);
+  });
+});
+
+describe("blink counter on a slow, noisy phone", () => {
+  it("is not stuck by one high noisy reading (the old counter never recovered from this)", () => {
+    const c = new BlinkCounter();
+    [0.3, 0.3, 0.46, 0.3, 0.3, 0.12, 0.3, 0.3].forEach((e, i) => c.push(e, i * 300));
+    expect(c.count).toBe(1);
+  });
+  it("counts a blink that shows as one slightly lower reading, a few readings a second", () => {
+    const c = new BlinkCounter();
+    [0.31, 0.29, 0.3, 0.3, 0.23, 0.3, 0.31, 0.3, 0.22, 0.3].forEach((e, i) => c.push(e, i * 350));
+    expect(c.count).toBe(2);
+  });
+  it("does not count ordinary noise or a small wobble as blinks", () => {
+    const c = new BlinkCounter();
+    [0.3, 0.28, 0.32, 0.29, 0.31, 0.27, 0.3, 0.33, 0.28, 0.3, 0.26, 0.31].forEach((e, i) => c.push(e, i * 150));
+    expect(c.count).toBe(0);
+  });
+  it("recovers when the eyes read low for a long time (new light, glasses) and counts blinks after", () => {
+    const c = new BlinkCounter();
+    [0.3, 0.3, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1].forEach((e, i) => c.push(e, i * 150));
+    expect(c.count).toBe(0);
+    [0.2, 0.2, 0.2, 0.2, 0.1, 0.2].forEach((e, i) => c.push(e, 3000 + i * 150));
+    expect(c.count).toBe(1);
+  });
+});
+
+describe("face against the oval", () => {
+  it("reports none, adjust and ok", () => {
+    expect(faceFit(frame({ faces: 0, ear: null, ratio: null, widthRatio: null }))).toBe("none");
+    expect(faceFit(frame({ widthRatio: 0.1 }))).toBe("adjust");
+    expect(faceFit(frame({ widthRatio: 0.4, center: { x: 0.9, y: 0.5 } }))).toBe("adjust");
+    expect(faceFit(frame({ widthRatio: 0.4, center: { x: 0.52, y: 0.48 } }))).toBe("ok");
+    expect(faceFit(frame({ widthRatio: 0.4 }))).toBe("ok");
   });
 });
 

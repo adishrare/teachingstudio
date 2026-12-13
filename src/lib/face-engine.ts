@@ -52,17 +52,27 @@ const realEngine: FaceEngine = {
   },
   async analyse(video) {
     if (!api) throw new Error("The face reader is not loaded yet.");
-    const options = new api.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+    // A lenient threshold: a phone in dim light or a slightly tilted face still counts as a face.
+    const options = new api.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 });
     const found = await api.detectAllFaces(video, options).withFaceLandmarks(true);
-    if (found.length === 0) return { faces: 0, ear: null, ratio: null, widthRatio: null };
+    if (found.length === 0) return { faces: 0, ear: null, ratio: null, widthRatio: null, center: null };
     // Judge the biggest face; any second face makes the frame fail anyway.
     const big = [...found].sort((a, b) => b.detection.box.width - a.detection.box.width)[0]!;
     const m = measureLandmarks(big.landmarks.positions.map((p) => ({ x: p.x, y: p.y })));
-    return { faces: found.length, ear: m.ear, ratio: m.ratio, widthRatio: big.detection.box.width / (video.videoWidth || 1) };
+    const vw = video.videoWidth || 1;
+    const vh = video.videoHeight || 1;
+    const box = big.detection.box;
+    return {
+      faces: found.length,
+      ear: m.ear,
+      ratio: m.ratio,
+      widthRatio: box.width / vw,
+      center: { x: (box.x + box.width / 2) / vw, y: (box.y + box.height / 2) / vh },
+    };
   },
   async capture(video) {
     if (!api) throw new Error("The face reader is not loaded yet.");
-    const options = new api.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+    const options = new api.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.35 });
     const one = await api.detectSingleFace(video, options).withFaceLandmarks(true).withFaceDescriptor();
     return one ? Array.from(one.descriptor) : null;
   },
