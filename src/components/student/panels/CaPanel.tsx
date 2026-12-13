@@ -69,22 +69,38 @@ function JoinCard({ courseId }: { courseId: string }) {
         <div className="min-w-0">
           <p className="text-sm font-black">{live ? live.title : "Live assessment"}</p>
           <p className="mt-0.5 text-xs text-muted">
-            {live
-              ? "Your teacher has started it. Scan the QR code on the classroom screen to join. The questions are read on the screen; here you only choose A, B, C or D."
-              : "Waiting for your teacher to start the assessment on the projector. This button switches on by itself."}
+            {live?.locked
+              ? "You left the assessment screen while it was running, so you were removed. Scanning the QR code again will not let you back in. Ask your teacher if you need to be let back in."
+              : live?.joined
+                ? "You have joined. Go back to the assessment to answer. Do not switch to another app or you will be removed."
+                : live
+                  ? "Your teacher has started it. Scan the QR code on the classroom screen to join (you scan for the first two questions only). The questions are read on the screen; here you only choose A, B, C or D. Do not switch to another app while it runs, or you will be removed."
+                  : "Waiting for your teacher to start the assessment on the projector. This button switches on by itself."}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={!live}
-          onClick={() => {
-            setNote("");
-            setScanning(true);
-          }}
-          className="inline-flex items-center gap-2 rounded-xl bg-slate px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <QrCode className="h-4 w-4" /> Scan QR to join
-        </button>
+        {live?.locked ? (
+          <span className="inline-flex items-center gap-2 rounded-xl bg-peach-tint px-4 py-2.5 text-sm font-bold text-rose">Removed from this assessment</span>
+        ) : live?.joined ? (
+          <button
+            type="button"
+            onClick={() => router.push(`/ca/join/?sessionId=${encodeURIComponent(live.sessionId)}`)}
+            className="inline-flex items-center gap-2 rounded-xl bg-slate px-4 py-2.5 text-sm font-bold text-white"
+          >
+            Return to the assessment
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!live}
+            onClick={() => {
+              setNote("");
+              setScanning(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-slate px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <QrCode className="h-4 w-4" /> Scan QR to join
+          </button>
+        )}
       </div>
       {note && <p role="alert" className="mt-3 text-xs font-bold text-rose">{note}</p>}
       {scanning && live && (

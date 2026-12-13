@@ -39,7 +39,7 @@ const ERRORS: Record<string, string> = {
   other_device: "You joined this assessment on another device. Use that device.",
   device_in_use: "This device is already used by another student in this assessment.",
   invalid_device: "This browser could not be identified. Reload and scan again.",
-  locked: "You left the app during a question, so you are locked. Ask your teacher to reinstate you.",
+  locked: "You left the assessment screen while it was running, so you were removed. Scanning again will not let you back in. Ask your teacher to reinstate you.",
   question_closed: "This question has closed.",
   time_up: "Time is up for this question.",
   scan_required: "Scan the QR code on the screen for this question first.",
@@ -150,17 +150,27 @@ function JoinInner() {
     };
   }, [ready, sessionId, refresh]);
 
-  // Leaving the app during an open question locks the student (anti-cheating).
+  // Leaving the app once the questions have started removes the student for good (anti-cheating, DPR).
+  // The waiting room does not count. The server only locks while questions are running.
+  const watch = !!live?.ok && !!live.joined && !live.locked && ["question_open", "question_closed", "paused"].includes(live.state ?? "");
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !watch) return;
+    const lock = () => void getSupabaseClient()?.rpc("ca_lock_self", { p_session: sessionId }).then(() => refresh());
     const onHide = () => {
-      if (document.visibilityState === "hidden" && live?.state === "question_open" && live.verified && !live.answered) {
-        void getSupabaseClient()?.rpc("ca_lock_self", { p_session: sessionId });
-      }
+      if (document.visibilityState === "hidden") lock();
     };
     document.addEventListener("visibilitychange", onHide);
-    return () => document.removeEventListener("visibilitychange", onHide);
-  }, [ready, live, sessionId]);
+    window.addEventListener("pagehide", lock);
+    // Keep the screen awake so the phone's own screen timeout is not mistaken for leaving.
+    let wake: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+    void nav.wakeLock?.request("screen").then((w) => (wake = w)).catch(() => undefined);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", lock);
+      void wake?.release().catch(() => undefined);
+    };
+  }, [ready, watch, sessionId, refresh]);
 
   // Note when the options first appeared on this phone (CA-53).
   const q = live?.question ?? null;

@@ -208,6 +208,30 @@ d("migrations, roles and live Continuous Assessment", () => {
     expect(t.rows[0].n).toBe(1);
   });
 
+  it("asks for the QR on the first two questions only, and a student who leaves cannot scan back in (migration 038)", async () => {
+    // Question 3 onward: a joined student needs no scan
+    await sql("update public.ca_sessions set current_question_index = 2 where id = $1", [sessionId]);
+    expect(await rpc(student, "ca_live_state", [sessionId])).toMatchObject({ joined: true, verified: true, locked: false });
+    // Question 2: still needs the scan of that question
+    await sql("update public.ca_sessions set current_question_index = 1 where id = $1", [sessionId]);
+    expect(await rpc(student, "ca_live_state", [sessionId])).toMatchObject({ joined: true, verified: false });
+    await sql("update public.ca_sessions set current_question_index = 2 where id = $1", [sessionId]);
+    expect(await rpc(student, "ca_live_for_course", [courseId])).toMatchObject({ joined: true, locked: false });
+
+    // Leaving the app locks; scanning again is refused
+    expect(await rpc(student, "ca_lock_self", [sessionId])).toMatchObject({ ok: true });
+    expect(await rpc(student, "ca_live_for_course", [courseId])).toMatchObject({ joined: true, locked: true });
+    const tok = (await rpc(teacher, "ca_current_token", [sessionId])) as { token: string };
+    expect(await rpc(student, "ca_join", [sessionId, tok.token, "device-aaaa-1111"])).toMatchObject({ ok: false, error: "locked" });
+
+    // The waiting room and finished assessments never lock anyone
+    await sql("update public.ca_participants set locked_at = null, locked_at_question = null where session_id = $1", [sessionId]);
+    await sql("update public.ca_sessions set state = 'waiting_room' where id = $1", [sessionId]);
+    expect(await rpc(student, "ca_lock_self", [sessionId])).toMatchObject({ ok: false });
+    expect(await rpc(student, "ca_live_state", [sessionId])).toMatchObject({ locked: false });
+    await sql("update public.ca_sessions set state = 'question_open', current_question_index = 0 where id = $1", [sessionId]);
+  });
+
   it("hides model answers and enforces assignment deadlines and locks", async () => {
     const asgId = await as(teacher, async () => {
       const r = await sql(
