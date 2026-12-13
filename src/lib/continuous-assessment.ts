@@ -502,6 +502,20 @@ export function correctShare(responses: CAResponse[], sessionId: string, questio
   return { answered: answered.length, correct, pct: answered.length ? Math.round((correct / answered.length) * 100) : 0 };
 }
 
+/** Reads the projector's QR text (…/ca/join/?sessionId=…&token=…). Null if it is not an assessment code. */
+export function parseCaQr(text: string): { sessionId: string; token: string } | null {
+  try {
+    const u = new URL(text.trim());
+    if (!/\/ca\/join\/?$/.test(u.pathname)) return null;
+    const sessionId = u.searchParams.get("sessionId") ?? "";
+    const token = u.searchParams.get("token") ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(sessionId) || !token || token.length > 400) return null;
+    return { sessionId, token };
+  } catch {
+    return null;
+  }
+}
+
 /** Same question asked twice in different assessments counts once when pooling (case and spacing ignored). */
 const stemKey = (q: QuestionItem) => q.text.toLowerCase().replace(/\s+/g, " ").trim();
 
