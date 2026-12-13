@@ -6,6 +6,7 @@
  * Tests and the demo can replace the engine by setting window.__faceEngine before the page runs.
  */
 import { measureLandmarks, type FaceFrame } from "./face-liveness";
+import { faceMeshReady, loadFaceMesh, readFaceMesh } from "./face-mesh";
 
 export interface FaceEngine {
   /** Name of the model, stored with each enrolment so a later model change is noticed. */
@@ -43,6 +44,8 @@ const realEngine: FaceEngine = {
           mod.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
           mod.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
           mod.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+          // The steadier blink and head reader. If it cannot start, the 68-point reader below is used instead.
+          loadFaceMesh(),
         ]);
         api = mod;
       })().catch((e) => {
@@ -54,6 +57,14 @@ const realEngine: FaceEngine = {
   },
   async analyse(video) {
     if (!api) throw new Error("The face reader is not loaded yet.");
+    if (faceMeshReady()) {
+      try {
+        const frame = readFaceMesh(video);
+        if (frame) return frame;
+      } catch {
+        // fall through to the 68-point reader for this picture
+      }
+    }
     // A lenient threshold: a phone in dim light or a slightly tilted face still counts as a face.
     const options = new api.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 });
     const found = await api.detectAllFaces(video, options).withFaceLandmarks(true);

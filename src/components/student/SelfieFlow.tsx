@@ -23,7 +23,7 @@ const PROMPTS: Record<Prompt, string> = {
   no_face: "Place your face inside the oval.",
   many_faces: "Only you should be in the picture.",
   closer: "Move a little closer, so your face fills the oval.",
-  blink: "Now blink slowly.",
+  blink: "Now blink.",
   turn_left: "Turn your head to your left.",
   turn_right: "Turn your head to your right.",
   straight: "Now look straight at the camera.",
@@ -115,6 +115,9 @@ function FaceCheck({ turn, shots, blinksNeeded = 2, onDone }: { turn: Turn | nul
   const [prompt, setPrompt] = useState<Prompt>("no_face");
   const [blinks, setBlinks] = useState(0);
   const [fit, setFit] = useState<"none" | "adjust" | "ok">("none");
+  // Shown for a moment each time a blink is counted, so the student sees at once that it worked.
+  const [counted, setCounted] = useState(false);
+  const lastBlinks = useRef(0);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<string | null>(null);
   const finished = useRef(false);
@@ -150,10 +153,17 @@ function FaceCheck({ turn, shots, blinksNeeded = 2, onDone }: { turn: Turn | nul
         const v = ref.current;
         if (v && v.videoWidth > 0 && !sidewaysRef.current) {
           const frame = await engine.analyse(v);
+          (window as unknown as { __lastFace?: unknown }).__lastFace = frame; // read by the browser test
           const st = session.push(frame, performance.now() - t0);
           setFit(faceFit(frame));
           setPrompt(st.prompt);
           setBlinks(st.blinks);
+          if (st.blinks > lastBlinks.current) {
+            lastBlinks.current = st.blinks;
+            navigator.vibrate?.(30);
+            setCounted(true);
+            window.setTimeout(() => setCounted(false), 700);
+          }
           if (st.capture) {
             const faces: number[][] = [];
             for (let i = 0; i < shots && !stop; i++) {
@@ -168,8 +178,8 @@ function FaceCheck({ turn, shots, blinksNeeded = 2, onDone }: { turn: Turn | nul
             }
           }
         }
-        // Look again at once: the faster the reading, the fewer blinks fall between two looks.
-        await new Promise((r) => setTimeout(r, 0));
+        // Look again with every new camera picture: the faster the reading, the fewer blinks fall between two looks.
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
       }
     })();
     return () => {
@@ -185,7 +195,8 @@ function FaceCheck({ turn, shots, blinksNeeded = 2, onDone }: { turn: Turn | nul
         <>
           <div className="relative mx-auto aspect-[3/4] w-full max-w-sm">
             <video ref={ref} playsInline muted className="h-full w-full -scale-x-100 rounded-2xl bg-ink object-cover" aria-label="Your camera" />
-            <FaceGuide fit={loading || sideways ? "none" : fit} />
+            <FaceGuide fit={loading || sideways ? "none" : counted ? "ok" : fit} />
+            {counted && !sideways && <p role="status" className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm font-black text-white drop-shadow">Blink counted ✓</p>}
             {sideways && (
               <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-ink/85 p-6 text-center text-white">
                 <Smartphone className="h-12 w-12" aria-hidden />
@@ -195,11 +206,11 @@ function FaceCheck({ turn, shots, blinksNeeded = 2, onDone }: { turn: Turn | nul
             )}
           </div>
           <p aria-live="polite" className="text-center text-base font-black">
-            {loading ? "Getting ready…" : sideways ? "Hold your phone upright." : prompt === "blink" ? (blinksNeeded === 1 ? "Now blink once, slowly." : "Now blink twice, slowly.") : PROMPTS[prompt]}
+            {loading ? "Getting ready…" : sideways ? "Hold your phone upright." : prompt === "blink" ? (blinksNeeded === 1 ? "Now blink once." : "Now blink twice.") : PROMPTS[prompt]}
           </p>
           {!loading && (
             <p className="text-center text-xs text-muted">
-              Keep your face inside the oval, look at the camera with your eyes open wide, and blink slowly. Blinks seen: {Math.min(blinks, blinksNeeded)} of {blinksNeeded}
+              Keep your face inside the oval, look at the camera and blink naturally. Spectacles are fine. Blinks seen: {Math.min(blinks, blinksNeeded)} of {blinksNeeded}
             </p>
           )}
         </>
