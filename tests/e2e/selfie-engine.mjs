@@ -1,7 +1,8 @@
 /**
  * Real-browser test: the face reader (models + TensorFlow) loads and runs on the student's selfie page under
  * the same Content-Security-Policy the site is served with, using Chrome's fake camera. A fake camera shows no
- * face, so the page must reach "Show your face to the camera." without any policy violation.
+ * face, so the page must reach "Place your face inside the oval." without any policy violation, with both the
+ * 68-point reader and the MediaPipe face mesh (blink and head turn) loaded.
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -55,6 +56,8 @@ try {
   });
   const page = await ctx.newPage();
   const problems = [];
+  const fetched = [];
+  page.on("request", (r) => fetched.push(r.url()));
   page.on("console", (m) => {
     const t = m.text();
     if (/content security policy|unsafe-eval|refused to/i.test(t)) problems.push(t);
@@ -75,7 +78,10 @@ try {
   await page.getByText("Before you register your face").waitFor({ timeout: 15000 });
   await page.getByLabel(/I agree to register/).check();
   await page.getByRole("button", { name: "Start" }).click();
-  await page.getByText("Show your face to the camera.").waitFor({ timeout: 90000 });
+  await page.getByText("Place your face inside the oval.").waitFor({ timeout: 90000 });
+  // The steadier blink reader (MediaPipe face mesh) must have started too: its model and runtime were fetched.
+  assert.ok(fetched.some((u) => u.endsWith("/mediapipe/face_landmarker.task")), "the face mesh model was fetched");
+  assert.ok(fetched.some((u) => u.endsWith("/mediapipe/wasm/vision_wasm_internal.wasm")), "the face mesh runtime was fetched");
   assert.deepEqual(problems, [], "no policy violations: " + problems.join("\n"));
   console.log("PASS: face reader loads and runs under the production policy");
 } finally {

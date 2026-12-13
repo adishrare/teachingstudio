@@ -25,6 +25,8 @@ export interface FaceFrame {
   widthRatio: number | null;
   /** Centre of the face as a share of the picture (0 to 1 across and down), when known. */
   center?: { x: number; y: number } | null;
+  /** How far the eyelids are closed, 0 (open) to 1 (shut), from the face mesh model. Absent with the 68-point reader. */
+  eyeClosed?: number | null;
 }
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -108,6 +110,80 @@ export class BlinkCounter {
   }
 }
 
+/**
+ * Counts blinks from "how closed are the eyelids" (0 to 1), the reading the face mesh model gives. Works
+ * through spectacles and for narrow eyes because it follows the person's own resting level: a blink is a
+ * clear rise above it that falls back again. It sees a blink even when the phone catches only one or two
+ * pictures of it.
+ */
+export class ClosureBlinkCounter {
+  count = 0;
+  private recent: number[] = [];
+  private closed = false;
+  private closedSince = 0;
+  private lastCounted = -1e9;
+  /** Set when the lids read shut for too long (a squint, eyes held shut): no blink can start until they open. */
+  private latched = false;
+
+  private restingLevel(): number {
+    if (this.recent.length === 0) return 0.1;
+    const sorted = [...this.recent].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)]!;
+  }
+
+  private remember(v: number): void {
+    this.recent.push(v);
+    if (this.recent.length > 45) this.recent.shift();
+  }
+
+  /** Feed one reading; returns the number of blinks so far. */
+  push(closure: number, tMs: number): number {
+    if (this.latched) {
+      if (closure < this.restingLevel() - 0.25) {
+        this.latched = false;
+        this.recent = [closure];
+      }
+      return this.count;
+    }
+    const rest = this.restingLevel();
+    // A clear rise above this person's own resting level (about five times the reading's noise), and a
+    // return to near it. Light blinks and spectacles, which weaken the signal, still count.
+    const closeAt = Math.min(0.6, Math.max(0.18, rest + 0.2));
+    const openAt = Math.min(closeAt - 0.08, rest + 0.1);
+    if (!this.closed) {
+      if (closure > closeAt) {
+        this.closed = true;
+        this.closedSince = tMs;
+      } else {
+        this.remember(closure);
+      }
+    } else if (closure < openAt) {
+      this.closed = false;
+      const held = tMs - this.closedSince;
+      // A blink is quick; eyes held shut or a long squint is not, and two counts within a blink's length are one.
+      if (held < 1300 && tMs - this.lastCounted > 180) {
+        this.count += 1;
+        this.lastCounted = tMs;
+      }
+      this.remember(closure);
+    } else if (tMs - this.closedSince > 1300) {
+      // Held shut for too long: wait for the lids to open, then learn their level again.
+      this.closed = false;
+      this.latched = true;
+      this.recent = [closure];
+    }
+    return this.count;
+  }
+
+  reset(): void {
+    this.count = 0;
+    this.recent = [];
+    this.closed = false;
+    this.latched = false;
+    this.lastCounted = -1e9;
+  }
+}
+
 export type Turn = "left" | "right";
 export type LivenessPhase = "blink" | "turn" | "straight" | "done";
 export type Prompt = "no_face" | "many_faces" | "closer" | "blink" | "turn_left" | "turn_right" | "straight" | "hold" | "done";
@@ -154,6 +230,7 @@ export interface LivenessStatus {
 
 export class LivenessSession {
   private blink = new BlinkCounter();
+  private closure = new ClosureBlinkCounter();
   private phase: LivenessPhase = "blink";
   private turned = 0;
   private straight = 0;
@@ -163,13 +240,15 @@ export class LivenessSession {
 
   private restart(): void {
     this.blink.reset();
+    this.closure.reset();
     this.phase = "blink";
     this.turned = 0;
     this.straight = 0;
   }
 
   push(frame: FaceFrame, tMs: number): LivenessStatus {
-    const out = (prompt: Prompt, capture = false): LivenessStatus => ({ phase: this.phase, prompt, blinks: this.blink.count, capture });
+    const blinks = () => Math.max(this.blink.count, this.closure.count);
+    const out = (prompt: Prompt, capture = false): LivenessStatus => ({ phase: this.phase, prompt, blinks: blinks(), capture });
     if (frame.faces === 0 || frame.ear === null || frame.ratio === null) {
       return out("no_face");
     }
@@ -181,7 +260,8 @@ export class LivenessSession {
     if ((frame.widthRatio ?? 0) < MIN_WIDTH) return out("closer");
 
     if (this.phase === "blink") {
-      if (this.blink.push(frame.ear, tMs) >= this.blinksNeeded) this.phase = this.needTurn ? "turn" : "straight";
+      const seen = typeof frame.eyeClosed === "number" ? this.closure.push(frame.eyeClosed, tMs) : this.blink.push(frame.ear, tMs);
+      if (seen >= this.blinksNeeded) this.phase = this.needTurn ? "turn" : "straight";
       else return out("blink");
     }
     if (this.phase === "turn") {

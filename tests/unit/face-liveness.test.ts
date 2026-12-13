@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   averageFaces,
   BlinkCounter,
+  ClosureBlinkCounter,
   faceFit,
   eyeAspectRatio,
   faceDistance,
@@ -98,6 +99,75 @@ describe("blink counter on a slow, noisy phone", () => {
     expect(c.count).toBe(0);
     [0.2, 0.2, 0.2, 0.2, 0.1, 0.2].forEach((e, i) => c.push(e, 3000 + i * 150));
     expect(c.count).toBe(1);
+  });
+});
+
+/** A camera at `fps` readings a second, with the eyelids following `closure(tSeconds)` plus a little noise. */
+function readings(closure: (t: number) => number, seconds: number, fps: number, noise = 0.03) {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2 * noise;
+  return Array.from({ length: Math.round(seconds * fps) }, (_, i) => ({ v: Math.min(1, Math.max(0, closure(i / fps) + rnd())), t: (i / fps) * 1000 }));
+}
+/** A blink starting at time `at`: lids shut over 80 ms, held `hold` s, open over 120 ms, peak `peak`. */
+const blinkAt = (at: number, peak = 0.9, hold = 0.06) => (t: number) => {
+  const u = t - at;
+  if (u < 0 || u > 0.26 + hold) return 0;
+  if (u < 0.08) return (u / 0.08) * peak;
+  if (u < 0.08 + hold) return peak;
+  return peak * (1 - (u - 0.08 - hold) / 0.12);
+};
+
+describe("blink counter from eyelid closure (face mesh)", () => {
+  const count = (rs: { v: number; t: number }[]) => {
+    const c = new ClosureBlinkCounter();
+    rs.forEach((r) => c.push(r.v, r.t));
+    return c.count;
+  };
+  it("counts each blink the first time, at 30 pictures a second", () => {
+    const f = (t: number) => blinkAt(1, 0.9)(t) + blinkAt(2.5, 0.85)(t);
+    expect(count(readings(f, 4, 30))).toBe(2);
+  });
+  it("still sees blinks when the phone gives only 8 pictures a second", () => {
+    const f = (t: number) => blinkAt(1, 0.9, 0.1)(t) + blinkAt(2.5, 0.9, 0.1)(t);
+    expect(count(readings(f, 4, 8))).toBe(2);
+  });
+  it("works through spectacles or narrow eyes: a high resting level, a smaller rise", () => {
+    const f = (t: number) => 0.3 + 0.45 * (blinkAt(1, 1)(t) + blinkAt(2.2, 1)(t));
+    expect(count(readings(f, 3.5, 30, 0.05))).toBe(2);
+  });
+  it("counts a light blink that only half closes the lids", () => {
+    expect(count(readings(blinkAt(1, 0.55), 2, 30))).toBe(1);
+  });
+  it("counts a weak blink seen in only two pictures (a slow phone, thick lenses)", () => {
+    const f = (t: number) => (t > 1.0 && t < 1.25 ? 0.3 : 0.04);
+    expect(count(readings(f, 3, 9, 0.02))).toBe(1);
+  });
+  it("ignores steady eyes, flicker from reflections and a slow squint", () => {
+    expect(count(readings(() => 0.12, 5, 30, 0.05))).toBe(0);
+    expect(count(readings((t) => 0.12 + (Math.sin(t * 9) > 0.8 ? 0.1 : 0), 5, 30, 0.04))).toBe(0);
+    expect(count(readings((t) => (t > 1 && t < 3.2 ? 0.8 : 0.1), 5, 30))).toBe(0);
+  });
+  it("recovers after eyes are held shut and then counts the next blink", () => {
+    const c = new ClosureBlinkCounter();
+    readings((t) => (t > 1 && t < 3.2 ? 0.8 : 0.1), 4, 30).forEach((r) => c.push(r.v, r.t));
+    readings(blinkAt(0.5, 0.9), 1.5, 30).forEach((r) => c.push(r.v, 4000 + r.t));
+    expect(c.count).toBe(1);
+  });
+});
+
+describe("liveness session with the face mesh reading", () => {
+  it("captures after the blink and the head turn, driven by eyeClosed", () => {
+    const s = new LivenessSession("right", 1);
+    const f = (eyeClosed: number, ratio = 0.5): FaceFrame => frame({ ear: 0.34 * (1 - eyeClosed), eyeClosed, ratio });
+    let st!: ReturnType<LivenessSession["push"]>;
+    let t = 0;
+    const feed = (list: FaceFrame[]) => list.forEach((fr) => (st = s.push(fr, (t += 40))));
+    feed([f(0.1), f(0.1), f(0.1), f(0.1), f(0.9), f(0.8), f(0.1), f(0.1)]);
+    expect(st.phase).toBe("turn");
+    feed([f(0.1, 0.3), f(0.1, 0.3)]);
+    expect(st.phase).toBe("straight");
+    feed([f(0.1), f(0.1), f(0.1)]);
+    expect(st.capture).toBe(true);
   });
 });
 
