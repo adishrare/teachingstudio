@@ -12,7 +12,7 @@ returns jsonb language sql stable security definer set search_path = public as $
   where cs.course_id = p_course
     and s.user_id = auth.uid()
     and cs.state in ('waiting_room', 'question_open', 'question_closed', 'lecture_running', 'paused')
-  order by cs.date desc, cs.id
+  order by cs.session_date desc, cs.created_at desc
   limit 1;
 $$;
 revoke all on function public.ca_live_for_course(uuid) from public, anon;
