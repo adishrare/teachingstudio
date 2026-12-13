@@ -107,6 +107,7 @@ const SIDE_TREE: SideNode[] = [
 const isGroup = (n: SideNode): n is Extract<SideNode, { group: string }> => "group" in n;
 /** The group a section belongs to (undefined for top-level items). */
 const groupOf = (sectionId: string) => SIDE_TREE.find((n) => isGroup(n) && n.items.some((i) => i.id === sectionId));
+const PHONE_TABS = SIDE_TREE.flatMap((n) => (isGroup(n) ? n.items : [n])).filter((x) => x.ready);
 const COMING_SOON = SIDE_TREE.flatMap((n) => (isGroup(n) ? n.items : [n])).filter((x) => !x.ready);
 
 function SideButton({ sec, active, onOpen }: { sec: SideSection; active: boolean; onOpen: (id: string) => void }) {
@@ -132,12 +133,8 @@ function CourseWorkspaceInner() {
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<string>(() => searchParams.get("section") ?? "dashboard");
-  // Phones: the section list folds away behind one button, so the work area is not pushed off the screen.
-  const [navOpen, setNavOpen] = useState(false);
-  const sectionLabel = SIDE_TREE.flatMap((n) => (isGroup(n) ? n.items : [n])).find((x) => x.id === activeSection)?.label ?? "Course";
   function openSection(id: string) {
     setActiveSection(id);
-    setNavOpen(false);
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
       requestAnimationFrame(() => document.getElementById("course-main")?.scrollIntoView({ block: "start" }));
     }
@@ -403,20 +400,23 @@ function CourseWorkspaceInner() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Course side panel (Section 3.8): quiet navigation, so the work area leads */}
         <nav aria-label="Course sections" className="min-w-0 print:hidden lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
-          <button
-            type="button"
-            onClick={() => setNavOpen((o) => !o)}
-            aria-expanded={navOpen}
-            aria-controls="course-section-list"
-            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2 text-left text-sm font-bold shadow-xs lg:hidden dark:border-dark-bg dark:bg-dark-card"
-          >
-            <span className="min-w-0 truncate">
-              <span className="block text-[11px] font-medium text-muted">Section</span>
-              {sectionLabel}
-            </span>
-            <ChevronRight aria-hidden className={`h-4 w-4 shrink-0 text-muted transition-transform motion-reduce:transition-none ${navOpen ? "rotate-90" : ""}`} />
-          </button>
-          <ul id="course-section-list" className={`${navOpen ? "mt-2 flex" : "hidden"} flex-col gap-0.5 lg:mt-0 lg:flex`}>
+          {/* Phones: every section in one row that scrolls sideways, as in the student view, so the work area starts at once. */}
+          <ul className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:hidden">
+            {PHONE_TABS.map((sec) => (
+              <li key={sec.id} className="shrink-0">
+                <button
+                  type="button"
+                  ref={activeSection === sec.id ? (el) => el?.scrollIntoView({ inline: "center", block: "nearest" }) : undefined}
+                  onClick={() => openSection(sec.id)}
+                  aria-current={activeSection === sec.id ? "page" : undefined}
+                  className={`min-h-11 whitespace-nowrap rounded-full border px-4 text-sm font-bold ${activeSection === sec.id ? "border-slate bg-slate text-white" : "border-line bg-white text-ink dark:bg-dark-card dark:text-dark-text"}`}
+                >
+                  {sec.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <ul id="course-section-list" className="hidden flex-col gap-0.5 lg:mt-0 lg:flex">
             {SIDE_TREE.map((node) => {
               if (!isGroup(node)) {
                 return node.ready ? (
