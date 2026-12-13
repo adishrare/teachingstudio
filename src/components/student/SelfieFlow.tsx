@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import jsQR from "jsqr";
 import { AlertTriangle, Camera, CheckCircle2, Clock, QrCode, ShieldCheck } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { getFaceEngine } from "@/lib/face-engine";
 import { averageFaces, LivenessSession, type Prompt, type Turn } from "@/lib/face-liveness";
@@ -309,6 +310,7 @@ function Inner() {
 
   return (
     <main className="mx-auto max-w-lg space-y-5 p-5">
+      <BackButton fallback="/student/" label="Back to my courses" />
       <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-2xl font-black">
           <CheckCircle2 className="h-6 w-6" aria-hidden /> Selfie attendance

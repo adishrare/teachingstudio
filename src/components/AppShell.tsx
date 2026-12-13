@@ -5,7 +5,8 @@ import { BrandMark } from "./BrandMark";
 import Link from "next/link";
 import { AiJobsNotice } from "./AiJobsNotice";
 import { rememberTrashOrigin } from "@/lib/trash";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { BackButton } from "./BackButton";
 import { useEffect, useState } from "react";
 import { myAdminAccess } from "@/lib/admin";
 import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User, Trash2 } from "lucide-react";
@@ -37,6 +38,10 @@ export function AppShell({
 }) {
   const { dark, toggleDark } = useTheme();
   const router = useRouter();
+  const pathname = (usePathname() ?? "").replace(/\/+$/, "");
+  const home = homeHref ?? (guest ? "/collaborator/" : student ? "/student/" : "/dashboard/");
+  // Every page below a home screen carries a Back button; the home screens themselves do not.
+  const isHome = pathname === "" || pathname === "/dashboard" || pathname === "/student" || pathname === "/collaborator";
   // Anyone with an administrator appointment gets a link to the console (a web page; never shown to guests).
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
@@ -149,7 +154,10 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6"><MfaGuard onSignOut={handleSignOut}>{children}</MfaGuard></div>
+      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        {!isHome && <div className="mb-4"><BackButton fallback={home} /></div>}
+        <MfaGuard onSignOut={handleSignOut}>{children}</MfaGuard>
+      </div>
       <PasswordPrompt />
       <SecurityPanel onSignedOutEverywhere={() => { clearSessionAndCache(); router.push("/login/"); }} />
       <AppLock onSignOut={handleSignOut} />

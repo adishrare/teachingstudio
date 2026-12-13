@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Lock, QrCode } from "lucide-react";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { getCurrentUser } from "@/lib/workspace";
+import { BackButton } from "@/components/BackButton";
 import { LoadingScreen } from "@/components/LoadStatus";
 
 interface LiveState {
@@ -185,6 +186,7 @@ function JoinInner() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-mist p-4 text-ink">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xs">
+        <div className="mb-4"><BackButton fallback="/student/" label="Back to my courses" /></div>
         <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Wingfold Edu · Live assessment</p>
         <h1 className="mt-1 text-lg font-black">{live?.title || "Continuous Assessment"}</h1>
 
