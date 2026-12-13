@@ -19,7 +19,7 @@ export function QrScanner({ onFound, onClose }: { onFound: (code: { sessionId: s
     let gone = false;
     if (!navigator.mediaDevices) setError("This browser cannot open the camera.");
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+      ?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
       .then((s) => {
         if (gone) return s.getTracks().forEach((t) => t.stop());
         stream = s;
@@ -29,25 +29,41 @@ export function QrScanner({ onFound, onClose }: { onFound: (code: { sessionId: s
         }
       })
       .catch(() => setError("The camera could not be opened. Allow camera access for this site and try again."));
+    // The phone's own reader (fast and sharp) where the browser has one; jsQR everywhere else.
+    type Detector = { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
+    const Native = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+    const native = Native ? new Native({ formats: ["qr_code"] }) : null;
+    let busy = false;
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     const timer = window.setInterval(() => {
       const v = ref.current;
       if (!v || !ctx || done.current || v.videoWidth === 0) return;
-      const w = 640;
+      const accept = (text: string) => {
+        const parsed = parseCaQr(text);
+        if (parsed) {
+          done.current = true;
+          navigator.vibrate?.(30);
+          found.current(parsed);
+        } else setWrong(true);
+      };
+      if (native) {
+        if (busy) return;
+        busy = true;
+        native
+          .detect(v)
+          .then((r) => r[0] && accept(r[0].rawValue))
+          .catch(() => undefined)
+          .finally(() => (busy = false));
+      }
+      const w = Math.min(v.videoWidth, 1000);
       canvas.width = w;
       canvas.height = Math.round((v.videoHeight / v.videoWidth) * w);
       ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
       const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-      if (!code) return;
-      const parsed = parseCaQr(code.data);
-      if (parsed) {
-        done.current = true;
-        navigator.vibrate?.(30);
-        found.current(parsed);
-      } else setWrong(true);
-    }, 120);
+      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+      if (code) accept(code.data);
+    }, 100);
     return () => {
       gone = true;
       window.clearInterval(timer);

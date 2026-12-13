@@ -342,7 +342,8 @@ export function ContinuousAssessmentPanel({
   function openProjector(sess: CASession) {
     enterFullScreen();
     setActiveSessionId(sess.id);
-    if (sess.state === "approved") updateSessionState(sess.id, { state: "waiting_room", currentQuestionIndex: 0 });
+    // The code changes every 2 s so a photo or screenshot cannot be passed on. Older assessments were saved with 10 s.
+    if (sess.state === "approved") updateSessionState(sess.id, { state: "waiting_room", currentQuestionIndex: 0, qrRotationSec: sess.qrRotationSec === 10 ? 2 : sess.qrRotationSec });
     setViewMode("projector");
   }
 
@@ -977,10 +978,12 @@ export function ContinuousAssessmentPanel({
                 <div className="flex justify-center">
                   <div className="rounded-2xl border border-mist bg-white p-4">
                     <QRCodeSVG
-                      value={`${originUrl}/ca/join/?sessionId=${encodeURIComponent(activeSession.id)}`}
-                      size={220}
+                      value={`${originUrl}/ca/join/?sessionId=${encodeURIComponent(activeSession.id)}&token=${rotatingToken}`}
+                      size={300}
+                      level="L"
                     />
                   </div>
+                  <p className="mt-2 text-center text-[11px] font-bold text-muted">Changes every {activeSession.qrRotationSec}s. Scan it inside the app.</p>
                 </div>
               </div>
             ) : currentQ ? (
@@ -1071,7 +1074,8 @@ export function ContinuousAssessmentPanel({
                     value={`${originUrl}/ca/join/?sessionId=${encodeURIComponent(
                       activeSession.id
                     )}&token=${rotatingToken}`}
-                    size={260}
+                    size={300}
+                    level="L"
                   />
                   <p className="text-[11px] font-bold text-muted text-center">
                     Rotating signed QR (every {activeSession.qrRotationSec}s)

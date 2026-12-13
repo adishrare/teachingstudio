@@ -58,7 +58,7 @@ export function CaSetupForm({
   const [date, setDate] = useState(editing?.date ?? new Date().toISOString().slice(0, 10));
   const [topicIds, setTopicIds] = useState<string[]>(editing?.topicIds ?? []);
   const [timeSec, setTimeSec] = useState(editing?.defaultTimeSec ?? 30);
-  const [qrSec, setQrSec] = useState(editing?.qrRotationSec ?? 10);
+  const [qrSec, setQrSec] = useState(editing?.qrRotationSec ?? 2);
   const [labStage, setLabStage] = useState<"pre" | "post">(editing?.labStage ?? "pre");
   const [autoAttendance, setAutoAttendance] = useState(editing?.autoAttendance ?? true);
   const [negative, setNegative] = useState(editing?.negativeMarking ?? false);
@@ -99,7 +99,7 @@ export function CaSetupForm({
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "Enter the date.";
     if (level === "title") return "";
     if (timeSec < 15 || timeSec > 120) return "Time per question must be 15 to 120 seconds.";
-    if (qrSec < 5 || qrSec > 15) return "QR rotation must be 5 to 15 seconds.";
+    if (qrSec < 2 || qrSec > 15) return "QR rotation must be 2 to 15 seconds (2 is the safest against sharing).";
     if (mode === "lab" && !groupId && !editing) return "Choose a laboratory group first.";
     if (forAi) {
       if (!topicIds.length) return "Choose at least one topic that has material.";
@@ -419,7 +419,7 @@ export function CaSetupForm({
           )}
           <label className="inline-flex items-center gap-2">
             QR changes every
-            <input type="number" min={5} max={15} className={`${inputCls} w-16`} value={qrSec} onChange={(e) => setQrSec(Number(e.target.value))} disabled={busy} aria-label="QR rotation seconds" />
+            <input type="number" min={2} max={15} className={`${inputCls} w-16`} value={qrSec} onChange={(e) => setQrSec(Number(e.target.value))} disabled={busy} aria-label="QR rotation seconds" />
             s
           </label>
         </div>
