@@ -173,6 +173,7 @@ await step("only topics with material can be chosen; COs default to the topic's 
   await page.goto(`${BASE}/course/?id=${COURSE}`);
   await openSection(page, "Continuous assessment");
   await page.getByRole("button", { name: "Add Assessment" }).click();
+  await page.getByRole("button", { name: /New assessment/ }).click();
   assert.equal(await page.getByRole("checkbox", { name: "FIR filters" }).isDisabled(), true);
   await page.getByText("· no material uploaded").waitFor();
   await page.getByRole("checkbox", { name: "Z-transform and ROC" }).check({ force: true });
@@ -244,6 +245,7 @@ await step("approve: the set is ready to start and stays hidden until then", asy
 await step("a lecture video is read part by part; a per-minute limit waits and continues", async () => {
   await page.getByRole("button", { name: "Back to Sessions" }).click();
   await page.getByRole("button", { name: "Add Assessment" }).click();
+  await page.getByRole("button", { name: /New assessment/ }).click();
   await page.getByLabel("Title").fill("Video check");
   await page.getByRole("checkbox", { name: "Lecture videos" }).check({ force: true });
   await page.getByLabel("Number of questions (5–50)").fill("5");
@@ -262,6 +264,7 @@ await step("a video the AI cannot open is explained (Public videos only)", async
   videoMode = "unreadable";
   await page.getByRole("button", { name: "Back to Sessions" }).click();
   await page.getByRole("button", { name: "Add Assessment" }).click();
+  await page.getByRole("button", { name: /New assessment/ }).click();
   await page.getByRole("checkbox", { name: "Lecture videos" }).check({ force: true });
   await page.getByRole("button", { name: "Generate questions with AI" }).click();
   await page.getByRole("alert").getByText(/Lecture videos: Nothing in this topic could be read\. YouTube videos must be Public/).waitFor();
@@ -277,6 +280,7 @@ await step("an AI failure is explained and nothing is created", async () => {
     route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: false, error: "ai_not_configured" }) }),
   );
   await page.getByRole("button", { name: "Add Assessment" }).click();
+  await page.getByRole("button", { name: /New assessment/ }).click();
   await page.getByRole("checkbox", { name: "Z-transform and ROC" }).check({ force: true });
   await page.getByRole("button", { name: "Generate questions with AI" }).click();
   await page.getByRole("alert").getByText(/AI is not set up yet/).waitFor();
