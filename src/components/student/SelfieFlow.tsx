@@ -11,18 +11,19 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import jsQR from "jsqr";
-import { AlertTriangle, Camera, CheckCircle2, Clock, QrCode, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Clock, QrCode, ShieldCheck, Smartphone } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { getFaceEngine } from "@/lib/face-engine";
-import { averageFaces, LivenessSession, type Prompt, type Turn } from "@/lib/face-liveness";
+import { averageFaces, faceFit, LivenessSession, type Prompt, type Turn } from "@/lib/face-liveness";
 import { getCurrentUser } from "@/lib/workspace";
 import { campusCheck, faceEnrol, faceStatus, parseSelfieQr, selfieClaim, selfieError, selfieSubmit, type FaceStatus } from "@/lib/selfie";
 
 const PROMPTS: Record<Prompt, string> = {
-  no_face: "Show your face to the camera.",
+  no_face: "Place your face inside the oval.",
   many_faces: "Only you should be in the picture.",
-  closer: "Move a little closer.",
-  blink: "Blink twice.",
+  closer: "Move a little closer, so your face fills the oval.",
+  blink: "Now blink slowly.",
   turn_left: "Turn your head to your left.",
   turn_right: "Turn your head to your right.",
   straight: "Now look straight at the camera.",
@@ -30,7 +31,7 @@ const PROMPTS: Record<Prompt, string> = {
   done: "Got it.",
 };
 
-function useCamera(facing: "user" | "environment", on: boolean) {
+function useCamera(facing: "user" | "environment", on: boolean, portrait = false) {
   const ref = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -38,7 +39,7 @@ function useCamera(facing: "user" | "environment", on: boolean) {
     let stream: MediaStream | null = null;
     let gone = false;
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+      ?.getUserMedia({ video: portrait ? { facingMode: facing, width: { ideal: 480 }, height: { ideal: 640 }, frameRate: { ideal: 30 } } : { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false })
       .then((s) => {
         if (gone) return s.getTracks().forEach((t) => t.stop());
         stream = s;
@@ -54,7 +55,7 @@ function useCamera(facing: "user" | "environment", on: boolean) {
       gone = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [facing, on]);
+  }, [facing, on, portrait]);
   return { ref, error };
 }
 
@@ -96,20 +97,45 @@ function Scanner({ onFound }: { onFound: (round: string, token: string) => void 
   );
 }
 
+/** The oval the face belongs in, on a portrait frame. It turns green when the face sits well, amber when it needs moving. */
+function FaceGuide({ fit }: { fit: "none" | "adjust" | "ok" }) {
+  const colour = fit === "ok" ? "#4CAF7A" : fit === "adjust" ? "#E0A030" : "#FFFFFF";
+  return (
+    <svg viewBox="0 0 75 100" className="pointer-events-none absolute inset-0 h-full w-full rounded-2xl" aria-hidden>
+      <path fillRule="evenodd" fill="rgba(0,0,0,0.45)" d="M0 0H75V100H0Z M13.5 44a24 32 0 1 0 48 0a24 32 0 1 0 -48 0Z" />
+      <ellipse cx="37.5" cy="44" rx="24" ry="32" fill="none" stroke={colour} strokeWidth="1.2" strokeDasharray={fit === "none" ? "3 2" : undefined} />
+    </svg>
+  );
+}
+
 // ---- the face check -------------------------------------------------------------------------------
 
-function FaceCheck({ turn, shots, onDone }: { turn: Turn | null; shots: number; onDone: (face: number[]) => void }) {
-  const { ref, error } = useCamera("user", true);
+function FaceCheck({ turn, shots, blinksNeeded = 2, onDone }: { turn: Turn | null; shots: number; blinksNeeded?: number; onDone: (face: number[]) => void }) {
+  const { ref, error } = useCamera("user", true, true);
   const [prompt, setPrompt] = useState<Prompt>("no_face");
   const [blinks, setBlinks] = useState(0);
+  const [fit, setFit] = useState<"none" | "adjust" | "ok">("none");
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<string | null>(null);
   const finished = useRef(false);
+  // A phone held sideways: the selfie is always taken upright, so ask for that and wait.
+  const [sideways, setSideways] = useState(false);
+  const sidewaysRef = useRef(false);
+  useEffect(() => {
+    const q = window.matchMedia("(orientation: landscape) and (pointer: coarse)");
+    const update = () => {
+      sidewaysRef.current = q.matches;
+      setSideways(q.matches);
+    };
+    update();
+    q.addEventListener("change", update);
+    return () => q.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     const engine = getFaceEngine();
     let stop = false;
-    const session = new LivenessSession(turn);
+    const session = new LivenessSession(turn, blinksNeeded);
     const t0 = performance.now();
     (async () => {
       try {
@@ -122,8 +148,10 @@ function FaceCheck({ turn, shots, onDone }: { turn: Turn | null; shots: number; 
       setLoading(false);
       while (!stop && !finished.current) {
         const v = ref.current;
-        if (v && v.videoWidth > 0) {
-          const st = session.push(await engine.analyse(v), performance.now() - t0);
+        if (v && v.videoWidth > 0 && !sidewaysRef.current) {
+          const frame = await engine.analyse(v);
+          const st = session.push(frame, performance.now() - t0);
+          setFit(faceFit(frame));
           setPrompt(st.prompt);
           setBlinks(st.blinks);
           if (st.capture) {
@@ -140,13 +168,14 @@ function FaceCheck({ turn, shots, onDone }: { turn: Turn | null; shots: number; 
             }
           }
         }
-        await new Promise((r) => setTimeout(r, 120));
+        // Look again at once: the faster the reading, the fewer blinks fall between two looks.
+        await new Promise((r) => setTimeout(r, 0));
       }
     })();
     return () => {
       stop = true;
     };
-  }, [ref, turn, shots, onDone]);
+  }, [ref, turn, shots, blinksNeeded, onDone]);
 
   return (
     <div className="space-y-3">
@@ -154,11 +183,25 @@ function FaceCheck({ turn, shots, onDone }: { turn: Turn | null; shots: number; 
         <Frame tone="bad">{error ?? failed}</Frame>
       ) : (
         <>
-          <video ref={ref} playsInline muted className="aspect-[4/3] w-full -scale-x-100 rounded-2xl bg-ink object-cover" aria-label="Your camera" />
+          <div className="relative mx-auto aspect-[3/4] w-full max-w-sm">
+            <video ref={ref} playsInline muted className="h-full w-full -scale-x-100 rounded-2xl bg-ink object-cover" aria-label="Your camera" />
+            <FaceGuide fit={loading || sideways ? "none" : fit} />
+            {sideways && (
+              <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-ink/85 p-6 text-center text-white">
+                <Smartphone className="h-12 w-12" aria-hidden />
+                <p className="text-base font-black">Hold your phone upright</p>
+                <p className="text-sm">Take the selfie in portrait, with the phone standing up (tall, not wide). The check continues when you turn it.</p>
+              </div>
+            )}
+          </div>
           <p aria-live="polite" className="text-center text-base font-black">
-            {loading ? "Getting ready…" : PROMPTS[prompt]}
+            {loading ? "Getting ready…" : sideways ? "Hold your phone upright." : prompt === "blink" ? (blinksNeeded === 1 ? "Now blink once, slowly." : "Now blink twice, slowly.") : PROMPTS[prompt]}
           </p>
-          {!loading && <p className="text-center text-xs text-muted">Blinks seen: {Math.min(blinks, 2)} of 2</p>}
+          {!loading && (
+            <p className="text-center text-xs text-muted">
+              Keep your face inside the oval, look at the camera with your eyes open wide, and blink slowly. Blinks seen: {Math.min(blinks, blinksNeeded)} of {blinksNeeded}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -259,7 +302,7 @@ function Attend({ round, token }: { round: string; token: string }) {
 
   if (step.kind === "scan") return <Scanner onFound={claim} />;
   if (step.kind === "claiming" || step.kind === "sending") return <Frame>{step.kind === "claiming" ? "Checking the code…" : "Checking your face…"}</Frame>;
-  if (step.kind === "face") return <FaceCheck turn={step.turn} shots={1} onDone={(f) => submit(step.checkin, f)} />;
+  if (step.kind === "face") return <FaceCheck turn={step.turn} shots={1} blinksNeeded={1} onDone={(f) => submit(step.checkin, f)} />;
   return (
     <div className="space-y-3">
       <Frame tone={step.tone}>{step.text}</Frame>
@@ -309,6 +352,7 @@ function Inner() {
 
   return (
     <main className="mx-auto max-w-lg space-y-5 p-5">
+      <BackButton fallback="/student/" label="Back to my courses" />
       <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-2xl font-black">
           <CheckCircle2 className="h-6 w-6" aria-hidden /> Selfie attendance

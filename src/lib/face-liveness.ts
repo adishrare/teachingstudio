@@ -23,6 +23,8 @@ export interface FaceFrame {
   ratio: number | null;
   /** Face width as a share of the picture width. */
   widthRatio: number | null;
+  /** Centre of the face as a share of the picture (0 to 1 across and down), when known. */
+  center?: { x: number; y: number } | null;
 }
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -49,33 +51,59 @@ export function measureLandmarks(points: Point[]): { ear: number; ratio: number 
   return { ear: (left + right) / 2, ratio };
 }
 
-/** Counts blinks: the eyes close well below their open value, then open again. */
+/**
+ * Counts blinks. A phone reads the camera only a few times a second and the eye landmarks are noisy, so a
+ * blink often shows as a single lower reading. The "open" level is therefore the middle of the recent
+ * readings (a single high or low reading cannot move it far), and a dip of one fifth below it, followed by
+ * a return, is a blink.
+ */
 export class BlinkCounter {
   count = 0;
-  private open = 0;
+  private recent: number[] = [];
   private closed = false;
   private closedSince = 0;
 
+  private openLevel(): number | null {
+    if (this.recent.length < 1) return null;
+    const sorted = [...this.recent].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)]!;
+  }
+
+  private remember(ear: number): void {
+    this.recent.push(ear);
+    if (this.recent.length > 24) this.recent.shift();
+  }
+
   /** Feed one reading; returns the number of blinks so far. */
   push(ear: number, tMs: number): number {
-    // The open level follows the highest recent value, slowly decaying so a change of light is followed.
-    this.open = this.closed ? this.open : this.open === 0 ? ear : Math.max(ear, this.open * 0.98);
-    const closeBelow = Math.max(this.open * 0.72, 0.1);
-    const openAbove = this.open * 0.86;
-    if (!this.closed && ear < closeBelow && this.open >= 0.18) {
-      this.closed = true;
-      this.closedSince = tMs;
-    } else if (this.closed && ear > openAbove) {
+    const open = this.openLevel();
+    if (open === null) {
+      this.remember(ear);
+      return this.count;
+    }
+    if (!this.closed) {
+      if (open >= 0.12 && ear < open * 0.8) {
+        this.closed = true;
+        this.closedSince = tMs;
+      } else {
+        this.remember(ear);
+      }
+    } else if (ear > open * 0.9) {
       this.closed = false;
       // Eyes held shut for a long time are not a blink.
       if (tMs - this.closedSince < 1500) this.count += 1;
+      this.remember(ear);
+    } else if (tMs - this.closedSince > 1500) {
+      // Never stay stuck "closed": learn the eyes' level again.
+      this.closed = false;
+      this.recent = [ear];
     }
     return this.count;
   }
 
   reset(): void {
     this.count = 0;
-    this.open = 0;
+    this.recent = [];
     this.closed = false;
   }
 }
@@ -87,7 +115,7 @@ export type Prompt = "no_face" | "many_faces" | "closer" | "blink" | "turn_left"
 const TURNED = 0.64; // nose this far across the face means the head is turned
 const STRAIGHT_MIN = 0.4;
 const STRAIGHT_MAX = 0.6;
-const MIN_WIDTH = 0.2; // face must fill at least a fifth of the picture
+const MIN_WIDTH = 0.15; // face must fill at least this share of the picture width
 const STABLE_FRAMES = 3;
 
 /**
@@ -102,6 +130,19 @@ export function turnOf(ratio: number): Turn | null {
 }
 
 export const isStraight = (ratio: number) => ratio >= STRAIGHT_MIN && ratio <= STRAIGHT_MAX;
+
+/**
+ * How the face sits against the on-screen oval: "none" (no face), "adjust" (too small, too large or well
+ * off to one side) or "ok". Used only to colour the frame; the checks above decide what counts.
+ */
+export function faceFit(frame: FaceFrame): "none" | "adjust" | "ok" {
+  if (frame.faces === 0 || frame.widthRatio === null) return "none";
+  if (frame.faces > 1) return "adjust";
+  if (frame.widthRatio < 0.3 || frame.widthRatio > 0.9) return "adjust";
+  const c = frame.center;
+  if (c && (Math.abs(c.x - 0.5) > 0.22 || Math.abs(c.y - 0.5) > 0.25)) return "adjust";
+  return "ok";
+}
 
 export interface LivenessStatus {
   phase: LivenessPhase;
