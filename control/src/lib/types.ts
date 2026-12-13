@@ -1,0 +1,12 @@
+export type Role = "owner" | "developer" | "finance" | "support" | "viewer";
+export type Channel = "contract" | "play_store" | "app_store" | "razorpay" | "manual";
+
+export interface Customer { id: string; kind: "person" | "institute"; name: string; email: string | null; phone: string | null; city: string | null; country: string; status: "active" | "suspended" | "closed"; gstin: string | null; notes: string; created_at: string }
+export interface Plan { id: string; code: string; name: string; description: string; audience: "person" | "institute" | "any"; billing: "free" | "monthly" | "yearly" | "contract"; price_minor: number; currency: string; trial_days: number; limits: Record<string, number | null>; features: Record<string, boolean>; store_product_id: string | null; is_draft: boolean; active: boolean; sort: number }
+export interface Subscription { id: string; customer_id: string; plan_id: string; status: string; effective_status: string; channel: Channel; starts_on: string; ends_on: string | null; grace_days: number; limits_override: Record<string, number | null>; features_override: Record<string, boolean>; contract_ref: string | null; auto_renew: boolean; external_ref: string | null; note: string; created_at: string }
+export interface Payment { id: string; customer_id: string; subscription_id: string | null; kind: "payment" | "refund"; channel: Channel; external_txn_id: string | null; amount_minor: number; currency: string; tax_minor: number; fee_minor: number; status: "succeeded" | "pending" | "failed"; paid_at: string; payer_name: string | null; payer_email: string | null; method: string | null; refers_to: string | null; note: string }
+export interface EntitlementKey { key: string; kind: "limit" | "feature"; unit: string | null; label: string; description: string | null; sort: number }
+export interface StaffRow { user_id: string; email: string; role: Role; active: boolean; created_at: string }
+export interface Invite { email: string; role: Role; created_at: string; claimed_at: string | null }
+export interface AuditRow { id: number; at: string; actor_email: string | null; actor_kind: string; action: string; entity: string; entity_id: string | null; before: unknown; after: unknown; reason: string | null }
+export interface Entitlements { customerId: string; name: string; kind: string; entitled: boolean; status: string; plan: { code: string; name: string } | null; validUntil: string | null; graceUntil?: string | null; limits: Record<string, number | null>; features: Record<string, boolean> }
