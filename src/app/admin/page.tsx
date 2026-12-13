@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * EduLoom administration console (DPR 4.4). A web page for institutions with an EduLoom contract: admin accounts are
- * created by EduLoom or appointed by the institute admin or the head of department, never self-registered, and the
+ * Wingfold Edu administration console (DPR 4.4). A web page for institutions with an Wingfold Edu contract: admin accounts are
+ * created by Wingfold Edu or appointed by the institute admin or the head of department, never self-registered, and the
  * console is not part of any app-store package. It needs two-step verification and signs out after 30 minutes idle.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -101,7 +101,7 @@ export default function AdminConsole() {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 text-center">
         <h1 className="text-xl font-black">Open this in a web browser</h1>
-        <p className="mt-2 text-sm text-muted">The EduLoom administration console is not available inside an app. Open eduloom in a browser on a computer or phone to use it.</p>
+        <p className="mt-2 text-sm text-muted">The Wingfold Edu administration console is not available inside an app. Open Wingfold Edu in a browser on a computer or phone to use it.</p>
       </main>
     );
   }
@@ -113,7 +113,7 @@ export default function AdminConsole() {
       <StudentShell title="Administration" userName={shellName} guest homeHref="/dashboard/">
         <div className="mx-auto max-w-lg py-10 text-center">
           <h1 className="text-xl font-black">No administrator access</h1>
-          <p className="mt-2 text-sm text-muted">This account is not an administrator of any department, or the access has ended. Administrator access is arranged through your institute&apos;s EduLoom contract, or by your head of department.</p>
+          <p className="mt-2 text-sm text-muted">This account is not an administrator of any department, or the access has ended. Administrator access is arranged through your institute&apos;s Wingfold Edu contract, or by your head of department.</p>
           <Link href="/dashboard/" className="mt-5 inline-block rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white">Go to my courses</Link>
         </div>
       </StudentShell>
@@ -208,7 +208,7 @@ function OverviewSection({ o, onOpen }: { o: Overview | null; onOpen: (s: Sectio
         </button>
       )}
       <p className="max-w-3xl text-xs text-muted">
-        A student&apos;s percentile in a subject comes from the mean of their test percentages and is given only for classes with at least 5 scored students. The labels on this console are for administrators only: students and teachers do not see them, and EduLoom does not rank teachers.
+        A student&apos;s percentile in a subject comes from the mean of their test percentages and is given only for classes with at least 5 scored students. The labels on this console are for administrators only: students and teachers do not see them, and Wingfold Edu does not rank teachers.
       </p>
     </section>
   );

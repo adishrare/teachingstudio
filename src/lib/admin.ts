@@ -21,7 +21,7 @@ const DENIED: Record<string, string> = {
 
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const sb = getSupabaseClient();
-  if (!sb) throw new Error("EduLoom is not connected to its database in this preview.");
+  if (!sb) throw new Error("Wingfold Edu is not connected to its database in this preview.");
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw new Error(error.message);
   const d = data as { denied?: string } | null;
@@ -80,7 +80,7 @@ export interface AdminEntry { id: string; name: string; email: string; role: Adm
 export const adminList = (dept: string) => rpc<{ canAppoint: boolean; list: AdminEntry[] }>("adm_admins", { p_dept: dept });
 const APPOINT_ERROR: Record<string, string> = {
   role: "Choose a role.", hod_by_institute: "Only the institute admin appoints a head of department.", dates: "An authorised admin needs an end date within the next two years.",
-  no_account: "No teacher account has that email. The person must have signed in to EduLoom as faculty first.", duplicate: "This person already has that role in the department.",
+  no_account: "No teacher account has that email. The person must have signed in to Wingfold Edu as faculty first.", duplicate: "This person already has that role in the department.",
 };
 export async function appointAdmin(dept: string, email: string, role: "dept_admin" | "authorised_admin", validTo: string | null, note: string) {
   const r = await rpc<{ ok: boolean; error?: string }>("adm_appoint", { p_dept: dept, p_email: email, p_role: role, p_valid_to: validTo || null, p_note: note });
@@ -88,7 +88,7 @@ export async function appointAdmin(dept: string, email: string, role: "dept_admi
 }
 export async function revokeAdmin(id: string) {
   const r = await rpc<{ ok: boolean; error?: string }>("adm_revoke", { p_id: id });
-  if (!r.ok) throw new Error(r.error === "contract" ? "The institute admin is set by the EduLoom contract and cannot be removed here." : "That did not work.");
+  if (!r.ok) throw new Error(r.error === "contract" ? "The institute admin is set by the Wingfold Edu contract and cannot be removed here." : "That did not work.");
 }
 export async function saveAdminSettings(dept: string, slow: number, fast: number, min: number) {
   const r = await rpc<{ ok: boolean }>("adm_settings_save", { p_dept: dept, p_slow: slow, p_fast: fast, p_min: min });
@@ -99,7 +99,7 @@ export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_d
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", refused: "Refused", provision: "Provisioned by EduLoom",
+  settings: "Changed department settings", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */

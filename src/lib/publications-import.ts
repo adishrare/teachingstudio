@@ -55,7 +55,7 @@ export function addWorks(existing: PublicationEntry[], chosen: FoundWork[]): Pub
 /** Fetch the works on an ORCID record through the "publications" function. */
 export async function worksFromOrcid(orcid: string): Promise<FoundWork[]> {
   const sb = getSupabaseClient();
-  if (!sb) throw new Error("Importing from ORCID works when you are signed in to EduLoom online.");
+  if (!sb) throw new Error("Importing from ORCID works when you are signed in to Wingfold Edu online.");
   const { data, error } = await sb.functions.invoke("publications", { body: { task: "orcid", orcid } });
   if (error) {
     let detail = error.message;

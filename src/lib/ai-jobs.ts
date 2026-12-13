@@ -1,10 +1,10 @@
 /**
  * Background AI work for lectures: transcription and class notes keep running while the teacher uses
- * the rest of EduLoom, and the teacher is told when each is done (in the app, and by the browser's
- * notification when EduLoom is in the background).
+ * the rest of Wingfold Edu, and the teacher is told when each is done (in the app, and by the browser's
+ * notification when Wingfold Edu is in the background).
  *
  * Jobs run one at a time (the free AI allows only a few requests a minute) and are kept in this
- * browser, so a job interrupted by a reload or a closed tab carries on the next time EduLoom is opened.
+ * browser, so a job interrupted by a reload or a closed tab carries on the next time Wingfold Edu is opened.
  * Parts already transcribed are never sent again.
  */
 import {
@@ -143,7 +143,7 @@ export function createJobRunner(deps: JobDeps) {
     const N = (window as unknown as { Notification?: typeof Notification }).Notification;
     if (N && N.permission === "granted" && document.visibilityState === "hidden") {
       try {
-        new N(job.status === "done" ? doneTitle(job) : "EduLoom: the AI work stopped", {
+        new N(job.status === "done" ? doneTitle(job) : "Wingfold Edu: the AI work stopped", {
           body: job.status === "done" ? `${job.courseCode} · ${job.title}` : job.error?.slice(0, 160),
           tag: job.id,
         });
@@ -217,7 +217,7 @@ export function aiJobs(): JobRunner {
   return runner;
 }
 
-/** Ask once (from a click) whether EduLoom may show a notification when background work finishes. */
+/** Ask once (from a click) whether Wingfold Edu may show a notification when background work finishes. */
 export function askToNotify(): void {
   const N = typeof window !== "undefined" ? (window as unknown as { Notification?: typeof Notification }).Notification : undefined;
   if (N && N.permission === "default") void N.requestPermission().catch(() => undefined);

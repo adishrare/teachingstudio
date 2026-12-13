@@ -23,7 +23,7 @@ describe("student access: pure parts", () => {
     expect(decideStart({ ...base, allowedDomains: ["college.edu.in"], records: [rec()] })).toMatchObject({ ok: false, reason: "domain" });
   });
   it("the mail names the institute, has the link and no raw HTML from names", () => {
-    const m = buildMail({ link: "https://x.example/student-verify/?token=abc", institute: "Heritage <b>", fromName: "EduLoom", name: "Riya Sen" });
+    const m = buildMail({ link: "https://x.example/student-verify/?token=abc", institute: "Heritage <b>", fromName: "Wingfold Edu", name: "Riya Sen" });
     expect(m.text).toContain("https://x.example/student-verify/?token=abc");
     expect(m.html).toContain("Heritage &lt;b&gt;");
     expect(m.subject).toContain("Heritage");

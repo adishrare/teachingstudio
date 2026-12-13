@@ -16,10 +16,10 @@ export function DriveNote({ what }: { what: string }) {
     <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
       <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
       {s.connected ? (
-        <>New {what} are saved in your Google Drive (EduLoom folder).</>
+        <>New {what} are saved in your Google Drive (Wingfold Edu folder).</>
       ) : (
         <>
-          New {what} are saved in EduLoom&apos;s own storage.
+          New {what} are saved in Wingfold Edu&apos;s own storage.
           <Link href="/profile/#drive" className="font-bold underline underline-offset-2">
             Connect Google Drive
           </Link>

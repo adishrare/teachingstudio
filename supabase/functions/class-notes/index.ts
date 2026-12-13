@@ -1,4 +1,4 @@
-// EduLoom — Edge Function "class-notes" (CA-19, CA-20, SM-19 to SM-32, 5.1 Speech to text, 5.4).
+// Wingfold Edu — Edge Function "class-notes" (CA-19, CA-20, SM-19 to SM-32, 5.1 Speech to text, 5.4).
 //
 // One self-contained file, so it can be pasted into the Supabase dashboard editor.
 //

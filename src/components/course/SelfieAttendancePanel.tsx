@@ -212,7 +212,7 @@ function Projector({ round, count, onClose }: { round: string; count: number; on
 
   return (
     <div ref={ref} className={`flex flex-col items-center gap-4 rounded-2xl bg-white p-6 text-ink ${full ? "min-h-screen justify-center" : "border border-line"}`}>
-      <p className="text-center text-lg font-black">Open EduLoom on your phone and scan this code, then take the selfie check</p>
+      <p className="text-center text-lg font-black">Open Wingfold Edu on your phone and scan this code, then take the selfie check</p>
       {closed ? (
         <p className="rounded-xl bg-sand px-4 py-3 text-sm font-bold">This round has ended.</p>
       ) : url ? (

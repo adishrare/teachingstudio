@@ -56,7 +56,7 @@ export function MaterialsPanel({ courseId }: { courseId: string }) {
   const creditLine = (id: string) => {
     const d = credits.dates[id];
     const when = d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB") : "";
-    return [credits.teacher, when].filter(Boolean).join(" · ") || "EduLoom";
+    return [credits.teacher, when].filter(Boolean).join(" · ") || "Wingfold Edu";
   };
   useBlockPrinting(Boolean(note));
   const [checks, setChecks] = useState<StudentMasterySet[]>([]);

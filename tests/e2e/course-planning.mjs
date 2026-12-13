@@ -300,7 +300,7 @@ await step("tests: one tab per test; questions offer only the levels their CO al
   await openSection(page, "Lesson plan");
 });
 
-await step("printed reports carry the bird watermark and the EduLoom header", async () => {
+await step("printed reports carry the bird watermark and the Wingfold Edu header", async () => {
   await page.evaluate(() => (window.print = () => (window.__printed = (window.__printed ?? 0) + 1)));
   await page.getByRole("button", { name: "Print / PDF" }).click();
   await page.waitForFunction(() => window.__printed === 1);

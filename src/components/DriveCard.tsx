@@ -74,20 +74,20 @@ export function DriveCard({ state, email }: { state: WorkspaceState; email: stri
         <HardDrive className="h-4 w-4" /> Google Drive storage
       </h2>
       <p className="max-w-3xl text-xs text-muted">
-        Keep your study materials, lecture recordings and class-note PDFs in your own Google Drive, in a folder called <b>EduLoom</b> (one sub-folder per course).
-        EduLoom can see and change only the files it puts there, nothing else in your Drive. Students open study materials through EduLoom; lecture recordings are
+        Keep your study materials, lecture recordings and class-note PDFs in your own Google Drive, in a folder called <b>Wingfold Edu</b> (one sub-folder per course).
+        Wingfold Edu can see and change only the files it puts there, nothing else in your Drive. Students open study materials through Wingfold Edu; lecture recordings are
         never shared.
       </p>
 
       {!status && <p className="text-xs text-muted">Checking…</p>}
       {status && !status.configured && (
         <p className="rounded-lg bg-mist p-3 text-xs dark:bg-dark-bg">
-          Google Drive is not set up on the server yet. Until it is, files are kept in EduLoom&apos;s own storage. (Set-up: docs/AI_SETUP.md, part D.)
+          Google Drive is not set up on the server yet. Until it is, files are kept in Wingfold Edu&apos;s own storage. (Set-up: docs/AI_SETUP.md, part D.)
         </p>
       )}
       {status?.configured && !status.connected && (
         <div className="space-y-2">
-          <p className="text-xs">Not connected: your files are in EduLoom&apos;s own storage (1 GB shared by everyone).</p>
+          <p className="text-xs">Not connected: your files are in Wingfold Edu&apos;s own storage (1 GB shared by everyone).</p>
           <button type="button" onClick={connect} disabled={busy !== null} className={`${btn} bg-slate text-white`}>
             {busy === "connect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <HardDrive className="h-4 w-4" />} Connect Google Drive
           </button>
@@ -114,7 +114,7 @@ export function DriveCard({ state, email }: { state: WorkspaceState; email: stri
               </button>
             ) : (
               <span className="inline-flex flex-wrap items-center gap-2 text-xs">
-                <span>Files already in Drive stay there, and EduLoom can no longer open them until you connect again.</span>
+                <span>Files already in Drive stay there, and Wingfold Edu can no longer open them until you connect again.</span>
                 <button type="button" onClick={disconnect} className={`${btn} bg-rose text-white`}>
                   Disconnect
                 </button>

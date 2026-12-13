@@ -23,7 +23,7 @@ describe("Google Drive storage", () => {
     expect(u.searchParams.get("login_hint")).toBe("t@institute.edu.in");
   });
 
-  it("finds EduLoom's own folders by key, and cannot be tricked by quotes", () => {
+  it("finds Wingfold Edu's own folders by key, and cannot be tricked by quotes", () => {
     expect(folderQuery("course:c1:materials")).toBe(
       "appProperties has { key='eduloom' and value='course:c1:materials' } and mimeType='application/vnd.google-apps.folder' and trashed=false"
     );
@@ -34,7 +34,7 @@ describe("Google Drive storage", () => {
     expect(driveCourse({ id: "c1", code: "EC501", name: "Digital Signal Processing" })).toEqual({ id: "c1", label: "EC501 Digital Signal Processing" });
   });
 
-  it("accepts only EduLoom's own callback as the return address", () => {
+  it("accepts only Wingfold Edu's own callback as the return address", () => {
     expect(validRedirect("https://teachingstudio.vercel.app/drive-callback/")).toBe(true);
     expect(validRedirect("http://localhost:3000/drive-callback/")).toBe(true);
     expect(validRedirect("http://evil.example/drive-callback/")).toBe(false);

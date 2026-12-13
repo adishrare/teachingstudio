@@ -2,7 +2,7 @@
  * The class performance report for printing (PT-10 to PT-14): a formal document for the course file
  * and accreditation — course details, summary, marks distribution against the bell curve, CO and
  * Bloom's attainment, student-wise results, students needing attention, and signatures.
- * It is printed with the EduLoom header and the bird watermark (printReport).
+ * It is printed with the Wingfold Edu header and the bird watermark (printReport).
  */
 import { DistributionChart } from "@/components/charts";
 import { getSettings } from "@/lib/rubrics";

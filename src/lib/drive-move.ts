@@ -1,6 +1,6 @@
 /**
  * "Move my files to Google Drive": copies each study material, class-note PDF and lecture audio part
- * from app storage (Supabase) into the teacher's Drive, points EduLoom at the Drive copy, and only then
+ * from app storage (Supabase) into the teacher's Drive, points Wingfold Edu at the Drive copy, and only then
  * removes the old copy. File by file, so it can be stopped and run again: files already in Drive are
  * skipped.
  */
@@ -107,7 +107,7 @@ export async function moveToDrive(
       if (it.kind === "material") {
         await apply((prev) => withMaterialPath(prev, it.ref.id, it.ref.version!, it.from, to));
         // The old copy is removed only once the new path is saved.
-        if (!(await flushWorkspace())) throw new Error("Copied to Drive, but EduLoom could not save the change yet; the old copy is kept. Run the move again later.");
+        if (!(await flushWorkspace())) throw new Error("Copied to Drive, but Wingfold Edu could not save the change yet; the old copy is kept. Run the move again later.");
       } else {
         const sb = getSupabaseClient();
         if (!sb) throw new Error("Needs the online system.");

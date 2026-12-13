@@ -22,7 +22,7 @@ export function authErrorFromUrl(href: string): string | null {
 export function friendlyAuthError(raw: string): string {
   const r = raw.toLowerCase();
   if (r.includes("saving new user") || r.includes("limited to institute") || r.includes("signups not allowed") || r.includes("signup")) {
-    return "This account is not allowed to sign in. Use the email address your institute gave you. If you did, ask your EduLoom administrator to add your institute's email domain.";
+    return "This account is not allowed to sign in. Use the email address your institute gave you. If you did, ask your Wingfold Edu administrator to add your institute's email domain.";
   }
   if (r.includes("expired") || (r.includes("invalid") && r.includes("link"))) {
     return "That sign-in link has expired. Request a new OTP below.";

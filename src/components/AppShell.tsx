@@ -59,12 +59,12 @@ export function AppShell({
       <header className="sticky top-0 z-30 print:hidden border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href={homeHref ?? (guest ? "/collaborator/" : student ? "/student/" : "/dashboard/")} aria-label="EduLoom: back to the dashboard" className="rounded-xl">
+            <Link href={homeHref ?? (guest ? "/collaborator/" : student ? "/student/" : "/dashboard/")} aria-label="Wingfold Edu: back to the dashboard" className="rounded-xl">
               <BrandMark size={40} />
             </Link>
             <div>
               <p className="text-sm font-black leading-tight">{title}</p>
-              <p className="text-[11px] text-muted dark:text-sky">EduLoom · Education · Integration</p>
+              <p className="text-[11px] text-muted dark:text-sky">Wingfold Edu · Teach · Learn · Grow</p>
             </div>
           </div>
 

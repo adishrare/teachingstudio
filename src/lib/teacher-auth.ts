@@ -9,7 +9,7 @@ import { validateNewPassword } from "./password";
 const COMMON = new Set([
   "password", "passw0rd", "password1", "qwerty", "qwertyuiop", "letmein", "welcome", "iloveyou", "admin", "administrator",
   "abc123", "monkey", "dragon", "football", "baseball", "sunshine", "princess", "master", "login", "teacher", "teaching",
-  "student", "college", "university", "india", "kolkata", "eduloom", "teachingstudio", "changeme", "default", "trustno1",
+  "student", "college", "university", "india", "kolkata", "eduloom", "wingfold", "wingfoldedu", "teachingstudio", "changeme", "default", "trustno1",
   "123456", "12345678", "123456789", "1q2w3e4r", "qazwsx", "zaq12wsx", "pass1234", "test1234",
 ]);
 

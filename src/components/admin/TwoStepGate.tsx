@@ -21,7 +21,7 @@ export function TwoStepGate({ onDone }: { onDone: () => void }) {
     if (!sb) return;
     void (async () => {
       const { data, error: e } = await sb.auth.mfa.listFactors();
-      if (e) return setError("Two-step verification could not be loaded. Ask the EduLoom team to check that it is switched on for your project.");
+      if (e) return setError("Two-step verification could not be loaded. Ask the Wingfold Edu team to check that it is switched on for your project.");
       const verified = data?.totp?.find((f) => f.status === "verified");
       if (verified) {
         setFactorId(verified.id);
@@ -29,8 +29,8 @@ export function TwoStepGate({ onDone }: { onDone: () => void }) {
       }
       // An unfinished earlier set-up is removed so a new code can be shown.
       for (const f of data?.totp ?? []) await sb.auth.mfa.unenroll({ factorId: f.id });
-      const r = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "EduLoom administrator" });
-      if (r.error || !r.data) return setError("Two-step verification could not be set up. Ask the EduLoom team to check that it is switched on for your project.");
+      const r = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Wingfold Edu administrator" });
+      if (r.error || !r.data) return setError("Two-step verification could not be set up. Ask the Wingfold Edu team to check that it is switched on for your project.");
       setFactorId(r.data.id);
       setQr(r.data.totp.qr_code);
       setSecret(r.data.totp.secret);

@@ -80,7 +80,7 @@ export function AttendancePanel({ courseId }: { courseId: string }) {
                   {r.present ? "Present" : "Absent"}
                   {r.remark && (
                     <span className="block text-ink dark:text-dark-text">
-                      {r.system ? "Note from EduLoom: " : "Teacher's note: "}
+                      {r.system ? "Note from Wingfold Edu: " : "Teacher's note: "}
                       {r.remark}
                     </span>
                   )}

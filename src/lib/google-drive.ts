@@ -1,6 +1,6 @@
 /**
  * Google Drive storage (SM-5, FL-3): each teacher's files live in their own Google Drive, in
- *   EduLoom / <course code and name> / Study materials | Lecture audio | Class notes
+ *   Wingfold Edu / <course code and name> / Study materials | Lecture audio | Class notes
  * The app asks only for the "drive.file" permission: it can see and change the files it created and
  * nothing else in the teacher's Drive.
  *
@@ -9,7 +9,7 @@
  *   The browser asks the function for a short-lived access token when it needs one.
  * - Files are stored as "gdrive:<file id>" wherever a storage path is kept, so the rest of the app
  *   does not change. Study materials and class-note PDFs are shared "anyone with the link" (students
- *   open them through EduLoom only); lecture audio is never shared.
+ *   open them through Wingfold Edu only); lecture audio is never shared.
  * - Students (and anyone without the teacher's token) read files through the "drive" function, which checks
  *   they may see the file and reads it with the owning teacher's connection (migration 030); the project's
  *   public, referrer-restricted API key stays as a last resort.
@@ -114,7 +114,7 @@ export async function connectDrive(loginHint = ""): Promise<DriveStatus> {
   const redirectUri = `${location.origin}${CALLBACK_PATH}`;
   sessionStorage.setItem("eduloom:drive-state", state);
   const popup = window.open(consentUrl(s.clientId, redirectUri, state, loginHint), "eduloom-drive", "width=520,height=680");
-  if (!popup) throw new Error("The browser blocked the Google window. Allow pop-ups for EduLoom and try again.");
+  if (!popup) throw new Error("The browser blocked the Google window. Allow pop-ups for Wingfold Edu and try again.");
   const code = await new Promise<string>((resolve, reject) => {
     const done = (fn: () => void) => {
       window.removeEventListener("message", on);
@@ -168,7 +168,7 @@ async function api(url: string, init: RequestInit = {}, retry = true): Promise<R
   return res;
 }
 
-/** Drive's search for a folder EduLoom made, by its EduLoom key (pure, tested). */
+/** Drive's search for a folder Wingfold Edu made, by its Wingfold Edu key (pure, tested). */
 export function folderQuery(key: string): string {
   const k = key.replace(/['\\]/g, "");
   return `appProperties has { key='eduloom' and value='${k}' } and mimeType='application/vnd.google-apps.folder' and trashed=false`;
@@ -203,9 +203,9 @@ export interface DriveCourse {
 /** A course as Drive needs it: its id and the folder name ("EC501 Digital Signal Processing"). */
 export const driveCourse = (c: { id: string; code: string; name: string }): DriveCourse => ({ id: c.id, label: `${c.code} ${c.name}`.trim() });
 
-/** EduLoom / <course> / <kind>, made when first needed. */
+/** Wingfold Edu / <course> / <kind>, made when first needed. */
 export async function courseFolder(course: DriveCourse, kind: DriveFolderKind): Promise<string> {
-  const root = await ensureFolder("root", "EduLoom");
+  const root = await ensureFolder("root", "Wingfold Edu");
   const c = await ensureFolder(`course:${course.id}`, course.label.slice(0, 120) || "Course", root);
   return ensureFolder(`course:${course.id}:${kind}`, KIND_NAME[kind], c);
 }
@@ -255,7 +255,7 @@ async function multipartUpload(file: File, type: string, parent: string, courseI
   return r.id as string;
 }
 
-/** "Anyone with the link can view": students open it through EduLoom without a Google sign-in. */
+/** "Anyone with the link can view": students open it through Wingfold Edu without a Google sign-in. */
 async function shareByLink(id: string): Promise<void> {
   await api(`${API}/files/${encodeURIComponent(id)}/permissions?fields=id`, {
     method: "POST",

@@ -1,6 +1,6 @@
 // FL-2: Service worker caching static shell assets so repeat visits make minimal requests to Vercel.
 // SEC-38: On sign-out, personal cached data is cleared via message from the app.
-const CACHE_NAME = "eduloom-v2";
+const CACHE_NAME = "wingfold-v1";
 const STATIC_ASSETS = ["/", "/login/", "/help/", "/privacy/", "/terms/", "/manifest.json", "/brand/icon-192.png", "/brand/eduloom-bird.webp"];
 
 self.addEventListener("install", (event) => {

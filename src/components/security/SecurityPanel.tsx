@@ -71,7 +71,7 @@ export function SecurityPanel({ onSignedOutEverywhere }: { onSignedOutEverywhere
     setNote(null);
     const { data } = await sb.auth.mfa.listFactors();
     for (const f of data?.totp ?? []) if (f.status !== "verified") await sb.auth.mfa.unenroll({ factorId: f.id });
-    const r = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `EduLoom ${new Date().toISOString().slice(0, 10)}` });
+    const r = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `Wingfold Edu ${new Date().toISOString().slice(0, 10)}` });
     setBusy(false);
     if (r.error || !r.data) return setNote({ ok: false, text: "Two-step verification could not be set up just now. Please try again later." });
     setPending({ id: r.data.id, qr: r.data.totp.qr_code, secret: r.data.totp.secret });
@@ -121,13 +121,13 @@ export function SecurityPanel({ onSignedOutEverywhere }: { onSignedOutEverywhere
     const ok = await enableLock(uid, email);
     setBusy(false);
     setLockOn(ok);
-    setNote(ok ? { ok: true, text: "Phone lock is on. EduLoom will ask for your fingerprint, face or screen lock when you open it or come back after a few minutes." } : { ok: false, text: "The phone did not set up the lock. Check that a fingerprint, face or screen lock is set on this phone." });
+    setNote(ok ? { ok: true, text: "Phone lock is on. Wingfold Edu will ask for your fingerprint, face or screen lock when you open it or come back after a few minutes." } : { ok: false, text: "The phone did not set up the lock. Check that a fingerprint, face or screen lock is set on this phone." });
   }
 
   async function signOutEverywhere() {
     const sb = getSupabaseClient();
     if (!sb) return;
-    if (!window.confirm("Sign out of EduLoom on every phone and computer, including this one?")) return;
+    if (!window.confirm("Sign out of Wingfold Edu on every phone and computer, including this one?")) return;
     await sb.auth.signOut({ scope: "global" });
     setOpen(false);
     onSignedOutEverywhere();
@@ -178,7 +178,7 @@ export function SecurityPanel({ onSignedOutEverywhere }: { onSignedOutEverywhere
             <Fingerprint className="mt-0.5 h-5 w-5 shrink-0 text-slate dark:text-sky" aria-hidden />
             <div className="flex-1">
               <h3 className="text-sm font-black">Phone lock {lockOn && <span className="ml-1 rounded-full bg-sage-tint px-2 py-0.5 text-[10px] font-bold text-deep-sage">On</span>}</h3>
-              <p className="mt-1 text-xs text-muted">Ask for your fingerprint, face or screen lock when EduLoom opens on this device. It stops someone who picks up your unlocked phone. It is set per device and is not a replacement for your password.</p>
+              <p className="mt-1 text-xs text-muted">Ask for your fingerprint, face or screen lock when Wingfold Edu opens on this device. It stops someone who picks up your unlocked phone. It is set per device and is not a replacement for your password.</p>
               {lockOk ? (
                 <button type="button" disabled={busy} onClick={() => void toggleLock()} className="mt-3 rounded-xl bg-slate px-3.5 py-2 text-xs font-bold text-white disabled:opacity-60">{lockOn ? "Turn off on this device" : "Turn on for this device"}</button>
               ) : (

@@ -3,7 +3,7 @@ import { BrandMark } from "@/components/BrandMark";
 type Strength = { title: string; text: string };
 
 /*
- * The strengths as a hub: EduLoom at the centre, a dotted outer ring, and a spoke from that ring
+ * The strengths as a hub: Wingfold Edu at the centre, a dotted outer ring, and a spoke from that ring
  * to each strength. Wide screens get the radial layout; narrow screens get the same idea
  * unrolled into a vertical spine so nothing is cramped.
  *
@@ -62,7 +62,7 @@ export function StrengthsHub({ hub, strengths }: { hub: string; strengths: Stren
           <span className="rounded-full bg-linen p-2">
             <BrandMark size={58} />
           </span>
-          <span className="mt-2 font-heading text-[22px] font-semibold tracking-[-0.02em]">EduLoom</span>
+          <span className="mt-2 font-heading text-[22px] font-semibold tracking-[-0.02em]">Wingfold Edu</span>
           <span className="mt-1 max-w-[15ch] text-[12.5px] leading-snug opacity-85">{hub}</span>
         </div>
 
@@ -87,7 +87,7 @@ export function StrengthsHub({ hub, strengths }: { hub: string; strengths: Stren
           <span className="rounded-full bg-linen p-1.5">
             <BrandMark size={44} />
           </span>
-          <span className="mt-1.5 font-heading text-lg font-semibold">EduLoom</span>
+          <span className="mt-1.5 font-heading text-lg font-semibold">Wingfold Edu</span>
         </div>
         <ul className="relative mx-auto mt-0 max-w-md pt-8">
           <span aria-hidden="true" className="absolute bottom-10 left-[27px] top-0 w-[1.5px] bg-clay/60 dark:bg-sand/50" />

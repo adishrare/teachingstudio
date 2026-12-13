@@ -1,4 +1,4 @@
-// EduLoom — Edge Function "publications": a teacher's list of publications from their ORCID record.
+// Wingfold Edu — Edge Function "publications": a teacher's list of publications from their ORCID record.
 //
 // One self-contained file, so it can be pasted into the Supabase dashboard editor. No secrets: the
 // ORCID public API and Crossref are free and need no key. (Browsers cannot call ORCID directly, so the
@@ -19,7 +19,7 @@ const CORS = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const ORCID_API = "https://pub.orcid.org/v3.0";
-const UA = "EduLoom/1.0 (https://teachingstudio.vercel.app; publications import)";
+const UA = "WingfoldEdu/1.0 (https://teachingstudio.vercel.app; publications import)";
 const MAX_WORKS = 300;
 
 export interface Work {

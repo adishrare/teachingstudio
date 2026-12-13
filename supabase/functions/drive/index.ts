@@ -1,10 +1,10 @@
-// EduLoom — Edge Function "drive" (SM-5, FL-3): Google Drive storage in each teacher's own Drive.
+// Wingfold Edu — Edge Function "drive" (SM-5, FL-3): Google Drive storage in each teacher's own Drive.
 //
 // One self-contained file, so it can be pasted into the Supabase dashboard editor.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET  the OAuth client (Google Cloud → APIs & Services → Credentials)
-//   GOOGLE_API_KEY                          a browser key restricted to the Drive API and EduLoom's address,
+//   GOOGLE_API_KEY                          a browser key restricted to the Drive API and Wingfold Edu's address,
 //                                           so students can open shared study materials
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 //
@@ -18,7 +18,7 @@
 //               only when public.drive_file_owner() (migration 030) says the caller may read that file, so
 //               students open study materials without a public link or the browser API key
 //
-// The permission asked for is "drive.file": EduLoom can see and change only the files it created.
+// The permission asked for is "drive.file": Wingfold Edu can see and change only the files it created.
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
@@ -31,7 +31,7 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-/** The redirect address must be EduLoom's own callback page (pure, tested). */
+/** The redirect address must be Wingfold Edu's own callback page (pure, tested). */
 export function validRedirect(uri: string): boolean {
   try {
     const u = new URL(uri);
@@ -132,7 +132,7 @@ async function handler(req: Request): Promise<Response> {
       const redirectUri = String(body.redirectUri ?? "");
       if (!code || !validRedirect(redirectUri)) return json({ ok: false, error: "bad_request" }, 400);
       const t = await googleToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri });
-      if (!t.refresh_token) return json({ ok: false, error: "no_refresh_token", detail: "Google did not grant lasting access. Remove EduLoom at myaccount.google.com → Security → Third-party access, then connect again." }, 400);
+      if (!t.refresh_token) return json({ ok: false, error: "no_refresh_token", detail: "Google did not grant lasting access. Remove Wingfold Edu at myaccount.google.com → Security → Third-party access, then connect again." }, 400);
       if (t.scope && !t.scope.split(" ").includes(DRIVE_SCOPE)) return json({ ok: false, error: "scope", detail: "Google Drive access was not granted." }, 400);
       // The account's email, for the "Connected as" line.
       let email = emailFromIdToken(t.id_token);

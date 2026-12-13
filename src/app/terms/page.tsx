@@ -6,11 +6,11 @@ export default function TermsPage() {
     <div className="min-h-screen flex flex-col bg-white text-ink dark:bg-dark-bg dark:text-dark-text">
       <PublicHeader />
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6 space-y-6">
-        <h1 className="text-3xl font-black">Terms of Use — EduLoom</h1>
+        <h1 className="text-3xl font-black">Terms of Use — Wingfold Edu</h1>
         <section className="rounded-xl bg-mist/60 p-5 dark:bg-dark-card space-y-2 text-sm">
           <h2 className="font-bold text-base">1. Institutional Use</h2>
           <p>
-            EduLoom is provided exclusively for authorised faculty, students and administrators of the institute that
+            Wingfold Edu is provided exclusively for authorised faculty, students and administrators of the institute that
             operates this deployment, for academic teaching and accreditation workflows.
           </p>
         </section>
