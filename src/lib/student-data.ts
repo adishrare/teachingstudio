@@ -484,6 +484,10 @@ export interface LiveCa {
   state: string;
   questionIndex: number;
   questionCount: number;
+  /** This student has scanned in. */
+  joined: boolean;
+  /** This student left the app during the assessment and was removed. */
+  locked: boolean;
 }
 
 /** The assessment the teacher has started in this course, if any. */
