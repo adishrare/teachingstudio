@@ -65,7 +65,7 @@ export function AuditSection({ dept }: { dept: string }) {
       {error && <p role="alert" className="rounded-lg bg-peach-tint p-3 text-sm text-rose">{error}</p>}
       {rows === null ? <p className="text-sm text-muted">Loading…</p> : rows.length === 0 ? <Empty>Nothing recorded yet.</Empty> : (
         <div className={`${card} overflow-x-auto p-0`}>
-          <table className="w-full text-sm">
+          <table className="rt w-full text-sm">
             <thead><tr className="border-b border-line text-left text-xs text-muted"><th className="px-4 py-2">When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
             <tbody>
               {rows.map((r, i) => (

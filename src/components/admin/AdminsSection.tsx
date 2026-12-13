@@ -67,7 +67,7 @@ export function AdminsSection({ dept, institute }: { dept: string; institute: bo
       )}
       {data === null ? <p className="text-sm text-muted">Loading…</p> : data.list.length === 0 ? <Empty>No administrators are listed.</Empty> : (
         <div className={`${card} overflow-x-auto p-0`}>
-          <table className="w-full text-sm">
+          <table className="rt w-full text-sm">
             <thead><tr className="border-b border-line text-left text-xs text-muted"><th className="px-4 py-2">Person</th><th>Role</th><th>Department</th><th>From</th><th>Until</th><th>Status</th><th /></tr></thead>
             <tbody>
               {data.list.map((a) => (

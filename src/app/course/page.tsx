@@ -132,6 +132,16 @@ function CourseWorkspaceInner() {
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<string>(() => searchParams.get("section") ?? "dashboard");
+  // Phones: the section list folds away behind one button, so the work area is not pushed off the screen.
+  const [navOpen, setNavOpen] = useState(false);
+  const sectionLabel = SIDE_TREE.flatMap((n) => (isGroup(n) ? n.items : [n])).find((x) => x.id === activeSection)?.label ?? "Course";
+  function openSection(id: string) {
+    setActiveSection(id);
+    setNavOpen(false);
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => document.getElementById("course-main")?.scrollIntoView({ block: "start" }));
+    }
+  }
   const sectionParam = searchParams.get("section");
   useEffect(() => {
     if (sectionParam) setActiveSection(sectionParam);
@@ -365,12 +375,12 @@ function CourseWorkspaceInner() {
   return (
     <AppShell title={`${course.code} — ${course.name}`} userName={state.profile.fullName}>
       <div className="mb-4 flex items-center justify-between print:hidden">
-        <Link href="/dashboard/" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky">
+        <Link href="/dashboard/" className="hidden items-center gap-1.5 text-xs font-bold text-slate hover:underline dark:text-sky sm:inline-flex">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Academic Workspace
         </Link>
-        <span className="flex items-center gap-2 text-xs font-medium text-muted">
+        <span className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted">
           {creditTags(course).map((t) => (
-            <span key={t} title={t.startsWith("T") ? "Theory credit" : course.courseType === "sessional" ? "Sessional credit" : "Lab credit"} className="rounded-md border border-line px-2 py-0.5 font-bold tabular-nums text-ink">
+            <span key={t} title={t.startsWith("T") ? "Theory credit" : course.courseType === "sessional" ? "Sessional credit" : "Lab credit"} className="whitespace-nowrap rounded-md border border-line px-2 py-0.5 font-bold tabular-nums text-ink">
               {t}
             </span>
           ))}
@@ -393,12 +403,25 @@ function CourseWorkspaceInner() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Course side panel (Section 3.8): quiet navigation, so the work area leads */}
         <nav aria-label="Course sections" className="min-w-0 print:hidden lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
-          <ul className="flex flex-col gap-0.5">
+          <button
+            type="button"
+            onClick={() => setNavOpen((o) => !o)}
+            aria-expanded={navOpen}
+            aria-controls="course-section-list"
+            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2 text-left text-sm font-bold shadow-xs lg:hidden dark:border-dark-bg dark:bg-dark-card"
+          >
+            <span className="min-w-0 truncate">
+              <span className="block text-[11px] font-medium text-muted">Section</span>
+              {sectionLabel}
+            </span>
+            <ChevronRight aria-hidden className={`h-4 w-4 shrink-0 text-muted transition-transform motion-reduce:transition-none ${navOpen ? "rotate-90" : ""}`} />
+          </button>
+          <ul id="course-section-list" className={`${navOpen ? "mt-2 flex" : "hidden"} flex-col gap-0.5 lg:mt-0 lg:flex`}>
             {SIDE_TREE.map((node) => {
               if (!isGroup(node)) {
                 return node.ready ? (
                   <li key={node.id}>
-                    <SideButton sec={node} active={activeSection === node.id} onOpen={setActiveSection} />
+                    <SideButton sec={node} active={activeSection === node.id} onOpen={openSection} />
                   </li>
                 ) : null;
               }
@@ -430,7 +453,7 @@ function CourseWorkspaceInner() {
                     <ul id={`side-group-${node.group}`} className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-line pl-1.5">
                       {items.map((sec) => (
                         <li key={sec.id}>
-                          <SideButton sec={sec} active={activeSection === sec.id} onOpen={setActiveSection} />
+                          <SideButton sec={sec} active={activeSection === sec.id} onOpen={openSection} />
                         </li>
                       ))}
                     </ul>
@@ -454,7 +477,7 @@ function CourseWorkspaceInner() {
         </nav>
 
         {/* Main Course Panel */}
-        <section className="min-w-0 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card sm:p-8 lg:col-span-9 print:col-span-12 print:border-0 print:p-0">
+        <section id="course-main" className="min-w-0 scroll-mt-20 rounded-2xl border border-line bg-white p-4 dark:bg-dark-card sm:p-8 lg:col-span-9 print:col-span-12 print:border-0 print:p-0">
           {activeSection === "dashboard" && (
             <CourseOverview course={course} state={state} top={<ForumWaiting courseId={course.id} onOpen={() => setActiveSection("forum")} />} />
           )}

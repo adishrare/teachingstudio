@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Loader2, PenLine, Sparkles } from "lucide-react";
+import { History, Loader2, PenLine, Shuffle, Sparkles, FilePlus2 } from "lucide-react";
 import {
   MESSAGES,
   defaultCoIds,
@@ -13,7 +13,7 @@ import {
   type Stage,
   type Usage,
 } from "@/lib/ai-questions";
-import { caEditLevel } from "@/lib/continuous-assessment";
+import { caEditLevel, pickReusedQuestions, reusablePool } from "@/lib/continuous-assessment";
 import { cleanText, createId, type CASession, type Course, type WorkspaceState } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { inputCls, primaryBtn, secondaryBtn } from "../ui";
@@ -68,6 +68,22 @@ export function CaSetupForm({
   const [coIds, setCoIds] = useState<string[] | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState("");
+  // New assessment, or questions pulled from earlier ones. Editing always works on the assessment as it is.
+  const [source, setSource] = useState<"new" | "old" | null>(editing ? "new" : null);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [reuseCount, setReuseCount] = useState(10);
+
+  // Earlier assessments of this course (and kind) that were held and have questions.
+  const earlier = useMemo(
+    () =>
+      state.caSessions
+        .filter((x) => x.courseId === course.id && x.mode === mode && x.state === "completed" && x.questionIds.length > 0)
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [state.caSessions, course.id, mode]
+  );
+  const pickedSessions = earlier.filter((x) => pickedIds.includes(x.id));
+  const pool = useMemo(() => reusablePool(pickedSessions, state.questions), [pickedSessions, state.questions]);
+  const reuseN = Math.min(Math.max(1, reuseCount || 1), Math.max(pool.length, 1));
 
   const chosenCoIds = coIds ?? defaultCoIds(state, course.id, topicIds);
   const busy = stage !== null;
@@ -108,8 +124,25 @@ export function CaSetupForm({
     };
   }
 
+  function createFromEarlier() {
+    const msg = check(false);
+    if (msg) return setError(msg);
+    if (!pickedSessions.length) return setError("Tick at least one earlier assessment to take questions from.");
+    if (!pool.length) return setError("The chosen assessments have no usable questions.");
+    if (!Number.isInteger(reuseCount) || reuseCount < 1) return setError("Enter how many questions you want.");
+    if (reuseCount > pool.length) return setError(`Only ${pool.length} different question${pool.length === 1 ? " is" : "s are"} available in the chosen assessments.`);
+    const qs = pickReusedQuestions(pool, reuseCount, createId);
+    const base = newSession(qs.map((q) => q.id));
+    const s = { ...base, topicIds: [...new Set(pickedSessions.flatMap((x) => x.topicIds))] };
+    const apply = (prev: WorkspaceState): WorkspaceState => ({ ...prev, questions: [...prev.questions, ...qs], caSessions: [...prev.caSessions, s] });
+    if (onApply) onApply(apply);
+    else onUpdateState(apply(state));
+    onDone(s.id, `${qs.length} question${qs.length === 1 ? "" : "s"} picked at random from ${pickedSessions.length} earlier assessment${pickedSessions.length === 1 ? "" : "s"} and shuffled. Review them, then Approve.`, true);
+  }
+
   function save(e: React.FormEvent) {
     e.preventDefault();
+    if (source === "old") return createFromEarlier();
     const msg = check(false);
     if (msg) return setError(msg);
     if (editing) {
@@ -198,10 +231,44 @@ export function CaSetupForm({
     return [...m];
   }, [choices]);
 
+  if (source === null) {
+    return (
+      <div className="space-y-4 rounded-xl border border-line p-5" aria-label="Choose how to build the assessment">
+        <h2 className="text-base font-bold">Add assessment</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button type="button" onClick={() => setSource("new")} className="rounded-xl border border-line p-4 text-left hover:border-slate">
+            <FilePlus2 className="h-5 w-5" />
+            <p className="mt-2 text-sm font-bold">New assessment</p>
+            <p className="mt-1 text-xs text-muted">Choose topics and write the questions yourself, or generate them with AI.</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSource("old")}
+            disabled={earlier.length === 0}
+            className="rounded-xl border border-line p-4 text-left hover:border-slate disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <History className="h-5 w-5" />
+            <p className="mt-2 text-sm font-bold">From earlier assessments</p>
+            <p className="mt-1 text-xs text-muted">
+              {earlier.length === 0
+                ? "No finished assessment yet. Once you have held one, you can reuse its questions here."
+                : `Pick finished assessments (${earlier.length} available) and draw a random set of questions from them.`}
+            </p>
+          </button>
+        </div>
+        <div className="flex justify-end">
+          <button type="button" className={secondaryBtn} onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={save} noValidate className="space-y-5 rounded-xl border border-line p-5" aria-label={editing ? "Edit assessment" : "New assessment"}>
       <div>
-        <h2 className="text-base font-bold">{editing ? `Edit “${editing.title}”` : "New continuous assessment"}</h2>
+        <h2 className="text-base font-bold">{editing ? `Edit “${editing.title}”` : source === "old" ? "New assessment from earlier questions" : "New continuous assessment"}</h2>
         {level === "title" && (
           <p className="mt-1 text-xs text-muted">This assessment has been held, so only its title and date can change. Its questions and results stay as they were.</p>
         )}
@@ -222,7 +289,7 @@ export function CaSetupForm({
         </label>
       </div>
 
-      {level === "full" && (
+      {level === "full" && source === "new" && (
         <fieldset className="space-y-2" disabled={busy}>
           <legend className="text-xs font-semibold">Topics (from Study Materials)</legend>
           {choices.length === 0 ? (
@@ -257,7 +324,7 @@ export function CaSetupForm({
         </fieldset>
       )}
 
-      {level === "full" && !editing && (
+      {level === "full" && !editing && source === "new" && (
         <fieldset className="space-y-3 rounded-lg bg-mist/40 p-4 dark:bg-dark-bg" disabled={busy}>
           <legend className="sr-only">AI questions</legend>
           <div className="flex flex-wrap gap-4">
@@ -296,6 +363,41 @@ export function CaSetupForm({
             Questions come only from the chosen topics’ material. The AI first writes short notes for each topic, once, and reuses them
             for later sets until the material changes. You review every question before it is used.
           </p>
+        </fieldset>
+      )}
+
+      {source === "old" && (
+        <fieldset className="space-y-3 rounded-lg bg-mist/40 p-4 dark:bg-dark-bg">
+          <legend className="text-xs font-semibold">Take questions from these earlier assessments</legend>
+          <div className="space-y-1.5">
+            {earlier.map((x) => {
+              const on = pickedIds.includes(x.id);
+              return (
+                <label key={x.id} className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${on ? "border-slate" : "border-line"}`}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input type="checkbox" checked={on} onChange={() => setPickedIds((p) => (on ? p.filter((i) => i !== x.id) : [...p, x.id]))} />
+                    <span className="truncate font-semibold">{x.title}</span>
+                  </span>
+                  <span className="shrink-0 text-muted">
+                    {x.date} · {x.questionIds.length} question{x.questionIds.length === 1 ? "" : "s"}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="text-xs font-semibold">
+              Number of questions
+              <input type="number" min={1} max={Math.max(pool.length, 1)} className={`${inputCls} mt-1 block w-28`} value={reuseCount} onChange={(e) => setReuseCount(Number(e.target.value))} />
+            </label>
+            <p className="pb-2 text-xs text-muted">
+              <Shuffle className="mr-1 inline h-3.5 w-3.5" />
+              {pickedSessions.length
+                ? `${pool.length} different question${pool.length === 1 ? "" : "s"} to choose from. They are picked at random and shuffled, and the answer options are shuffled again when you approve.`
+                : "Tick one or more assessments to see how many questions are available."}
+            </p>
+          </div>
+          <p className="text-xs text-muted">The earlier assessments stay as they are; the new one gets its own copies of the questions, which you can review and edit.</p>
         </fieldset>
       )}
 
@@ -348,6 +450,10 @@ export function CaSetupForm({
         {editing ? (
           <button type="submit" className={primaryBtn} disabled={busy}>
             Save changes
+          </button>
+        ) : source === "old" ? (
+          <button type="submit" className={primaryBtn} disabled={busy}>
+            <Shuffle className="h-4 w-4" /> Shuffle and create
           </button>
         ) : (
           <>

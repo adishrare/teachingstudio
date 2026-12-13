@@ -7,16 +7,46 @@ import { AiJobsNotice } from "./AiJobsNotice";
 import { rememberTrashOrigin } from "@/lib/trash";
 import { usePathname, useRouter } from "next/navigation";
 import { BackButton } from "./BackButton";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { myAdminAccess } from "@/lib/admin";
-import { AlertTriangle, CheckCircle2, Loader2, LogOut, Moon, Sun, User, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield } from "lucide-react";
+import { getSupabaseClient } from "@/lib/supabase";
 import { useTheme } from "./ThemeProvider";
-import { PasswordButton, PasswordPrompt } from "./PasswordPrompt";
-import { SecurityButton, SecurityPanel } from "./security/SecurityPanel";
+import { OPEN_EVENT as OPEN_PASSWORD, PasswordButton, PasswordPrompt } from "./PasswordPrompt";
+import { OPEN_EVENT as OPEN_SECURITY, SecurityButton, SecurityPanel } from "./security/SecurityPanel";
 import { AppLock } from "./security/AppLock";
 import { MfaGuard } from "./security/MfaGuard";
 import { clearSessionAndCache } from "@/lib/store";
 import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib/workspace";
+
+/** Gives each cell of a list table (class "rt") its column name, so phones can show the table as cards. */
+function useResponsiveTables() {
+  useEffect(() => {
+    let frame = 0;
+    const label = () => {
+      frame = 0;
+      document.querySelectorAll<HTMLTableElement>("table.rt").forEach((t) => {
+        const heads = Array.from(t.querySelectorAll("thead th")).map((h) => (h.textContent ?? "").trim());
+        t.querySelectorAll("tbody tr").forEach((row) => {
+          Array.from(row.children).forEach((cell, i) => {
+            const text = heads[i] ?? "";
+            if (cell.getAttribute("data-label") !== text) cell.setAttribute("data-label", text);
+          });
+        });
+      });
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(label);
+    };
+    schedule();
+    const watch = new MutationObserver(schedule);
+    watch.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      watch.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
+}
 
 export function AppShell({
   title,
@@ -50,6 +80,22 @@ export function AppShell({
     void myAdminAccess().then((a) => setIsAdmin(a.assignments.length > 0)).catch(() => undefined);
   }, [student, guest]);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: Event) => !menuRef.current?.contains(e.target as Node) && setMenuOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menuOpen]);
+  const live = typeof window !== "undefined" && !!getSupabaseClient();
+
+  useResponsiveTables();
   const saveStatus = useSaveStatus();
   useUnsavedChangesGuard();
 
@@ -63,17 +109,72 @@ export function AppShell({
     <div className="min-h-screen flex flex-col bg-mist text-ink dark:bg-dark-bg dark:text-dark-text">
       <header className="sticky top-0 z-30 print:hidden border-b border-line bg-white px-4 py-3 dark:bg-dark-card sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Link href={homeHref ?? (guest ? "/collaborator/" : student ? "/student/" : "/dashboard/")} aria-label="Wingfold Edu: back to the dashboard" className="rounded-xl">
               <BrandMark size={40} />
             </Link>
-            <div>
-              <p className="text-sm font-black leading-tight">{title}</p>
-              <p className="text-[11px] text-muted dark:text-sky">Wingfold Edu · Teach · Learn · Grow</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black leading-tight">{title}</p>
+              <p className="hidden text-[11px] text-muted dark:text-sky sm:block">Wingfold Edu · Teach · Learn · Grow</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Phones: the bell and one menu; everything else is inside it. */}
+          <div className="flex shrink-0 items-center gap-1 sm:hidden">
+            {student && !guest && <NotificationBell />}
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="Menu"
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                className="relative rounded-lg p-2.5 text-ink hover:bg-mist dark:text-dark-text dark:hover:bg-dark-bg"
+              >
+                <MoreVertical className="h-5 w-5" aria-hidden />
+                {saveStatus.kind === "error" && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-clay" aria-hidden />}
+              </button>
+              {menuOpen && (
+                <div role="menu" className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-line bg-white p-1.5 text-sm font-bold shadow-lg dark:border-dark-bg dark:bg-dark-card">
+                  {!guest && (
+                    <Link role="menuitem" href={student ? "/student/profile/" : "/profile/"} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-mist dark:hover:bg-dark-bg">
+                      <User className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> {userName || "Profile"}
+                    </Link>
+                  )}
+                  {!student && !guest && (
+                    <Link role="menuitem" href="/trash/" onClick={() => { rememberTrashOrigin(); setMenuOpen(false); }} className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-mist dark:hover:bg-dark-bg">
+                      <Trash2 className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> Trash
+                    </Link>
+                  )}
+                  {isAdmin && (
+                    <Link role="menuitem" href="/admin/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-mist dark:hover:bg-dark-bg">
+                      <Shield className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> Administration
+                    </Link>
+                  )}
+                  <button role="menuitem" type="button" onClick={() => { toggleDark(); setMenuOpen(false); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-mist dark:hover:bg-dark-bg">
+                    {dark ? <Sun className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> : <Moon className="h-4 w-4 text-slate dark:text-sky" aria-hidden />} {dark ? "Light mode" : "Dark mode"}
+                  </button>
+                  {live && (
+                    <>
+                      <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); window.dispatchEvent(new Event(OPEN_PASSWORD)); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-mist dark:hover:bg-dark-bg">
+                        <KeyRound className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> Password
+                      </button>
+                      {!guest && (
+                        <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); window.dispatchEvent(new Event(OPEN_SECURITY)); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-mist dark:hover:bg-dark-bg">
+                          <ShieldCheck className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> Account security
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); void handleSignOut(); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-rose hover:bg-peach-tint">
+                    <LogOut className="h-4 w-4" aria-hidden /> Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="hidden items-center gap-2 sm:flex sm:gap-3">
             <span role="status" aria-live="polite" className="text-[11px] font-bold">
               {saveStatus.kind === "saving" && (
                 <span className="inline-flex items-center gap-1 text-muted dark:text-dark-text/80">
@@ -154,7 +255,12 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      {saveStatus.kind === "error" && (
+        <button type="button" onClick={retrySave} className="flex w-full items-center justify-center gap-2 bg-peach-tint px-4 py-2 text-xs font-bold text-rose sm:hidden print:hidden">
+          <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> Not saved. Tap to retry
+        </button>
+      )}
+      <div className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-6">
         {!isHome && <div className="mb-4"><BackButton fallback={home} /></div>}
         <MfaGuard onSignOut={handleSignOut}>{children}</MfaGuard>
       </div>

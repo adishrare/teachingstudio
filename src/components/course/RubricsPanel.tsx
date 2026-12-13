@@ -926,7 +926,7 @@ function ExternalDetail({
           totals alone are kept for results only.
         </p>
         {rubric.examItems.length > 0 && (
-          <table className="mt-3 w-full text-sm">
+          <div className="overflow-x-auto"><table className="mt-3 w-full text-sm">
             <thead>
               <tr className="border-b border-line">
                 <th className={thCls}>Question</th>
@@ -1012,7 +1012,7 @@ function ExternalDetail({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         <button type="button" onClick={addItem} disabled={locked || cos.length === 0} className={`${quietBtn} mt-2`}>
           <Plus className="h-3.5 w-3.5" /> Add question

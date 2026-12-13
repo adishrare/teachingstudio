@@ -112,7 +112,7 @@ function CoCard({ d, threshold }: { d: CoDiagnosis; threshold: number }) {
           </div>
           <div className="md:col-span-2">
             <p className="font-bold">Hardest questions</p>
-            <table className="mt-1 w-full text-xs">
+            <div className="overflow-x-auto"><table className="mt-1 w-full text-xs">
               <thead>
                 <tr className="text-left text-muted">
                   <th className="py-1 pr-2 font-medium">Question</th>
@@ -131,7 +131,7 @@ function CoCard({ d, threshold }: { d: CoDiagnosis; threshold: number }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
           <div className="md:col-span-2 text-muted">
             {d.trend.direction

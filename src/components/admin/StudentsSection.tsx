@@ -62,7 +62,7 @@ export function StudentsSection({ dept, year, start }: { dept: string; year: str
       </div>
       {rows === null ? <p className="text-sm text-muted">Loading…</p> : shown.length === 0 ? <Empty>No students match.</Empty> : (
         <div className={`${card} overflow-x-auto p-0`}>
-          <table className="w-full text-sm">
+          <table className="rt w-full text-sm">
             <thead><tr className="border-b border-line text-left text-xs text-muted"><th className="px-4 py-2">Student</th><th>Roll no</th><th>Subjects</th><th>Combined percentile</th><th>Attendance</th><th>Status</th><th /></tr></thead>
             <tbody>
               {shown.map((r) => (
@@ -101,7 +101,7 @@ function Detail({ s, onBack }: { s: StudentDetail; onBack: () => void }) {
         Opening this page was recorded in the audit log. A percentile is given only for classes with at least 5 scored students. Slow in {s.slowSubjects} subject{s.slowSubjects === 1 ? "" : "s"}.
       </p>
       <div className={`${card} overflow-x-auto p-0`}>
-        <table className="w-full text-sm">
+        <table className="rt w-full text-sm">
           <thead><tr className="border-b border-line text-left text-xs text-muted"><th className="px-4 py-2">Subject</th><th>Teacher</th><th>Type</th><th>Class</th><th>Tests</th><th>Percentile</th><th>Attendance</th><th>Assignments</th></tr></thead>
           <tbody>
             {s.subjects.map((x) => (
