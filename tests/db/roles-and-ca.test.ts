@@ -147,6 +147,14 @@ d("migrations, roles and live Continuous Assessment", () => {
     expect(courseId).toBeTruthy();
   });
 
+  it("shows an enrolled student a live assessment only after the teacher starts it (migration 037)", async () => {
+    expect(await rpc(student, "ca_live_for_course", [courseId])).toBeNull(); // approved, not started
+    await as(teacher, () => sql("update public.ca_sessions set state = 'waiting_room' where id = $1", [sessionId]));
+    expect(await rpc(student, "ca_live_for_course", [courseId])).toMatchObject({ sessionId, title: "Quiz 1", state: "waiting_room" });
+    expect(await rpc(outsider, "ca_live_for_course", [courseId])).toBeNull(); // not enrolled
+    await as(teacher, () => sql("update public.ca_sessions set state = 'approved' where id = $1", [sessionId]));
+  });
+
   it("keeps the QR secret and answer keys away from students", async () => {
     await expect(as(student, () => sql("select * from public.ca_secrets"))).rejects.toThrow(/permission denied/);
     const qs = await as(student, () => sql("select correct_index from public.questions"));

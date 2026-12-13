@@ -501,3 +501,17 @@ export function correctShare(responses: CAResponse[], sessionId: string, questio
   const correct = answered.filter((r) => r.selectedOption === correctIndex).length;
   return { answered: answered.length, correct, pct: answered.length ? Math.round((correct / answered.length) * 100) : 0 };
 }
+
+/** Reads the projector's QR text (…/ca/join/?sessionId=…&token=…). Null if it is not an assessment code. */
+export function parseCaQr(text: string): { sessionId: string; token: string } | null {
+  try {
+    const u = new URL(text.trim());
+    if (!/\/ca\/join\/?$/.test(u.pathname)) return null;
+    const sessionId = u.searchParams.get("sessionId") ?? "";
+    const token = u.searchParams.get("token") ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(sessionId) || !token || token.length > 400) return null;
+    return { sessionId, token };
+  } catch {
+    return null;
+  }
+}

@@ -475,3 +475,20 @@ export async function setExitSurveyOpen(courseId: string, open: boolean): Promis
   const { error } = await sb.rpc("exit_survey_set_open", { p_course: courseId, p_open: open });
   if (error) throw new Error(error.message);
 }
+
+// ---- a live Continuous Assessment in a course (for "Scan QR to join") ------------------------------
+
+export interface LiveCa {
+  sessionId: string;
+  title: string;
+  state: string;
+  questionIndex: number;
+  questionCount: number;
+}
+
+/** The assessment the teacher has started in this course, if any. */
+export async function liveCa(courseId: string): Promise<LiveCa | null> {
+  const { data, error } = await client().rpc("ca_live_for_course", { p_course: courseId });
+  if (error) throw new Error(error.message);
+  return (data as LiveCa | null) ?? null;
+}

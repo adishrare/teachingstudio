@@ -14,6 +14,7 @@ import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { getCurrentUser } from "@/lib/workspace";
 import { BackButton } from "@/components/BackButton";
 import { LoadingScreen } from "@/components/LoadStatus";
+import { QrScanner } from "@/components/student/QrScanner";
 
 interface LiveState {
   ok: boolean;
@@ -65,6 +66,7 @@ function JoinInner() {
   const [live, setLive] = useState<LiveState | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
   const shownAt = useRef<{ questionId: string; at: number } | null>(null);
   const clockOffset = useRef(0);
@@ -81,6 +83,18 @@ function JoinInner() {
     if (s.serverNow) clockOffset.current = s.serverNow - Date.now();
     setLive(s);
   }, [sessionId]);
+
+  /** Check a scanned code for the question on screen and mark the student present for it. */
+  const joinWith = useCallback(
+    async (code: string) => {
+      const { data, error } = await getSupabaseClient()!.rpc("ca_join", { p_session: sessionId, p_token: code, p_device: deviceId() });
+      const r = (data ?? {}) as { ok?: boolean; error?: string };
+      if (error || !r.ok) setMessage({ type: "err", text: ERRORS[r.error ?? ""] ?? "Could not join. Scan the QR code again." });
+      else setMessage({ type: "ok", text: "Present for this question." });
+      await refresh();
+    },
+    [sessionId, refresh]
+  );
 
   // Sign-in, then join (verify the scanned QR for the current question).
   useEffect(() => {
@@ -221,9 +235,14 @@ function JoinInner() {
               {remaining !== null && <span aria-live="polite">{remaining}s left</span>}
             </div>
             {!live.verified ? (
-              <div className="mt-4 flex items-center gap-2 rounded-xl bg-sky/10 p-3 text-sm font-bold text-slate">
-                <QrCode className="h-4 w-4" /> Scan the QR code on the screen to answer this question.
-              </div>
+              <>
+                <div className="mt-4 flex items-center gap-2 rounded-xl bg-sky/10 p-3 text-sm font-bold text-slate">
+                  <QrCode className="h-4 w-4" /> Scan the QR code on the screen to answer this question.
+                </div>
+                <button type="button" onClick={() => setScanning(true)} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate px-4 py-3 text-sm font-bold text-white">
+                  <QrCode className="h-4 w-4" /> Scan QR to join this question
+                </button>
+              </>
             ) : live.answered ? (
               <p className="mt-4 rounded-xl bg-sage/10 p-3 text-sm font-bold text-deep-sage">
                 Answer recorded. Wait for the next question.
@@ -260,6 +279,16 @@ function JoinInner() {
           </p>
         )}
       </div>
+      {scanning && (
+        <QrScanner
+          onClose={() => setScanning(false)}
+          onFound={(c) => {
+            setScanning(false);
+            if (c.sessionId !== sessionId) setMessage({ type: "err", text: "That code belongs to a different assessment." });
+            else void joinWith(c.token);
+          }}
+        />
+      )}
     </div>
   );
 }

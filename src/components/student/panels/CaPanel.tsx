@@ -2,9 +2,11 @@
 
 /** A student's finished Continuous Assessments: score, every question with the right answer, and strengths by level and outcome. */
 import { useEffect, useState } from "react";
-import { CheckCircle2, ChevronDown, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, ChevronDown, QrCode, XCircle } from "lucide-react";
+import { QrScanner } from "@/components/student/QrScanner";
 import { EmptyNote, PanelHeader } from "@/components/student/PanelHeader";
-import { BLOOM_NAMES, myCaResults, type CaResult } from "@/lib/student-data";
+import { BLOOM_NAMES, liveCa, myCaResults, type CaResult, type LiveCa } from "@/lib/student-data";
 
 function Breakdown({ title, items }: { title: string; items: { label: string; got: number; of: number }[] }) {
   if (items.length === 0) return null;
@@ -42,6 +44,66 @@ function group(qs: CaResult["questions"], key: (q: CaResult["questions"][number]
   return [...m.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
+/** "Scan QR to join": switches on only while the teacher has the assessment running on the projector. */
+function JoinCard({ courseId }: { courseId: string }) {
+  const router = useRouter();
+  const [live, setLive] = useState<LiveCa | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    let stop = false;
+    const load = () =>
+      liveCa(courseId)
+        .then((r) => !stop && setLive(r))
+        .catch(() => undefined);
+    void load();
+    const t = setInterval(load, 3000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [courseId]);
+  return (
+    <div className="rounded-2xl border border-line p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-black">{live ? live.title : "Live assessment"}</p>
+          <p className="mt-0.5 text-xs text-muted">
+            {live
+              ? "Your teacher has started it. Scan the QR code on the classroom screen to join. The questions are read on the screen; here you only choose A, B, C or D."
+              : "Waiting for your teacher to start the assessment on the projector. This button switches on by itself."}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!live}
+          onClick={() => {
+            setNote("");
+            setScanning(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-xl bg-slate px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <QrCode className="h-4 w-4" /> Scan QR to join
+        </button>
+      </div>
+      {note && <p role="alert" className="mt-3 text-xs font-bold text-rose">{note}</p>}
+      {scanning && live && (
+        <QrScanner
+          onClose={() => setScanning(false)}
+          onFound={(c) => {
+            if (c.sessionId !== live.sessionId) {
+              setScanning(false);
+              setNote("That code belongs to a different assessment. Scan the one for this course.");
+              return;
+            }
+            router.push(`/ca/join/?sessionId=${encodeURIComponent(c.sessionId)}&token=${encodeURIComponent(c.token)}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function CaPanel({ courseId }: { courseId: string }) {
   const [rows, setRows] = useState<CaResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +121,7 @@ export function CaPanel({ courseId }: { courseId: string }) {
   return (
     <div className="space-y-5">
       <PanelHeader title="Continuous assessment" note="Your result in each live quiz, with the right answer and the reason for every question." />
+      <JoinCard courseId={courseId} />
       {error && <p role="alert" className="rounded-xl bg-peach-tint px-4 py-3 text-sm text-rose">{error}</p>}
       {!error && rows === null && <p className="text-sm text-muted">Loading…</p>}
       {rows?.length === 0 && <EmptyNote>No live assessment has finished for you yet. After your teacher ends one you took part in, your result appears here.</EmptyNote>}
