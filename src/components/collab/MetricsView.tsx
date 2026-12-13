@@ -27,8 +27,8 @@ export function MetricsView({ courseId }: { courseId: string }) {
       <div className={card}>
         <h3 className="text-sm font-bold">Tests</h3>
         {m.tests.length === 0 ? <p className="mt-1 text-sm text-muted">No tests yet.</p> : (
-          <table className="mt-2 w-full text-sm"><thead><tr className="text-left text-xs text-muted"><th className="py-1">Test</th><th>Students</th><th>Class average</th></tr></thead>
-            <tbody>{m.tests.map((t, i) => <tr key={i} className="border-t border-line"><td className="py-1">{t.name}</td><td>{t.students}</td><td>{pct(t.meanPercent)}</td></tr>)}</tbody></table>
+          <div className="overflow-x-auto"><table className="mt-2 w-full text-sm"><thead><tr className="text-left text-xs text-muted"><th className="py-1">Test</th><th>Students</th><th>Class average</th></tr></thead>
+            <tbody>{m.tests.map((t, i) => <tr key={i} className="border-t border-line"><td className="py-1">{t.name}</td><td>{t.students}</td><td>{pct(t.meanPercent)}</td></tr>)}</tbody></table></div>
         )}
       </div>
       <div className={card}>

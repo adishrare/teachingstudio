@@ -49,7 +49,7 @@ export function StudentRoster({
   return (
     <>
       <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
-        <table className="w-full text-left text-xs">
+        <table className="rt w-full text-left text-xs">
           <thead className="bg-mist text-muted dark:bg-dark-bg">
             <tr>
               <th className={cell}>Name</th>

@@ -6,7 +6,7 @@ import { Fingerprint, LogOut, ShieldCheck, X } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { disableLock, enableLock, lockEnabled, lockSupported } from "@/lib/app-lock";
 
-const OPEN_EVENT = "ts-open-security";
+export const OPEN_EVENT = "ts-open-security";
 const field = "w-full rounded-xl border border-line bg-white px-3 py-2 text-center text-lg tracking-[0.4em] dark:bg-dark-bg";
 const card = "rounded-xl border border-line p-4";
 
