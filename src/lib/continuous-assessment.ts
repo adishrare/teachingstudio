@@ -501,3 +501,44 @@ export function correctShare(responses: CAResponse[], sessionId: string, questio
   const correct = answered.filter((r) => r.selectedOption === correctIndex).length;
   return { answered: answered.length, correct, pct: answered.length ? Math.round((correct / answered.length) * 100) : 0 };
 }
+
+/** Same question asked twice in different assessments counts once when pooling (case and spacing ignored). */
+const stemKey = (q: QuestionItem) => q.text.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** The distinct, usable questions of the given earlier assessments (retired questions are left out). */
+export function reusablePool(sessions: CASession[], questions: QuestionItem[]): QuestionItem[] {
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const seen = new Set<string>();
+  const pool: QuestionItem[] = [];
+  for (const s of sessions) {
+    for (const id of s.questionIds) {
+      const q = byId.get(id);
+      if (!q || q.status === "retired") continue;
+      const k = stemKey(q);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      pool.push(q);
+    }
+  }
+  return pool;
+}
+
+/**
+ * Pick `count` questions at random from the pool (a fair Fisher-Yates shuffle) and return fresh
+ * copies with new ids, so changing or deleting the new assessment never touches the old one.
+ */
+export function pickReusedQuestions(
+  pool: QuestionItem[],
+  count: number,
+  newId: () => string,
+  rng: () => number = Math.random
+): QuestionItem[] {
+  const a = [...pool];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const t = a[i] as QuestionItem;
+    a[i] = a[j] as QuestionItem;
+    a[j] = t;
+  }
+  return a.slice(0, Math.max(0, Math.min(count, a.length))).map((q) => ({ ...q, id: newId(), options: [...q.options] as QuestionItem["options"] }));
+}
