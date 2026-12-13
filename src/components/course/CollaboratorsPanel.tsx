@@ -63,7 +63,7 @@ export function CollaboratorsPanel({ course }: { course: Course }) {
           They can add study material and Mastery checks, which stay hidden until you share or release them, send messages in the forum, and give students awards that show on the leaderboard.
         </p>
       </div>
-      {!online && <p className="rounded-lg bg-mist p-3 text-sm text-muted">Collaborations work when EduLoom is connected to its database.</p>}
+      {!online && <p className="rounded-lg bg-mist p-3 text-sm text-muted">Collaborations work when Wingfold Edu is connected to its database.</p>}
       {error && <p role="alert" className="rounded-lg bg-peach-tint p-3 text-sm text-rose">{error}</p>}
       {note && <p role="status" className="rounded-lg bg-sage-tint p-3 text-sm font-medium text-deep-sage">{note}</p>}
 
@@ -75,7 +75,7 @@ export function CollaboratorsPanel({ course }: { course: Course }) {
           onSaved={async (status, email) => {
             setForm(null);
             setError("");
-            setNote(status === "invited" ? `Saved. Ask ${email} to open the Guest collaborator sign-in link on the EduLoom login page and sign in with that email.` : "Saved.");
+            setNote(status === "invited" ? `Saved. Ask ${email} to open the Guest collaborator sign-in link on the Wingfold Edu login page and sign in with that email.` : "Saved.");
             await load();
           }}
         />

@@ -1,4 +1,4 @@
-// EduLoom — Edge Function "account": password changes that are checked on the server.
+// Wingfold Edu — Edge Function "account": password changes that are checked on the server.
 //
 // One self-contained file, so it can be pasted into the Supabase dashboard editor.
 // Leave "Verify JWT with legacy secret" OFF; the function checks the signed-in person itself.

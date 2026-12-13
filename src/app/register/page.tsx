@@ -69,7 +69,7 @@ export default function RegisterPage() {
     if (problem) return fail(problem);
     if (!agreed) return fail("Please accept the Privacy Notice and Terms of Use first.");
     const sb = getSupabaseClient();
-    if (!sb) return fail("EduLoom is not connected to its database in this preview.");
+    if (!sb) return fail("Wingfold Edu is not connected to its database in this preview.");
     setBusy(true);
     const { error } = await sb.auth.signInWithOtp({
       email: email.trim().toLowerCase(),
@@ -231,7 +231,7 @@ export default function RegisterPage() {
               </label>
               <p className="text-xs text-muted">At least 8 characters with a letter and a number. A longer sentence-like password is safer than a short complicated one.</p>
               <button type="submit" disabled={busy} className="w-full rounded-xl bg-sage px-4 py-2.5 text-sm font-bold text-ink transition hover:opacity-95 disabled:opacity-60">
-                {busy ? "Saving…" : "Save password and open EduLoom"}
+                {busy ? "Saving…" : "Save password and open Wingfold Edu"}
               </button>
               <button type="button" onClick={() => router.push("/dashboard/")} className="w-full text-xs font-bold text-muted underline">Skip for now (you can set it from the Password button)</button>
             </form>

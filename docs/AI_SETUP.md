@@ -105,7 +105,7 @@ See docs/SUPABASE_SETUP.md, "Applying migration 010".
 
 # C. Lectures and class notes (free)
 
-Record a lecture (with a Bluetooth or any microphone) or upload a recording; EduLoom transcribes it with
+Record a lecture (with a Bluetooth or any microphone) or upload a recording; Wingfold Edu transcribes it with
 **Whisper Large v3** on Groq and writes a class note in your teaching style with **Gemini**, from the
 transcript and the slides you showed. Both are free, with no card.
 
@@ -158,13 +158,13 @@ Optional settings (leave them out to use the defaults):
 ## Teaching a class from the app (Start presentation → End class)
 1. In **Study materials**, press **Start presentation** beside a PDF or slide file. Check the date, the
    topics you will teach (the file's topics are ticked) and whether to record the lecture audio.
-2. **Start presentation** starts the class. A PDF opens full screen in EduLoom's presenter: → or a
+2. **Start presentation** starts the class. A PDF opens full screen in Wingfold Edu's presenter: → or a
    presentation clicker for the next slide, ← back, a number and Enter to jump, **B** black screen,
    **W** white screen, **L** laser pointer, a click on the slide for the next one. The class clock and
    the recording light are in the bar at the bottom (move the mouse to show it). Every slide change is
    timed, so the class note knows which slide you were talking about.
    PowerPoint and Keynote files open in the presentation app on your computer (a browser cannot run
-   them); EduLoom keeps the class clock, the recording and End class. Upload a PDF export to get the
+   them); Wingfold Edu keeps the class clock, the recording and End class. Upload a PDF export to get the
    built-in presenter and the slide timing.
 3. **End class** (bottom right) stops the presentation and the recording, keeps the slide timeline
    with the lecture, and marks the chosen topics as covered on that date in the lesson plan. It then
@@ -196,14 +196,14 @@ slide; a drawing that is not on any slide is still marked **Figure to add**.
 The note is set like a chapter of a textbook, on screen, in the PDF and when printed: a serif text
 face, numbered sections (1, 1.1), equations numbered at the right margin (2.3), numbered figures with
 captions (Figure 2.1), the learning outcomes, summary and practice questions in boxed panels. The PDF
-added to Study Materials has a chapter opener (EduLoom mark, course, title), a running head with the
-course and title from page 2, page numbers, and the **EduLoom bird watermark** on every page. Pages
+added to Study Materials has a chapter opener (Wingfold Edu mark, course, title), a running head with the
+course and title from page 2, page numbers, and the **Wingfold Edu bird watermark** on every page. Pages
 break between paragraphs, never through a figure, an equation, a table row or a box, and never right
 after a heading.
 
 ## Paid transcription (optional, only when you ask for it)
 Free transcription uses Groq's Whisper Large v3. With a paid speech-to-text account you can transcribe
-lecture by lecture with it instead. EduLoom works with **ElevenLabs Scribe** (the default) or
+lecture by lecture with it instead. Wingfold Edu works with **ElevenLabs Scribe** (the default) or
 **Sarvam AI Saaras** (strong on Indian English and Bengali–English mixed speech).
 1. Run migration **015** (SQL Editor) so paid minutes are counted.
 2. Create the key. For ElevenLabs: Developers → API keys → Create key, with **Speech to Text: Access**
@@ -238,9 +238,9 @@ shown in the app.
 # D. Google Drive storage (free; each teacher's own Drive)
 
 Study materials, lecture recordings and class-note PDFs can be kept in each teacher's own Google Drive
-instead of Supabase's 1 GB. EduLoom asks only for the **drive.file** permission: it sees and changes only
-the files it creates (in a folder called **EduLoom**, one sub-folder per course), nothing else.
-Study materials and note PDFs are shared "anyone with the link" and students open them through EduLoom
+instead of Supabase's 1 GB. Wingfold Edu asks only for the **drive.file** permission: it sees and changes only
+the files it creates (in a folder called **Wingfold Edu**, one sub-folder per course), nothing else.
+Study materials and note PDFs are shared "anyone with the link" and students open them through Wingfold Edu
 (no Google sign-in for students); lecture recordings are never shared.
 
 ## 1. Google Cloud (once, about 15 minutes)
@@ -248,7 +248,7 @@ You can use the same Google Cloud project as "Continue with institute account".
 1. https://console.cloud.google.com → choose or create the project.
 2. **APIs & Services → Library** → **Google Drive API** → **Enable**.
 3. **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding / Audience / Data access):
-   app name **EduLoom**, your support email; under **Data access** add the scope
+   app name **Wingfold Edu**, your support email; under **Data access** add the scope
    `https://www.googleapis.com/auth/drive.file`. Audience: **Internal** if your institute uses Google
    Workspace and only institute accounts will connect (no review needed); otherwise **External**.
    drive.file is a non-sensitive scope, so no security review is needed; while the app is in "Testing",
@@ -270,12 +270,12 @@ You can use the same Google Cloud project as "Continue with institute account".
 
 ## 3. Each teacher
 **Profile → Google Drive storage → Connect Google Drive**, allow access in the Google window, then
-**Move my files to Drive**. Each file is copied to Drive, EduLoom is pointed at the copy, and only then is
+**Move my files to Drive**. Each file is copied to Drive, Wingfold Edu is pointed at the copy, and only then is
 the Supabase copy removed; it can be stopped and run again. New uploads then go to Drive.
 
 Notes: if your institute's Google Workspace does not allow "anyone with the link" sharing, students
 cannot open materials stored in Drive; ask the Workspace administrator to allow link sharing, or keep
-that teacher's materials in EduLoom's storage (do not connect Drive). Disconnecting stops EduLoom from
+that teacher's materials in Wingfold Edu's storage (do not connect Drive). Disconnecting stops Wingfold Edu from
 opening the files in Drive until the teacher connects again; the files stay in the teacher's Drive.
 
 ---
@@ -286,7 +286,7 @@ The Profile's **Import from ORCID** button lists the works on the teacher's ORCI
 
 1. Supabase → **Edge Functions** → **Deploy a new function** → **Via editor**, named exactly `publications`.
 2. Paste all of `supabase/functions/publications/index.ts` and click **Deploy**.
-3. In the function's settings, turn off **Verify JWT** like the other EduLoom functions (the function checks the sign-in itself).
+3. In the function's settings, turn off **Verify JWT** like the other Wingfold Edu functions (the function checks the sign-in itself).
 
 How it works: the function reads `pub.orcid.org/v3.0/<iD>/works`; for works with a DOI it completes authors, journal and year from `api.crossref.org`; for the rest it reads the authors from ORCID's full work records. Browsers cannot call ORCID directly, so this runs on the server. Works already in the list (same DOI or title) are marked and not added twice.
 

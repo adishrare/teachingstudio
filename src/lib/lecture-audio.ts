@@ -81,7 +81,7 @@ export class LectureRecorder {
         ...(this.o.deviceId ? { deviceId: { exact: this.o.deviceId } } : {}),
         channelCount: 1,
         // The browser's own noise suppression can clip soft word beginnings and endings, which
-        // Whisper then marks as unclear. EduLoom cleans the audio gently before transcription
+        // Whisper then marks as unclear. Wingfold Edu cleans the audio gently before transcription
         // instead (audio-clean.ts). Automatic gain stays on: the teacher walks around the room.
         echoCancellation: false,
         noiseSuppression: false,

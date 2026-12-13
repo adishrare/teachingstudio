@@ -3,9 +3,9 @@
 // the accreditation fit — nothing else.
 
 export const HOME_CONTENT = {
-  brandName: "EduLoom",
-  descriptor: "Education · Integration",
-  identity: "Weaving Intelligence into Education",
+  brandName: "Wingfold Edu",
+  descriptor: "Teach · Learn · Grow",
+  identity: "Where teaching takes flight",
   hero: {
     shlokaLine1: "गुरुर्ब्रह्मा गुरुर्विष्णुः गुरुर्देवो महेश्वरः ।",
     shlokaLine2: "गुरुः साक्षात् परं ब्रह्म तस्मै श्री गुरवे नमः ॥",
@@ -24,7 +24,7 @@ export const HOME_CONTENT = {
     reference: "Part II · Clause 10.4",
     sourceUrl: "https://static.pib.gov.in/WriteReadData/userfiles/NEP_Final_English_0.pdf",
     point:
-      "Each level of accreditation asks for evidence: outcome-tagged assessment, CO–PO attainment, course files. EduLoom builds that evidence from everyday teaching, so a college climbs the benchmarks class by class instead of file by file.",
+      "Each level of accreditation asks for evidence: outcome-tagged assessment, CO–PO attainment, course files. Wingfold Edu builds that evidence from everyday teaching, so a college climbs the benchmarks class by class instead of file by file.",
   },
   // Shown as a hub with five satellites: keep each title short and each line to one sentence.
   hub: "Your semester, woven together",

@@ -46,7 +46,7 @@ export default function HelpPage() {
 
     setStatus({
       type: "ok",
-      text: "Your message has been recorded for the EduLoom project team.",
+      text: "Your message has been recorded for the Wingfold Edu project team.",
     });
     setName("");
     setDepartment("");
@@ -93,7 +93,7 @@ export default function HelpPage() {
         </div>
 
         <section id="contact" className="mt-12 rounded-2xl border border-mist bg-mist/40 p-6 dark:border-dark-card dark:bg-dark-card">
-          <h2 className="text-xl font-bold">Contact the EduLoom Project Team</h2>
+          <h2 className="text-xl font-bold">Contact the Wingfold Edu Project Team</h2>
           <p className="mt-1 text-xs text-muted dark:text-dark-text/80">
             Need help with onboarding, department setup or reporting an issue? Send us a note.
           </p>

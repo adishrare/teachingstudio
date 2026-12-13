@@ -83,7 +83,7 @@ const db = {
 const audio = new Map(); // storage path → bytes
 const uploads = new Map(); // materials bucket: path → bytes
 const removed = []; // app-storage paths removed (bucket/path)
-// A fake Google: the teacher's Drive (drive.file: only files EduLoom made)
+// A fake Google: the teacher's Drive (drive.file: only files Wingfold Edu made)
 const drive = { connected: false, folders: [], files: new Map(), shared: new Set(), trashed: new Set(), downloads: [], n: 0 };
 const fnCalls = [];
 let lastFigures = [];
@@ -147,7 +147,7 @@ const page = await (async () => {
   const now = Math.floor(Date.now() / 1000);
   const jwt = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: USER_ID, email: EMAIL, role: "authenticated", aud: "authenticated", exp: now + 3600, iat: now, amr: [{ method: "password", timestamp: now }], session_id: "s1" })}.sig`;
   const user = { id: USER_ID, aud: "authenticated", role: "authenticated", email: EMAIL, user_metadata: { password_set: true }, app_metadata: { provider: "email" } };
-  // Google's consent page: the teacher allows access and Google returns to EduLoom with a code.
+  // Google's consent page: the teacher allows access and Google returns to Wingfold Edu with a code.
   await ctx.route("https://accounts.google.com/**", (route) => {
     const u = new URL(route.request().url());
     assert.equal(u.searchParams.get("scope"), "https://www.googleapis.com/auth/drive.file");
@@ -861,9 +861,9 @@ await step("Google Drive: connect the teacher's own Drive, move existing files, 
   assert.ok(byName("z.pdf"), "the PDF slides were copied to Drive");
   assert.equal(byName("z.pdf").bytes.slice(0, 5).toString(), "%PDF-");
   assert.ok(drive.shared.has(fileId("z.pdf")), "study materials are shared by link");
-  // Folders: EduLoom / EC501 Digital Signal Processing / Study materials | Lecture audio
+  // Folders: Wingfold Edu / EC501 Digital Signal Processing / Study materials | Lecture audio
   const folder = (key) => drive.folders.find((f) => f.key === key);
-  assert.equal(folder("root").name, "EduLoom");
+  assert.equal(folder("root").name, "Wingfold Edu");
   assert.equal(folder(`course:${COURSE}`).name, "EC501 Digital Signal Processing");
   assert.equal(folder(`course:${COURSE}`).parent, folder("root").id);
   assert.equal(byName("z.pdf").meta.parents[0], folder(`course:${COURSE}:materials`).id);

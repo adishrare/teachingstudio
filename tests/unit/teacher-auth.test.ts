@@ -15,6 +15,7 @@ describe("password rules for teachers", () => {
     expect(isCommonPassword("Password")).toBe(true);
     expect(isCommonPassword("password123")).toBe(true);
     expect(isCommonPassword("Eduloom2026")).toBe(true);
+    expect(isCommonPassword("Wingfold2026")).toBe(true);
     expect(checkNewPassword("Password123", "Password123")).toMatch(/most common/);
     expect(isCommonPassword("violet-lantern-47")).toBe(false);
   });

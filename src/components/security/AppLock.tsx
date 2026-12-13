@@ -1,6 +1,6 @@
 "use client";
 
-/** Full-screen lock that asks for the phone's fingerprint, face or screen lock when EduLoom is opened or comes back after a break. */
+/** Full-screen lock that asks for the phone's fingerprint, face or screen lock when Wingfold Edu is opened or comes back after a break. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Fingerprint } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -55,10 +55,10 @@ export function AppLock({ onSignOut }: { onSignOut: () => void }) {
 
   if (!locked || !uid) return null;
   return (
-    <div role="dialog" aria-modal="true" aria-label="EduLoom is locked" className="fixed inset-0 z-[100] flex items-center justify-center bg-mist p-6 dark:bg-dark-bg">
+    <div role="dialog" aria-modal="true" aria-label="Wingfold Edu is locked" className="fixed inset-0 z-[100] flex items-center justify-center bg-mist p-6 dark:bg-dark-bg">
       <div className="w-full max-w-sm rounded-2xl bg-white p-7 text-center shadow-xs dark:bg-dark-card">
         <Fingerprint className="mx-auto h-10 w-10 text-slate dark:text-sky" aria-hidden />
-        <h1 className="mt-3 text-xl font-black">EduLoom is locked</h1>
+        <h1 className="mt-3 text-xl font-black">Wingfold Edu is locked</h1>
         <p className="mt-1 text-xs text-muted">Use your fingerprint, face or phone screen lock to open it.</p>
         {failed && <p role="alert" className="mt-3 rounded-xl bg-peach-tint px-3 py-2 text-xs font-medium text-rose">The phone could not confirm it is you. Try again.</p>}
         <button type="button" onClick={() => void attempt(uid)} className="mt-5 w-full rounded-xl bg-sage px-4 py-2.5 text-sm font-bold text-ink">Unlock</button>

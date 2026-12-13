@@ -29,7 +29,7 @@ export function TeachersSection({ dept, year }: { dept: string; year: string | n
         <button type="button" onClick={() => setOpen(null)} className="inline-flex items-center gap-1 text-sm font-semibold text-slate underline dark:text-sky"><ArrowLeft className="h-4 w-4" aria-hidden /> All teachers</button>
         <div><h2 className="text-xl font-bold">{open.name}</h2><p className="text-sm text-muted">{open.email}</p></div>
         <p className="max-w-3xl text-xs text-muted">
-          These figures help with planning and support. They are not a score: class size, subject type and the same subject in earlier years sit beside each course, and EduLoom never ranks teachers. Opening this page was recorded in the audit log.
+          These figures help with planning and support. They are not a score: class size, subject type and the same subject in earlier years sit beside each course, and Wingfold Edu never ranks teachers. Opening this page was recorded in the audit log.
         </p>
         {open.courses.length === 0 ? <Empty>No courses in this academic year.</Empty> : open.courses.map((c) => (
           <div key={c.courseId} className={card}>

@@ -258,7 +258,7 @@
 }
 
 /* ------------------------------------------------------------------------------------------
-   Printed reports (Print → Save as PDF): EduLoom header, page numbers, bird watermark.
+   Printed reports (Print → Save as PDF): Wingfold Edu header, page numbers, bird watermark.
    ------------------------------------------------------------------------------------------ */
 .print-root { display: none; }
 @media print {
@@ -323,7 +323,7 @@
 
 /* ------------------------------------------------------------------------------------------
    CV (3.3.2): the teacher's chosen template — cap + framed portrait, rounded sidebar card to
-   the foot of the page, main column. Four schemes, all shades of the EduLoom palette.
+   the foot of the page, main column. Four schemes, all shades of the Wingfold Edu palette.
    ------------------------------------------------------------------------------------------ */
 .cvt {
   --c-accent: #723E31; --c-accent-2: #A67564; --c-side: #723E31; --c-side-ink: #F2F1EF; --c-side-head: #FFFFFF;
@@ -404,7 +404,7 @@
 @media print {
   body:has(.student-protected) > * { display: none !important; }
   body:has(.student-protected)::before {
-    content: "Printing is turned off for study material. Read it in EduLoom.";
+    content: "Printing is turned off for study material. Read it in Wingfold Edu.";
     display: block;
     padding: 24mm 16mm;
     font: 600 16px/1.5 Inter, sans-serif;

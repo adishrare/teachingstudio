@@ -8,7 +8,7 @@ export default function PrivacyPage() {
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6 space-y-6">
         <h1 className="text-3xl font-black">Privacy Notice (DPDP Rules 2025)</h1>
         <p className="text-sm text-muted dark:text-dark-text/80">
-          Effective for this EduLoom deployment, operated by your institute.
+          Effective for this Wingfold Edu deployment, operated by your institute.
         </p>
 
         <section className="rounded-xl bg-mist/60 p-5 dark:bg-dark-card space-y-2 text-sm">

@@ -233,7 +233,7 @@ export function LectureNotesPanel({ course, state, onApply }: Props) {
         <div>
           <h2 className="text-xl font-bold">Lectures and class notes</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            Record a lecture with a Bluetooth or any microphone, or upload a recording. EduLoom transcribes it with Whisper Large v3, then writes a class note in your teaching style from
+            Record a lecture with a Bluetooth or any microphone, or upload a recording. Wingfold Edu transcribes it with Whisper Large v3, then writes a class note in your teaching style from
             what you said and the slides you showed, with equations, graphs and diagrams. You check it and publish it to Study Materials.
           </p>
         </div>

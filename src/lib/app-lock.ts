@@ -1,5 +1,5 @@
 /**
- * App lock: the phone's own fingerprint, face or screen-lock check before EduLoom opens again on this device.
+ * App lock: the phone's own fingerprint, face or screen-lock check before Wingfold Edu opens again on this device.
  * It uses the browser's built-in device authenticator (WebAuthn). It protects an unlocked, borrowed or lost phone;
  * it is not a sign-in factor and is never sent to the server. The native app package may later replace the
  * `unlock` call with the platform's own biometric prompt without changing the rest.
@@ -47,8 +47,8 @@ export async function enableLock(uid: string, email: string): Promise<boolean> {
     const cred = (await navigator.credentials.create({
       publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)),
-        rp: { name: "EduLoom" },
-        user: { id: new TextEncoder().encode(uid).slice(0, 64), name: email || "EduLoom user", displayName: email || "EduLoom user" },
+        rp: { name: "Wingfold Edu" },
+        user: { id: new TextEncoder().encode(uid).slice(0, 64), name: email || "Wingfold Edu user", displayName: email || "Wingfold Edu user" },
         pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
         timeout: 60000,

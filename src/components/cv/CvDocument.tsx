@@ -3,7 +3,7 @@
  * sidebar card running to the foot of the page (contact, researcher IDs, skills, languages,
  * interests, memberships), and a main column (name, designation, summary, experience, education,
  * publications and the rest of the profile).
- * Four colour schemes, all shades of the EduLoom palette. No EduLoom header and no watermark.
+ * Four colour schemes, all shades of the Wingfold Edu palette. No Wingfold Edu header and no watermark.
  */
 import { computeTotalExperienceYears } from "@/lib/profile-cv";
 import type { Course, TeacherProfile } from "@/lib/store";
@@ -12,7 +12,7 @@ export type CvTheme = "cocoa" | "espresso" | "terracotta" | "sandstone";
 
 /** The schemes offered to the teacher: name, a one-line note and swatch colours. */
 export const CV_THEMES: { id: CvTheme; name: string; note: string; swatch: [string, string, string] }[] = [
-  { id: "cocoa", name: "Cocoa", note: "The EduLoom brown", swatch: ["#723E31", "#A67564", "#D9B18E"] },
+  { id: "cocoa", name: "Cocoa", note: "The brand brown", swatch: ["#723E31", "#A67564", "#D9B18E"] },
   { id: "espresso", name: "Espresso", note: "Deepest, most formal", swatch: ["#3E241D", "#8A5A4A", "#D9B18E"] },
   { id: "terracotta", name: "Terracotta", note: "Warmer, lighter brown", swatch: ["#8C5444", "#B5866C", "#EBCFB3"] },
   { id: "sandstone", name: "Sandstone", note: "Light sidebar, cocoa text", swatch: ["#E8DDD3", "#723E31", "#A67564"] },

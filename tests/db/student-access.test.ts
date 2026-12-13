@@ -31,9 +31,9 @@ d("Student first sign-in (real DB, PostgREST, function code)", () => {
   const env: Record<string, string> = {
     SUPABASE_URL: "http://sb.local",
     SUPABASE_SERVICE_ROLE_KEY: "",
-    APP_URL: "https://eduloom.example",
+    APP_URL: "https://wingfold.example",
     MAIL_API_KEY: "test-only",
-    MAIL_FROM: "no-reply@eduloom.example",
+    MAIL_FROM: "no-reply@wingfold.example",
   };
   const sql = (q: string, p: unknown[] = []) => db.query(q, p);
   const call = async (body: object) => {
@@ -124,13 +124,13 @@ d("Student first sign-in (real DB, PostgREST, function code)", () => {
     expect(mails).toHaveLength(0);
   });
 
-  it("mails a one-time link from the EduLoom address, naming the institute", async () => {
+  it("mails a one-time link from the Wingfold Edu address, naming the institute", async () => {
     const r = await start("Riya.Sen@Institute.edu.in", "hit21ece0412");
     expect(r.body).toMatchObject({ ok: true, sentTo: "r***@institute.edu.in" });
     expect(mails).toHaveLength(1);
-    expect(mails[0]).toMatchObject({ to: "riya.sen@institute.edu.in", from: "EduLoom <no-reply@eduloom.example>" });
+    expect(mails[0]).toMatchObject({ to: "riya.sen@institute.edu.in", from: "Wingfold Edu <no-reply@wingfold.example>" });
     expect(mails[0]!.subject).toContain("Heritage Institute");
-    expect(mails[0]!.text).toContain("https://eduloom.example/student-verify/?token=");
+    expect(mails[0]!.text).toContain("https://wingfold.example/student-verify/?token=");
     // Only a hash of the token is stored.
     const t = (await sql("select token_hash, email from public.student_access_tokens")).rows;
     expect(t).toHaveLength(1);

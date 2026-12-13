@@ -17,7 +17,7 @@ export function MasteryResults({ courseId, courseCode }: { courseId: string; cou
     void masteryReport(courseId).then(setRep).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [courseId]);
 
-  if (!getSupabaseClient()) return <p className="rounded-lg bg-mist p-3 text-sm text-muted">Mastery check results appear when EduLoom is connected to its database.</p>;
+  if (!getSupabaseClient()) return <p className="rounded-lg bg-mist p-3 text-sm text-muted">Mastery check results appear when Wingfold Edu is connected to its database.</p>;
   if (error) return <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>;
   if (!rep) return <p className="text-sm text-muted">Loading…</p>;
   if (rep.sets.length === 0) return <p className="rounded-lg border border-line p-4 text-sm text-muted">No Mastery check has been released for this course yet.</p>;

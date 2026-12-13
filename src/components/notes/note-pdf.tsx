@@ -2,12 +2,12 @@
 
 /**
  * A class note as a PDF (A4) for Study Materials, laid out like a chapter of a textbook:
- *  - a chapter opener (EduLoom mark, course, the note's title and outcomes box), serif text, numbered
+ *  - a chapter opener (Wingfold Edu mark, course, the note's title and outcomes box), serif text, numbered
  *    sections, equations and figures (the figures cut out of the teacher's slides);
  *  - pages broken between blocks, never through a figure, an equation, a table row or a box, and
  *    never right after a heading; a paragraph is split between lines only when moving it whole would
  *    leave much of the page empty;
- *  - a running head from page 2 (course · title), a footer with page numbers, and the EduLoom bird
+ *  - a running head from page 2 (course · title), a footer with page numbers, and the Wingfold Edu bird
  *    watermark in the middle of every page.
  * The note is drawn off-screen exactly as students see it, captured, and placed page by page.
  * Libraries are loaded only when a PDF is made.
@@ -128,8 +128,8 @@ export async function classNotePdf(md: string, opts: NotePdfOptions): Promise<{ 
           <div className="note-opener-brand">
             {bird && <img src={bird.url} alt="" className="note-opener-bird" />}
             <span className="note-opener-name">
-              <span className="print-edu">Edu</span>
-              <span className="print-loom">Loom</span>
+              <span className="print-edu">Wingfold</span>
+              <span className="print-loom"> Edu</span>
             </span>
             <span className="note-opener-kind">Class note</span>
           </div>
@@ -176,7 +176,7 @@ export async function classNotePdf(md: string, opts: NotePdfOptions): Promise<{ 
 
     for (let p = 1; p <= page; p++) {
       pdf.setPage(p);
-      // Watermark: the EduLoom bird, faint, in the middle of the page.
+      // Watermark: the Wingfold Edu bird, faint, in the middle of the page.
       if (bird) {
         const w = 105;
         const h = w * bird.ratio;
@@ -195,7 +195,7 @@ export async function classNotePdf(md: string, opts: NotePdfOptions): Promise<{ 
         pdf.text(opts.footer.slice(0, 95), SIDE_MM, 12);
         pdf.setTextColor(...COCOA);
         pdf.setFont("helvetica", "bold");
-        pdf.text("EduLoom", A4_W - SIDE_MM, 12, { align: "right" });
+        pdf.text("Wingfold Edu", A4_W - SIDE_MM, 12, { align: "right" });
         pdf.setFont("helvetica", "normal");
         pdf.line(SIDE_MM, 14.2, A4_W - SIDE_MM, 14.2);
       }
@@ -203,12 +203,12 @@ export async function classNotePdf(md: string, opts: NotePdfOptions): Promise<{ 
       pdf.line(SIDE_MM, A4_H - 13.5, A4_W - SIDE_MM, A4_H - 13.5);
       pdf.setFontSize(7.5);
       pdf.setTextColor(...MUTED);
-      pdf.text("EduLoom · Weaving Intelligence into Education", SIDE_MM, A4_H - 9);
+      pdf.text("Wingfold Edu · Where teaching takes flight", SIDE_MM, A4_H - 9);
       pdf.setFontSize(8.5);
       pdf.setTextColor(...COCOA);
       pdf.text(`${p} / ${page}`, A4_W - SIDE_MM, A4_H - 9, { align: "right" });
     }
-    pdf.setProperties({ title: opts.title, subject: opts.course ?? "", author: opts.author ?? "", creator: "EduLoom" });
+    pdf.setProperties({ title: opts.title, subject: opts.course ?? "", author: opts.author ?? "", creator: "Wingfold Edu" });
     return { blob: pdf.output("blob"), pages: page };
   } finally {
     root.unmount();

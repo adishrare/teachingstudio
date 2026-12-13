@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Mastery check (teacher): the 20 objective questions EduLoom writes for each published class note,
+ * Mastery check (teacher): the 20 objective questions Wingfold Edu writes for each published class note,
  * who has started, passed or ended each one, and a switch to turn a check off.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -111,12 +111,12 @@ export function MasteryPanel({ course, state, onApply }: Props) {
       <div>
         <h2 className="text-xl font-bold">Mastery check</h2>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          For a class note you choose, EduLoom writes 20 objective questions in one AI request (the note&apos;s own practice questions become the first ones) and saves them in your question bank. You check them and release the check; students then see a notice on their dashboard and answer in their own random order. With {sets?.[0]?.passPercent ?? 80}% right they pass; with
+          For a class note you choose, Wingfold Edu writes 20 objective questions in one AI request (the note&apos;s own practice questions become the first ones) and saves them in your question bank. You check them and release the check; students then see a notice on their dashboard and answer in their own random order. With {sets?.[0]?.passPercent ?? 80}% right they pass; with
           less, only the wrong ones come back as new questions. A student can also end the check early, and what is right so far counts. The next topic&apos;s materials open once the check is done <em>and</em> that topic&apos;s class has been
           taken. No marks are given; students are ranked.
         </p>
       </div>
-      {!online && <p className="rounded-lg bg-mist p-3 text-sm text-muted">The Mastery check works when EduLoom is connected to its database. In this offline preview there is nothing to show.</p>}
+      {!online && <p className="rounded-lg bg-mist p-3 text-sm text-muted">The Mastery check works when Wingfold Edu is connected to its database. In this offline preview there is nothing to show.</p>}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
           {error}

@@ -1,6 +1,5 @@
 /**
- * The EduLoom mark: an origami bird whose wing is woven from threads —
- * weaving intelligence into education. The artwork is a transparent PNG in /public/brand.
+ * The Wingfold Edu mark: an origami bird (a wing, a fold). The artwork is a transparent PNG in /public/brand.
  */
 const BIRD_SRC = "/brand/eduloom-bird.webp";
 
@@ -20,8 +19,8 @@ export function BrandMark({ size = 36, className = "" }: { size?: number; classN
 }
 
 /**
- * The full lockup: bird | EduLoom, with EDUCATION · INTEGRATION underneath.
- * The large size also carries the brand line, "Weaving Intelligence into Education".
+ * The full lockup: bird | Wingfold Edu, with EDUCATION · INTEGRATION underneath.
+ * The large size also carries the brand line, "Where teaching takes flight".
  */
 export function BrandLockup({ size = "sm", className = "" }: { size?: "sm" | "lg"; className?: string }) {
   const lg = size === "lg";
@@ -31,19 +30,19 @@ export function BrandLockup({ size = "sm", className = "" }: { size?: "sm" | "lg
       <span aria-hidden="true" className={`self-stretch bg-sand ${lg ? "my-2 w-[2px]" : "my-1 w-px"}`} />
       <span className="leading-none">
         <span
-          className={`block font-heading font-semibold tracking-[-0.02em] ${lg ? "text-[40px] sm:text-[60px]" : "text-[18px]"}`}
+          className={`block font-heading font-semibold tracking-[-0.02em] ${lg ? "text-[30px] sm:text-[52px]" : "text-[18px]"}`}
         >
-          <span className="text-cocoa dark:text-linen">Edu</span>
-          <span className="text-clay dark:text-sand">Loom</span>
+          <span className="text-cocoa dark:text-linen">Wingfold</span>
+          <span className="text-clay dark:text-sand"> Edu</span>
         </span>
         <span
           className={`block whitespace-nowrap font-semibold uppercase text-cocoa/80 dark:text-stone ${lg ? "mt-2.5 text-[10.5px] tracking-[0.24em] sm:text-[13px] sm:tracking-[0.32em]" : "mt-1 text-[8.5px] tracking-[0.18em]"}`}
         >
-          Education · Integration
+          Teach · Learn · Grow
         </span>
         {lg && (
           <span className="mt-2 block whitespace-nowrap font-heading text-[13px] font-medium italic text-clay dark:text-sand sm:text-[17px]">
-            Weaving Intelligence into Education
+            Where teaching takes flight
           </span>
         )}
       </span>

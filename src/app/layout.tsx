@@ -52,9 +52,9 @@ const bookSerif = localFont({
 
 // LP-10 & LP-17: Page title and description
 export const metadata: Metadata = {
-  title: "EduLoom — Weaving Intelligence into Education",
+  title: "Wingfold Edu — Where teaching takes flight",
   description:
-    "EduLoom — Education · Integration. Teach more. Document less. Live class assessment, AI questions from your study materials and automatic CO–PO attainment for colleges and universities, aligned with NEP 2020, NBA and NAAC.",
+    "Wingfold Edu — Teach · Learn · Grow. Teach more. Document less. Live class assessment, AI questions from your study materials and automatic CO–PO attainment for colleges and universities, aligned with NEP 2020, NBA and NAAC.",
   manifest: "/manifest.json",
   icons: {
     icon: [

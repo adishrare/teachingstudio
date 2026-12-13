@@ -1,7 +1,7 @@
 /**
  * Printing a report as PDF (the browser's Print → Save as PDF).
  *
- * The report's element is copied into a print-only page with the EduLoom header (bird, name, report
+ * The report's element is copied into a print-only page with the Wingfold Edu header (bird, name, report
  * title, course, date), a footer with page numbers, and — for every report except the CV — the
  * origami-bird watermark in the middle of each page. Everything else on screen is hidden while printing.
  */
@@ -12,7 +12,7 @@ export interface PrintOptions {
   title?: string;
   /** A second header line, e.g. the course. */
   subtitle?: string;
-  /** The CV prints without the watermark or the EduLoom header. */
+  /** The CV prints without the watermark or the Wingfold Edu header. */
   watermark?: boolean;
   header?: boolean;
   /** "Prepared by" line under the title: the teacher who prints the report (see preparedBy). */
@@ -73,8 +73,8 @@ export function printReport(target: string | HTMLElement, opts: PrintOptions = {
     logo.alt = "";
     const words = el("div", "");
     const name = el("p", "print-name");
-    name.append(el("span", "print-edu", "Edu"), el("span", "print-loom", "Loom"));
-    words.append(name, el("p", "print-tag", "Education · Integration"));
+    name.append(el("span", "print-edu", "Wingfold"), el("span", "print-loom", " Edu"));
+    words.append(name, el("p", "print-tag", "Teach · Learn · Grow"));
     brand.append(logo, words);
     const meta = el("div", "print-meta");
     meta.append(el("p", "print-title", opts.title ?? src.dataset.reportTitle ?? document.title));
@@ -109,7 +109,7 @@ export function printReport(target: string | HTMLElement, opts: PrintOptions = {
   });
   body.appendChild(copy);
   root.appendChild(body);
-  if (opts.header !== false) root.appendChild(el("footer", "print-foot", "EduLoom · Weaving Intelligence into Education"));
+  if (opts.header !== false) root.appendChild(el("footer", "print-foot", "Wingfold Edu · Where teaching takes flight"));
 
   document.body.appendChild(root);
   document.body.classList.add("printing-report");

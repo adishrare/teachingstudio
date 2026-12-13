@@ -25,10 +25,10 @@ export interface ReaderFile {
   blob: Blob;
 }
 
-const LabelContext = createContext("EduLoom");
+const LabelContext = createContext("Wingfold Edu");
 const useLabel = () => useContext(LabelContext);
 
-const NOTICE = "Printing and saving are turned off for study material. Read it here in EduLoom.";
+const NOTICE = "Printing and saving are turned off for study material. Read it here in Wingfold Edu.";
 
 /** Turns off Ctrl/Cmd+P and Ctrl/Cmd+S while something protected is open. */
 export function useBlockPrinting(active: boolean, onBlocked?: () => void) {
@@ -256,7 +256,7 @@ export function StudentViewer({ file, label, onClose }: { file: ReaderFile; labe
             )}
             {!isPdf && !isImage && (
               <div className="flex h-full items-center justify-center p-8 text-center text-sm text-muted">
-                This file type cannot be read inside EduLoom. Ask your teacher for a PDF version.
+                This file type cannot be read inside Wingfold Edu. Ask your teacher for a PDF version.
               </div>
             )}
           </div>

@@ -100,7 +100,7 @@ const ERROR_TEXT: Record<string, string> = {
 };
 const sb = () => {
   const c = getSupabaseClient();
-  if (!c) throw new Error("EduLoom is not connected to its database in this preview.");
+  if (!c) throw new Error("Wingfold Edu is not connected to its database in this preview.");
   return c;
 };
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -195,7 +195,7 @@ export const takeBackAward = (id: string) => rpc<void>("collab_award_remove", { 
 /** Sends the sign-in code to an invited collaborator's email, creating the account on first use. */
 export async function sendCollaboratorCode(email: string): Promise<string | null> {
   const c = getSupabaseClient();
-  if (!c) return "EduLoom is not connected to its database in this preview.";
+  if (!c) return "Wingfold Edu is not connected to its database in this preview.";
   const { error } = await c.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
   if (!error) return null;
   if (error.status === 429) return "Too many codes were asked for. Please wait a few minutes and try again.";

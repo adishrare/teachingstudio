@@ -47,7 +47,7 @@ export function CodeStep({ onDone, onCancel }: { onDone: () => void; onCancel: (
         <ShieldCheck className="h-5 w-5 text-slate dark:text-sky" aria-hidden />
         <h2 className="text-base font-black">Enter your authenticator code</h2>
       </div>
-      <p className="text-xs text-muted">Open your authenticator app and type the 6-digit code it shows for EduLoom.</p>
+      <p className="text-xs text-muted">Open your authenticator app and type the 6-digit code it shows for Wingfold Edu.</p>
       <input
         required
         autoFocus
@@ -61,7 +61,7 @@ export function CodeStep({ onDone, onCancel }: { onDone: () => void; onCancel: (
         className={field}
       />
       {error && <p role="alert" className="rounded-xl bg-peach-tint px-3.5 py-2.5 text-xs font-medium text-rose">{error}</p>}
-      {tries >= 3 && <p className="text-xs text-muted">Lost your phone? Ask your institute&apos;s EduLoom administrator to remove the two-step set-up on your account.</p>}
+      {tries >= 3 && <p className="text-xs text-muted">Lost your phone? Ask your institute&apos;s Wingfold Edu administrator to remove the two-step set-up on your account.</p>}
       <button type="submit" disabled={busy || code.length !== 6 || !factorId} className="w-full rounded-xl bg-sage px-4 py-2.5 text-sm font-bold text-ink disabled:opacity-60">
         {busy ? "Checking…" : "Verify"}
       </button>

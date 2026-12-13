@@ -214,7 +214,7 @@ deleting a test still works, but it can be restored only in the browser where it
 # Applying migration 017 (Google Drive storage)
 
 Migration `017_drive_connections.sql` stores, for each teacher who connects Google Drive, the lasting
-permission Google gives EduLoom. Only the Edge Functions can read it; browsers cannot. Run it after 016.
+permission Google gives Wingfold Edu. Only the Edge Functions can read it; browsers cannot. Run it after 016.
 It is safe to run again. Full Drive set-up: docs/AI_SETUP.md, part D.
 
 # Applying migration 018 (presenting a class from the app)

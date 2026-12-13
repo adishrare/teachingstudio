@@ -1,4 +1,4 @@
-// EduLoom — Edge Function "student-access": the first sign-in for students.
+// Wingfold Edu — Edge Function "student-access": the first sign-in for students.
 //
 // One self-contained file, so it can be pasted into the Supabase dashboard editor.
 // IMPORTANT: this function is called before anyone is signed in, so in its settings turn OFF
@@ -7,13 +7,13 @@
 // Steps (the person is a student who has not signed in before):
 //   start   institute roll no + university roll no + email. The roll numbers must belong to a student a
 //           teacher added, and the email must be the one on record for that student. Then a one-time link
-//           (valid 30 minutes) is mailed to that email, from the single EduLoom sender address.
+//           (valid 30 minutes) is mailed to that email, from the single Wingfold Edu sender address.
 //   verify  the link's token. The account for that email is created (email confirmed) and the student
 //           records are linked to it. The app then asks Supabase to mail a 6-digit sign-in code.
 //
 // Secrets (Edge Function Secrets, never in code): APP_URL (the address of the live site, e.g.
-// https://eduloom.vercel.app), MAIL_API_KEY, MAIL_FROM (the sender address, verified with the mail
-// service), optional MAIL_FROM_NAME (default "EduLoom") and MAIL_PROVIDER ("resend" or "brevo"; default
+// https://teachingstudio.vercel.app), MAIL_API_KEY, MAIL_FROM (the sender address, verified with the mail
+// service), optional MAIL_FROM_NAME (default "Wingfold Edu") and MAIL_PROVIDER ("resend" or "brevo"; default
 // "resend"). SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase itself.
 
 // ----------------------------------------------------------------------------------------------
@@ -55,14 +55,14 @@ export type StartDecision =
 
 export const MESSAGES = {
   not_found:
-    "We could not find these roll numbers. Please check both numbers and try again. If they are right, your teacher has not added you to EduLoom yet: please ask them to add you.",
+    "We could not find these roll numbers. Please check both numbers and try again. If they are right, your teacher has not added you to Wingfold Edu yet: please ask them to add you.",
   email_mismatch: "That is not the email your institute has for you. Please use the email your teacher or institute gave, or ask your teacher to correct it.",
-  already_registered: "You already have an EduLoom account. Please sign in with a one-time code on the sign-in page.",
+  already_registered: "You already have an Wingfold Edu account. Please sign in with a one-time code on the sign-in page.",
   not_student: "This email cannot be used to register as a student.",
   domain: "Registration is open only to your institute's email addresses.",
   too_many: "Too many attempts. Please wait 15 minutes and try again.",
   invalid_link: "This link is not valid any more. Please register again to get a new link.",
-  mail_not_set: "EduLoom cannot send email yet. Please tell your teacher.",
+  mail_not_set: "Wingfold Edu cannot send email yet. Please tell your teacher.",
 } as const;
 
 /** What to do with a request, given the student records the roll numbers match. */
@@ -84,10 +84,10 @@ export function decideStart(o: {
 export function buildMail(o: { link: string; institute: string; fromName: string; name: string }) {
   const org = o.institute || "your institute";
   const first = o.name.trim().split(/\s+/)[0] || "there";
-  const text = `Hello ${first},\n\nYou asked to register on EduLoom for ${org}. Open this link to confirm your email (it works for ${LINK_MINUTES} minutes, once):\n\n${o.link}\n\nAfter that, EduLoom emails you a 6-digit code to sign in.\n\nIf you did not ask for this, ignore this email: nothing happens.\n\n${o.fromName}`;
+  const text = `Hello ${first},\n\nYou asked to register on Wingfold Edu for ${org}. Open this link to confirm your email (it works for ${LINK_MINUTES} minutes, once):\n\n${o.link}\n\nAfter that, Wingfold Edu emails you a 6-digit code to sign in.\n\nIf you did not ask for this, ignore this email: nothing happens.\n\n${o.fromName}`;
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-  const html = `<p>Hello ${esc(first)},</p><p>You asked to register on EduLoom for ${esc(org)}. Confirm your email with this link (it works for ${LINK_MINUTES} minutes, once):</p><p><a href="${esc(o.link)}">Confirm my email</a></p><p>After that, EduLoom emails you a 6-digit code to sign in.</p><p style="color:#666">If you did not ask for this, ignore this email: nothing happens.</p>`;
-  return { subject: `Confirm your email for EduLoom (${org})`, text, html };
+  const html = `<p>Hello ${esc(first)},</p><p>You asked to register on Wingfold Edu for ${esc(org)}. Confirm your email with this link (it works for ${LINK_MINUTES} minutes, once):</p><p><a href="${esc(o.link)}">Confirm my email</a></p><p>After that, Wingfold Edu emails you a 6-digit code to sign in.</p><p style="color:#666">If you did not ask for this, ignore this email: nothing happens.</p>`;
+  return { subject: `Confirm your email for Wingfold Edu (${org})`, text, html };
 }
 
 export async function sha256Hex(s: string): Promise<string> {
@@ -152,7 +152,7 @@ export function mailKeyShape(k: string): string {
 async function sendMail(to: string, m: { subject: string; text: string; html: string }) {
   const key = normalizeMailKey(env("MAIL_API_KEY"));
   const from = env("MAIL_FROM");
-  const fromName = env("MAIL_FROM_NAME") || "EduLoom";
+  const fromName = env("MAIL_FROM_NAME") || "Wingfold Edu";
   if (!key || !from) throw new Error("mail_not_set");
   const brevo = env("MAIL_PROVIDER").toLowerCase() === "brevo";
   const r = brevo
@@ -213,7 +213,7 @@ async function start(body: Record<string, unknown>) {
   });
   const link = `${env("APP_URL").replace(/\/+$/, "")}/student-verify/?token=${token}`;
   try {
-    await sendMail(email, buildMail({ link, institute: uniSetting[0]?.value?.name ?? "", fromName: env("MAIL_FROM_NAME") || "EduLoom", name: decision.name }));
+    await sendMail(email, buildMail({ link, institute: uniSetting[0]?.value?.name ?? "", fromName: env("MAIL_FROM_NAME") || "Wingfold Edu", name: decision.name }));
   } catch (e) {
     console.error("student-access mail_failed", e instanceof Error ? e.message : String(e));
     return { ok: false, reason: "mail_failed", message: "We could not send the email just now. Please try again in a few minutes." };

@@ -82,7 +82,7 @@ function Inner() {
                 Send the code again
               </button>
               {message && <p role="status" className="text-xs text-muted">{message}</p>}
-              <p className="text-xs text-muted">After you sign in, EduLoom asks you to choose a password.</p>
+              <p className="text-xs text-muted">After you sign in, Wingfold Edu asks you to choose a password.</p>
             </form>
           )}
         </div>
