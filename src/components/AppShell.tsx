@@ -16,6 +16,7 @@ import { OPEN_EVENT as OPEN_PASSWORD, PasswordButton, PasswordPrompt } from "./P
 import { OPEN_EVENT as OPEN_SECURITY, SecurityButton, SecurityPanel } from "./security/SecurityPanel";
 import { AppLock } from "./security/AppLock";
 import { MfaGuard } from "./security/MfaGuard";
+import { AccessGuard } from "./AccessGuard";
 import { clearSessionAndCache } from "@/lib/store";
 import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib/workspace";
 
@@ -262,7 +263,13 @@ export function AppShell({
       )}
       <div className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-6">
         {!isHome && <div className="mb-4"><BackButton fallback={home} /></div>}
-        <MfaGuard onSignOut={handleSignOut}>{children}</MfaGuard>
+        {student || guest ? (
+          <MfaGuard onSignOut={handleSignOut}>{children}</MfaGuard>
+        ) : (
+          <AccessGuard onSignOut={handleSignOut}>
+            <MfaGuard onSignOut={handleSignOut}>{children}</MfaGuard>
+          </AccessGuard>
+        )}
       </div>
       <PasswordPrompt />
       <SecurityPanel onSignedOutEverywhere={() => { clearSessionAndCache(); router.push("/login/"); }} />
