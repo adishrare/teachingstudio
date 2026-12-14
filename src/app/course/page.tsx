@@ -46,6 +46,7 @@ import { MaterialsPanel } from "@/components/course/MaterialsPanel";
 import { PerformancePanel } from "@/components/course/PerformancePanel";
 import { LectureNotesPanel } from "@/components/course/LectureNotesPanel";
 import { MasteryPanel } from "@/components/course/MasteryPanel";
+import { FdpPanel } from "@/components/course/FdpPanel";
 import { StudentRoster } from "@/components/course/StudentRoster";
 import { CourseOverview } from "@/components/course/CourseOverview";
 import { ForumView } from "@/components/ForumView";
@@ -59,6 +60,8 @@ interface SideSection {
   id: string;
   label: string;
   ready: boolean;
+  /** Label on the phone's single row of buttons, where the group heading is not shown. */
+  phoneLabel?: string;
 }
 type SideNode = SideSection | { group: string; label: string; items: SideSection[] };
 const SIDE_TREE: SideNode[] = [
@@ -102,6 +105,15 @@ const SIDE_TREE: SideNode[] = [
     ],
   },
   { id: "collaborators", label: "Collaborations", ready: true },
+  {
+    group: "fdp",
+    label: "FDP",
+    items: [
+      { id: "fdp-participation", label: "Participation", phoneLabel: "FDP: Participation", ready: true },
+      { id: "fdp-speaker", label: "Speaker", phoneLabel: "FDP: Speaker", ready: true },
+      { id: "fdp-organized", label: "Organized", phoneLabel: "FDP: Organized", ready: true },
+    ],
+  },
   { id: "forum", label: "Forum discussion", ready: true },
 ];
 const isGroup = (n: SideNode): n is Extract<SideNode, { group: string }> => "group" in n;
@@ -411,7 +423,7 @@ function CourseWorkspaceInner() {
                   aria-current={activeSection === sec.id ? "page" : undefined}
                   className={`min-h-11 whitespace-nowrap rounded-full border px-4 text-sm font-bold ${activeSection === sec.id ? "border-slate bg-slate text-white" : "border-line bg-white text-ink dark:bg-dark-card dark:text-dark-text"}`}
                 >
-                  {sec.label}
+                  {sec.phoneLabel ?? sec.label}
                 </button>
               </li>
             ))}
@@ -793,6 +805,10 @@ function CourseWorkspaceInner() {
           {activeSection === "performance" && <PerformancePanel course={course} state={state} />}
 
           {activeSection === "collaborators" && <CollaboratorsPanel course={course} />}
+
+          {activeSection === "fdp-participation" && <FdpPanel kind="participation" />}
+          {activeSection === "fdp-speaker" && <FdpPanel kind="speaker" />}
+          {activeSection === "fdp-organized" && <FdpPanel kind="organized" />}
 
           {activeSection === "forum" && (
             <ForumView
