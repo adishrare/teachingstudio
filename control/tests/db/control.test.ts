@@ -48,7 +48,7 @@ d("Wingfold Control", () => {
   afterAll(async () => { await drop?.(); });
 
   it("lets staff read but not write tables, and shows nothing to outsiders", async () => {
-    expect((await as(view, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(4);
+    expect((await as(view, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(5);
     expect((await as(stranger, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(0);
     await expect(as(owner, () => sql("insert into public.customers (kind, name) values ('person', 'x')"))).rejects.toThrow(/permission denied/);
     await expect(as(owner, () => sql("update public.plans set name = 'x'"))).rejects.toThrow(/permission denied/);

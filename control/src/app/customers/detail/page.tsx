@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useLoad } from "@/lib/hooks";
-import { api } from "@/lib/api";
+import { api, type CreditBalance } from "@/lib/api";
 import { CHANNEL, day, money, netMinor, stamp, toMinor } from "@/lib/format";
 import type { AuditRow, Channel, Customer, EntitlementKey, Entitlements, Payment, Plan, Subscription } from "@/lib/types";
 import { Alert, Badge, btn, btn2, Card, Field, inputCls, Modal, statusTone, Table, useAction } from "@/components/ui";
@@ -14,6 +14,7 @@ import { EntitlementEditor } from "@/components/EntitlementEditor";
 
 type Account = { id: string; email: string; edu_role: string; note: string | null };
 type Domain = { domain: string };
+type LedgerRow = { id: number; at: string; bucket: string; delta: number; kind: string; action: string | null; reason: string | null };
 
 export default function Page() {
   return <Suspense fallback={<p className="text-muted">Opening…</p>}><Detail /></Suspense>;
@@ -37,7 +38,9 @@ function Detail() {
     ]);
     if (!c.data) throw new Error("Customer not found.");
     const ent = await api.entitlements(id).catch(() => null);
-    return { c: c.data as Customer, subs: (s.data ?? []) as Subscription[], pays: (p.data ?? []) as Payment[], accts: (a.data ?? []) as Account[], doms: (d.data ?? []) as Domain[], plans: (pl.data ?? []) as Plan[], keys: (k.data ?? []) as EntitlementKey[], audit: (au.data ?? []) as AuditRow[], ent: ent as Entitlements | null };
+    const credits = await api.credits(id).catch(() => null);
+    const ledger = ((await sb.from("credit_ledger").select("id,at,bucket,delta,kind,action,reason").eq("customer_id", id).order("at", { ascending: false }).limit(30)).data ?? []) as LedgerRow[];
+    return { c: c.data as Customer, subs: (s.data ?? []) as Subscription[], pays: (p.data ?? []) as Payment[], accts: (a.data ?? []) as Account[], doms: (d.data ?? []) as Domain[], plans: (pl.data ?? []) as Plan[], keys: (k.data ?? []) as EntitlementKey[], audit: (au.data ?? []) as AuditRow[], ent: ent as Entitlements | null, credits, ledger };
   }, [id]);
   if (!id) return <Alert>Choose a customer from the list.</Alert>;
   if (error) return <Alert>{error}</Alert>;
@@ -100,7 +103,7 @@ function Overview({ c, role, onSaved }: { c: Customer; role: string; onSaved: ()
   );
 }
 
-type D = { c: Customer; subs: Subscription[]; pays: Payment[]; accts: Account[]; doms: Domain[]; plans: Plan[]; keys: EntitlementKey[]; ent: Entitlements | null };
+type D = { c: Customer; subs: Subscription[]; pays: Payment[]; accts: Account[]; doms: Domain[]; plans: Plan[]; keys: EntitlementKey[]; ent: Entitlements | null; credits: CreditBalance | null; ledger: LedgerRow[] };
 
 function Subs({ data, role, onChanged }: { data: D; role: string; onChanged: () => void }) {
   const [edit, setEdit] = useState<Subscription | "new" | null>(null);
@@ -134,6 +137,7 @@ function Subs({ data, role, onChanged }: { data: D; role: string; onChanged: () 
           )}
         </Card>
       )}
+      <CreditsCard customerId={data.c.id} credits={data.credits} ledger={data.ledger} role={role} onChanged={onChanged} />
       {edit && <SubForm customer={data.c} sub={edit === "new" ? null : edit} plans={data.plans} keys={data.keys} onClose={() => setEdit(null)} onDone={() => { setEdit(null); onChanged(); }} />}
     </>
   );
@@ -302,5 +306,51 @@ function Access({ data, role, onChanged }: { data: D; role: string; onChanged: (
         </Card>
       )}
     </div>
+  );
+}
+
+function CreditsCard({ customerId, credits, ledger, role, onChanged }: { customerId: string; credits: CreditBalance | null; ledger: LedgerRow[]; role: string; onChanged: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [bucket, setBucket] = useState<"purchased" | "signup">("purchased");
+  const [reason, setReason] = useState("");
+  const { busy, error, run } = useAction();
+  const allowed = can.subscriptions(role);
+  return (
+    <Card title="AI credits">
+      {credits && (
+        <div className="grid gap-2 text-sm sm:grid-cols-4">
+          <div><div className="text-xs text-muted">Left in total</div><b className="text-xl">{credits.total}</b></div>
+          <div><div className="text-xs text-muted">This month&apos;s allowance</div><b>{credits.monthly} of {credits.monthlyAllowance}</b></div>
+          <div><div className="text-xs text-muted">Free gift</div><b>{credits.signup}</b></div>
+          <div><div className="text-xs text-muted">Bought</div><b>{credits.purchased}</b></div>
+        </div>
+      )}
+      {allowed && (
+        <form className="mt-4 grid gap-3 sm:grid-cols-[8rem_10rem_1fr_auto]" onSubmit={async (e) => {
+          e.preventDefault();
+          const n = Number(amount);
+          if (!Number.isInteger(n) || n === 0) return;
+          if (await run(() => api.creditGrant(customerId, n, bucket, reason))) { setAmount(""); setReason(""); onChanged(); }
+        }}>
+          <Field label="Credits" hint="Use a minus sign to take some back."><input className={inputCls} inputMode="numeric" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Add to"><select className={inputCls} value={bucket} onChange={(e) => setBucket(e.target.value as "purchased" | "signup")}><option value="purchased">Bought</option><option value="signup">Free gift</option></select></Field>
+          <Field label="Why"><input className={inputCls} required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Top-up paid by UPI, goodwill, correction…" /></Field>
+          <div className="self-end"><button className={btn} disabled={busy}>Add credits</button></div>
+        </form>
+      )}
+      {error && <Alert>{error}</Alert>}
+      <div className="mt-4">
+        <Table head={["When", "What", "Credits", "Note"]} empty="No credit activity yet.">
+          {ledger.map((l) => (
+            <tr key={l.id}>
+              <td>{stamp(l.at)}</td>
+              <td className="capitalize">{l.kind}{l.action ? ` · ${l.action}` : ""}<div className="text-xs text-muted">{l.bucket === "signup" ? "free gift" : l.bucket === "purchased" ? "bought" : "monthly"}</div></td>
+              <td className={l.delta < 0 ? "font-bold" : "font-bold text-good"}>{l.delta > 0 ? `+${l.delta}` : l.delta}</td>
+              <td className="text-xs text-muted">{l.reason ?? ""}</td>
+            </tr>
+          ))}
+        </Table>
+      </div>
+    </Card>
   );
 }

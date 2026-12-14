@@ -21,7 +21,8 @@ export default function Plans() {
   const summary = (p: Plan) => {
     const l = Object.entries(p.limits).map(([k, v]) => `${label.get(k)?.label ?? k}: ${v === null ? "unlimited" : v}`);
     const f = Object.entries(p.features).filter(([, v]) => v).map(([k]) => label.get(k)?.label ?? k);
-    return [...l, ...f].join(" · ") || "Nothing switched on yet";
+    const c = [p.monthly_credits ? `${p.monthly_credits} AI credits a month` : "", p.signup_credits ? `${p.signup_credits} free AI credits once` : ""].filter(Boolean);
+    return [...l, ...f, ...c].join(" · ") || "Nothing switched on yet";
   };
   return (
     <>
@@ -29,7 +30,7 @@ export default function Plans() {
         <h1 className="text-2xl font-black">Plans</h1>
         {can.plans(me.role) && <button className={btn} onClick={() => setEdit("new")}><Plus className="h-4 w-4" /> New plan</button>}
       </div>
-      <Alert kind="ok">The four plans below are placeholders. Choose which limits and features go in each one when you are ready, and mark the plan as final.</Alert>
+      <Alert kind="ok">The Basic, Pro and Institute plans are placeholders. Choose which limits and features go in each one when you are ready, and mark the plan as final.</Alert>
       {error && <Alert>{error}</Alert>}
       <Card>
         <Table head={["Plan", "For", "Price", "Includes", ""]} empty="No plans.">
@@ -50,7 +51,7 @@ export default function Plans() {
 }
 
 function PlanForm({ plan, keys, onClose, onDone }: { plan: Plan | null; keys: EntitlementKey[]; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ code: plan?.code ?? "", name: plan?.name ?? "", description: plan?.description ?? "", audience: plan?.audience ?? "any", billing: plan?.billing ?? "monthly", price: plan ? String(plan.price_minor / 100) : "0", currency: plan?.currency ?? "INR", trial: String(plan?.trial_days ?? 0), store: plan?.store_product_id ?? "", draft: plan?.is_draft ?? true, active: plan?.active ?? true });
+  const [f, setF] = useState({ code: plan?.code ?? "", name: plan?.name ?? "", description: plan?.description ?? "", audience: plan?.audience ?? "any", billing: plan?.billing ?? "monthly", price: plan ? String(plan.price_minor / 100) : "0", currency: plan?.currency ?? "INR", trial: String(plan?.trial_days ?? 0), store: plan?.store_product_id ?? "", draft: plan?.is_draft ?? true, active: plan?.active ?? true, monthly: String(plan?.monthly_credits ?? 0), signup: String(plan?.signup_credits ?? 0) });
   const [lim, setLim] = useState(plan?.limits ?? {});
   const [fea, setFea] = useState(plan?.features ?? {});
   const { busy, error, run, setError } = useAction();
@@ -61,7 +62,12 @@ function PlanForm({ plan, keys, onClose, onDone }: { plan: Plan | null; keys: En
         e.preventDefault();
         const price = toMinor(f.price || "0");
         if (price === null) return setError("Enter the price as a number.");
-        if (await run(() => api.planSave({ id: plan?.id ?? null, code: f.code, name: f.name, description: f.description, audience: f.audience, billing: f.billing, price_minor: price, currency: f.currency, trial_days: Number(f.trial || 0), limits: lim, features: fea, store_product_id: f.store, is_draft: f.draft, active: f.active }))) onDone();
+        const monthly = Number(f.monthly || 0), signup = Number(f.signup || 0);
+        if (!Number.isInteger(monthly) || !Number.isInteger(signup) || monthly < 0 || signup < 0) return setError("Credits must be whole numbers, zero or more.");
+        if (await run(async () => {
+          const r = (await api.planSave({ id: plan?.id ?? null, code: f.code, name: f.name, description: f.description, audience: f.audience, billing: f.billing, price_minor: price, currency: f.currency, trial_days: Number(f.trial || 0), limits: lim, features: fea, store_product_id: f.store, is_draft: f.draft, active: f.active })) as { id?: string };
+          await api.planCredits(plan?.id ?? r.id ?? "", monthly, signup);
+        })) onDone();
       }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name"><input className={inputCls} required value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
@@ -74,6 +80,10 @@ function PlanForm({ plan, keys, onClose, onDone }: { plan: Plan | null; keys: En
           <Field label="Play Store or App Store product id" hint="Optional. Used to match store purchases to this plan."><input className={inputCls} value={f.store} onChange={(e) => set("store", e.target.value)} /></Field>
         </div>
         <Field label="Description"><textarea className={inputCls} rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="AI credits each month" hint="Used first. Unused credits do not carry over to the next month."><input type="number" min={0} className={inputCls} value={f.monthly} onChange={(e) => set("monthly", e.target.value)} /></Field>
+          <Field label="Free AI credits, given once" hint="Given the first time a customer on this plan signs in."><input type="number" min={0} className={inputCls} value={f.signup} onChange={(e) => set("signup", e.target.value)} /></Field>
+        </div>
         <EntitlementEditor keys={keys} limits={lim} features={fea} onChange={(l, ff) => { setLim(l); setFea(ff); }} />
         <div className="flex flex-wrap gap-4 text-sm font-bold">
           <label className="flex items-center gap-2"><input type="checkbox" checked={f.draft} onChange={(e) => set("draft", e.target.checked)} /> Still a draft (limits not final)</label>

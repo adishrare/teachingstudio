@@ -25,10 +25,15 @@ export const api = {
   staffInvite: (email: string, role: string) => cmd<{ ok: boolean; active_now: boolean }>("cmd_staff_invite", { p_email: email, p_role: role }),
   staffSet: (user: string, role: string, active: boolean) => cmd("cmd_staff_set", { p_user: user, p_role: role, p_active: active }),
   settingSet: (key: string, value: unknown) => cmd("cmd_setting_set", { p_key: key, p_value: value }),
+  planCredits: (plan: string, monthly: number, signup: number) => cmd("cmd_plan_credits", { p_plan: plan, p_monthly: monthly, p_signup: signup }),
+  creditGrant: (customer: string, amount: number, bucket: "signup" | "purchased", reason: string) => cmd<{ duplicate: boolean; balance: CreditBalance }>("cmd_credit_grant", { p_customer: customer, p_amount: amount, p_bucket: bucket, p_reason: reason, p_idem: null }),
+  credits: (customer: string) => cmd<CreditBalance>("customer_credits", { p_customer: customer }),
   entitlements: (customer: string) => cmd<import("./types").Entitlements>("customer_entitlements", { p_customer: customer }),
   dashboard: () => cmd<Dashboard>("dashboard_stats", {}),
   claimInvite: () => cmd<{ ok: boolean; role: string | null }>("claim_staff_invite", {}),
 };
+
+export interface CreditBalance { monthly: number; monthlyAllowance: number; signup: number; purchased: number; total: number }
 
 export interface Dashboard {
   customers: { person: number; institute: number; suspended: number };
