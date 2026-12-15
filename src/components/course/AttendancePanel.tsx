@@ -72,7 +72,7 @@ export function AttendancePanel({
 
   /** Save sessions and keep each topic's "actual date covered" in step with them (3.11). */
   function withCoverage(next: WorkspaceState): WorkspaceState {
-    const mine = next.attendanceSessions.filter((x) => x.courseId === course.id);
+    const mine = next.attendanceSessions.filter((x) => x.courseId === course.id && !x.labGroupLabel);
     const updated = new Map(coveredDates(next.topics.filter((t) => t.courseId === course.id), mine, course.weeklySchedule).map((t) => [t.id, t]));
     return { ...next, topics: next.topics.map((t) => updated.get(t.id) ?? t) };
   }

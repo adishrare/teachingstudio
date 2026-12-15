@@ -16,6 +16,9 @@ import { parseCutoff, splitByCutoff } from "@/lib/assignment-access";
 import { assignmentPhase, PHASE_LABEL } from "@/lib/assignment-state";
 import { buildTargets, checkTargetPlan, questionsFor } from "@/lib/assignment-targets";
 import { MathText } from "@/components/MathText";
+import { CopyingCheck } from "@/components/course/CopyingCheck";
+import { HighlightEditor } from "@/components/course/HighlightEditor";
+import { LearnerLists, RemediesSection } from "@/components/course/LearnerRemedies";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { getSupabaseClient } from "@/lib/supabase";
 import { refreshSubmissions } from "@/lib/assignment-sync";
@@ -290,8 +293,10 @@ export function AssignmentsPanel({
   }
 
   function handleSaveEvaluation(submissionId: string, marks: number, comment: string, proposedBy: "teacher" | "ai", acceptNow: boolean, changeReason?: string) {
-    const existing = state.assignmentEvaluations.some((e) => e.submissionId === submissionId);
+    const existingEv = state.assignmentEvaluations.find((e) => e.submissionId === submissionId);
+    const existing = Boolean(existingEv);
     const ev = {
+      highlights: existingEv?.highlights,
       submissionId,
       marks,
       comment: cleanText(comment),
@@ -401,6 +406,13 @@ export function AssignmentsPanel({
     } finally {
       setAiBusy("");
     }
+  }
+
+  /** AS-26: comments on parts of an answer are kept with the evaluation; marks and acceptance stay as they were. */
+  function saveHighlights(submissionId: string, highlights: { start: number; end: number; comment: string }[]) {
+    const have = state.assignmentEvaluations.find((e) => e.submissionId === submissionId);
+    const ev = have ? { ...have, highlights } : { submissionId, marks: 0, comment: "", proposedBy: "teacher" as const, highlights };
+    onUpdateState({ ...state, assignmentEvaluations: have ? state.assignmentEvaluations.map((e) => (e.submissionId === submissionId ? ev : e)) : [...state.assignmentEvaluations, ev] });
   }
 
   const FINAL = ["submitted", "late"];
@@ -896,6 +908,16 @@ export function AssignmentsPanel({
 
                 </div>
                 <div className="rounded-lg bg-white p-3 dark:bg-dark-card">{sub.answerText ? <MathText text={sub.answerText} /> : "—"}</div>
+                {sub.answerText && (
+                  <details>
+                    <summary className="cursor-pointer font-bold underline">
+                      Comment on parts of this answer ({state.assignmentEvaluations.find((e) => e.submissionId === sub.id)?.highlights?.length ?? 0})
+                    </summary>
+                    <div className="mt-2">
+                      <HighlightEditor text={sub.answerText} highlights={state.assignmentEvaluations.find((e) => e.submissionId === sub.id)?.highlights ?? []} onChange={(h) => saveHighlights(sub.id, h)} />
+                    </div>
+                  </details>
+                )}
                 <p className="text-muted">
                   <strong>Model Answer:</strong> {q.modelAnswer || "—"}
                 </p>
@@ -1076,6 +1098,10 @@ export function AssignmentsPanel({
               <p className="text-[10px] text-muted">Shown separately and left out of the statistics above.</p>
               <p className="mt-1">{stats.nonSubmitters.length ? stats.nonSubmitters.map((x) => x.name).join(", ") : "Everyone submitted."}</p>
             </section>
+
+            {!["open", "scheduled"].includes(assignmentPhase(activeAssignment)) && <CopyingCheck assignment={activeAssignment} state={state} />}
+            <LearnerLists course={course} state={state} />
+            <RemediesSection course={course} state={state} onUpdateState={onUpdateState} />
           </div>
         );
       })()}

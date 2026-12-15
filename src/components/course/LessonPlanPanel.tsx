@@ -29,7 +29,7 @@ export function LessonPlanPanel({ course, state, onUpdateState }: { course: Cour
   const start = semester?.commencementDate ?? "";
   const materialCounts = materialCountByTopic(state, course.id);
   const courseTopics = useMemo(() => state.topics.filter((t) => t.courseId === course.id).sort((a, b) => a.sortOrder - b.sortOrder), [state.topics, course.id]);
-  const sessions = useMemo(() => state.attendanceSessions.filter((s) => s.courseId === course.id), [state.attendanceSessions, course.id]);
+  const sessions = useMemo(() => state.attendanceSessions.filter((s) => s.courseId === course.id && !s.labGroupLabel), [state.attendanceSessions, course.id]);
   const plan = useMemo(() => lessonPlan(courseTopics, sessions, course.weeklySchedule, start), [courseTopics, sessions, course.weeklySchedule, start]);
   const courseCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const today = new Date().toLocaleDateString("en-CA");

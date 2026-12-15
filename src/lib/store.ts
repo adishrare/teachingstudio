@@ -351,6 +351,8 @@ export interface AssignmentEvaluation {
   acceptedAt?: string;
   /** Why a mark was changed after results were published; the database logs it (AS-31). */
   changeReason?: string;
+  /** Comments on highlighted parts of the answer (AS-26). */
+  highlights?: { start: number; end: number; comment: string }[];
 }
 
 /** Who gets an assignment. No rows for an assignment = every enrolled student; otherwise one row per student who gets it. */

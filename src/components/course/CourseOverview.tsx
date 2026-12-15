@@ -9,6 +9,7 @@ import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
 import { useMemo } from "react";
 import { DEFAULT_BAND_NORMS } from "@/lib/assessment-framework";
 import { lessonPlan, slotHours } from "@/lib/lesson-plan";
+import { studentSummaries } from "@/lib/performance";
 import type { Course, ScheduleSlot, WorkspaceState } from "@/lib/store";
 
 const DAYS: ScheduleSlot["day"][] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -44,7 +45,7 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
   const semester = state.semesters.find((s) => s.id === course.semesterId);
   const students = state.students.filter((s) => s.courseId === course.id);
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
-  const sessions = state.attendanceSessions.filter((s) => s.courseId === course.id);
+  const sessions = state.attendanceSessions.filter((s) => s.courseId === course.id && !s.labGroupLabel);
   const topics = state.topics.filter((t) => t.courseId === course.id);
   const plan = useMemo(() => lessonPlan(topics, sessions, course.weeklySchedule, semester?.commencementDate ?? ""), [topics, sessions, course.weeklySchedule, semester?.commencementDate]);
   const norm = DEFAULT_BAND_NORMS[course.yearOfStudy] ?? DEFAULT_BAND_NORMS[1]!;
@@ -56,6 +57,10 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
   const sessionIds = new Set(sessions.map((s) => s.id));
   const entries = state.attendanceEntries.filter((e) => sessionIds.has(e.sessionId) && students.some((s) => s.id === e.studentId));
   const attendance = entries.length ? Math.round((entries.filter((e) => e.present).length / entries.length) * 100) : null;
+  const learners = useMemo(() => studentSummaries(state, course), [state, course]);
+  const slowCount = learners.filter((l) => l.labels.some((x) => x.startsWith("Slow learner") || x === "Consistently slow")).length;
+  const fastCount = learners.filter((l) => l.labels.some((x) => x.startsWith("Fast learner") || x === "Consistently fast")).length;
+  const consistent = learners.filter((l) => l.labels.includes("Consistently slow")).length;
   const weeklyHours = course.weeklySchedule.reduce((n, s) => n + slotHours(s), 0);
   const next = nextClass(course.weeklySchedule);
 
@@ -129,6 +134,11 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
           note={next ? `${next.slot.startTime}–${next.slot.endTime}${next.slot.room ? ` · ${next.slot.room}` : ""}` : "Add the timetable"}
           icon={<CalendarDays className="h-4 w-4" />}
         />
+      </dl>
+
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <Figure label="Slow learners" value={String(slowCount)} note={`${consistent} consistently slow (assignments and CA)`} warn={slowCount > 0} />
+        <Figure label="Fast learners" value={String(fastCount)} note="from assignments and CA" />
       </dl>
 
       <section aria-labelledby="ov-timetable" className="rounded-2xl border border-line bg-white p-5 dark:bg-dark-card">

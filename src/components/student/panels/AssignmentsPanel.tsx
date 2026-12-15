@@ -1,6 +1,7 @@
 "use client";
 
 /** A student's assignments for one course, with the time left on each. */
+import { segments } from "@/lib/highlights";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ClipboardList, ChevronDown } from "lucide-react";
@@ -91,7 +92,29 @@ export function AssignmentsPanel({ courseId }: { courseId: string }) {
                           <span className="shrink-0 text-xs font-normal text-muted">{q.obtained === null ? "not marked yet" : `${q.obtained} / ${q.maxMarks}`}</span>
                         </p>
                         {(q.co || q.bloom) && <p className="mt-0.5 text-xs text-muted">{[q.co, q.bloom ? `Level ${q.bloom}` : null].filter(Boolean).join(" · ")}</p>}
-                        {q.answer && <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-mist px-3 py-2 text-xs">{q.answer}</p>}
+                        {q.answer && (
+                          <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-mist px-3 py-2 text-xs">
+                            {segments(q.answer, q.highlights).map((p, i) =>
+                              p.index >= 0 ? (
+                                <mark key={i} className="rounded bg-amber-200 px-0.5" title={q.highlights[p.index]?.comment}>
+                                  {p.text}
+                                  <sup className="ml-0.5 font-bold">{p.index + 1}</sup>
+                                </mark>
+                              ) : (
+                                <span key={i}>{p.text}</span>
+                              )
+                            )}
+                          </p>
+                        )}
+                        {q.highlights.length > 0 && (
+                          <ol className="mt-1.5 list-decimal space-y-0.5 pl-5 text-xs">
+                            {q.highlights.map((h, i) => (
+                              <li key={i}>
+                                <em>“{q.answer.slice(h.start, h.end).slice(0, 60)}{h.end - h.start > 60 ? "…" : ""}”</em>: {h.comment}
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                         {q.comment && <p className="mt-1.5 text-xs"><strong>Teacher's comment:</strong> {q.comment}</p>}
                       </li>
                     ))}

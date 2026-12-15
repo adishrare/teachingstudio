@@ -6,6 +6,7 @@
  * Linked rubrics add no evidence of their own: their source items are already counted through
  * their components, so each mark counts once with its own tags (RB-19).
  */
+import { questionsFor } from "./assignment-targets";
 import type { BloomLevel } from "./assessment-framework";
 import type { AttainmentSettings, Course, CourseOutcome, ProgramOutcome, WorkspaceState } from "./store";
 import { courseRubrics, getSettings, sectionKey, tabsForCourse } from "./rubrics";
@@ -145,7 +146,8 @@ export function collectEvidence(state: WorkspaceState, course: Course): { eviden
       continue;
     }
     for (const studentId of studentIds) {
-      for (const q of a.questions) {
+      // Only the questions this student was given (selected students, k of n): others are not held against them.
+      for (const q of questionsFor(a.id, studentId, a.questions, state.assignmentTargets)) {
         if (!coIds.has(q.coId) || q.marks <= 0) continue;
         const sub = state.assignmentSubmissions.find(
           (s) => s.assignmentId === a.id && s.questionId === q.id && s.studentId === studentId,
