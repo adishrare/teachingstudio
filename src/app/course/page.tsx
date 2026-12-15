@@ -40,6 +40,7 @@ import { CollaboratorsPanel } from "@/components/course/CollaboratorsPanel";
 import { ContinuousAssessmentPanel } from "@/components/course/ContinuousAssessmentPanel";
 import { TestsPanel } from "@/components/course/TestsPanel";
 import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
+import { CourseFilePanel } from "@/components/course/CourseFilePanel";
 import { QuestionPaperPanel } from "@/components/course/QuestionPaperPanel";
 import { RubricsPanel } from "@/components/course/RubricsPanel";
 import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
@@ -98,6 +99,7 @@ const SIDE_TREE: SideNode[] = [
       { id: "rubrics", label: "Evaluation rubrics", ready: true },
       { id: "attainments", label: "Attainment", ready: true },
       { id: "performance", label: "Performance tracking", ready: true },
+      { id: "course-file", label: "Course file", ready: true },
     ],
   },
   {
@@ -801,6 +803,7 @@ function CourseWorkspaceInner() {
 
           {activeSection === "rubrics" && <RubricsPanel course={course} state={state} onUpdateState={updateState} />}
 
+          {activeSection === "course-file" && <CourseFilePanel course={course} state={state} />}
           {activeSection === "attainments" && <AttainmentsPanel course={course} state={state} onUpdateState={updateState} />}
 
           {activeSection === "materials" && (

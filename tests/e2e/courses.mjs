@@ -72,6 +72,17 @@ await step("edit: the form opens filled in, and changes are saved", async () => 
   assert.equal(await page.locator("#course-form").count(), 0);
 });
 
+await step("course file: lists missing items and downloads a bookmarked PDF", async () => {
+  const href = await page.locator('a[href^="/course/?id="]').first().getAttribute("href");
+  await page.goto(`${BASE}${href.split("&")[0]}&section=course-file`);
+  await page.getByTestId("course-file").waitFor();
+  assert.match(await page.getByTestId("cf-missing").innerText(), /Gap analysis/);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("cf-export").click()]);
+  assert.match(dl.suggestedFilename(), /course file\.pdf$/);
+  await page.goBack().catch(() => {});
+  await page.goto(`${BASE}/dashboard/`);
+});
+
 await step("credits: the demo theory course shows T-3 on its card", async () => {
   const tags = await card("Digital Signal Processing and Filters").innerText();
   assert.match(tags, /T-3/);
