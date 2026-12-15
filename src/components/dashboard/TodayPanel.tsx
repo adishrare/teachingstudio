@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarClock } from "lucide-react";
 import { buildToday } from "@/lib/daily-planner";
 import { forumBackend } from "@/lib/forum-backend";
+import { buildIcs } from "@/lib/calendar-export";
+import { saveBlob } from "@/lib/question-paper-export";
 import type { WorkspaceState } from "@/lib/store";
 
 const KIND_LABEL = { class: "Class", live: "Live", marking: "To mark", due: "Due soon", forum: "Forum" } as const;
@@ -25,7 +27,10 @@ export function TodayPanel({ state }: { state: WorkspaceState }) {
   if (state.courses.length === 0) return null;
   return (
     <section aria-label="Today" data-testid="today-panel" className="mb-6 rounded-2xl bg-white p-5 shadow-xs dark:bg-dark-card">
-      <h2 className="mb-2 flex items-center gap-2 text-sm font-black"><CalendarClock className="h-4 w-4 text-slate" aria-hidden /> Today</h2>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-black"><CalendarClock className="h-4 w-4 text-slate" aria-hidden /> Today</h2>
+        <button type="button" data-testid="ics-export" onClick={() => saveBlob("Wingfold Edu calendar.ics", new Blob([buildIcs(state)], { type: "text/calendar" }))} className="text-xs font-bold text-slate underline" title="A file for Google, Outlook or Apple Calendar: your weekly classes and deadlines">Add to my calendar (.ics)</button>
+      </div>
       {items.length === 0 ? (
         <p className="text-sm text-muted">Nothing needs you today: no classes, nothing waiting to be marked, nothing due soon.</p>
       ) : (

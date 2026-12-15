@@ -4,10 +4,12 @@
 import { useMemo, useState } from "react";
 import { compileCourseFile, courseFileMissing, courseFilePdf } from "@/lib/course-file";
 import { saveBlob, safeName } from "@/lib/question-paper-export";
+import { useDepartmentSettings } from "@/lib/department-settings";
 import type { Course, WorkspaceState } from "@/lib/store";
 
 export function CourseFilePanel({ course, state }: { course: Course; state: WorkspaceState }) {
-  const sections = useMemo(() => compileCourseFile(state, course), [state, course]);
+  const dept = useDepartmentSettings();
+  const sections = useMemo(() => compileCourseFile(state, course, dept.courseFileOrder ?? undefined), [state, course, dept.courseFileOrder]);
   const { todo, later } = useMemo(() => courseFileMissing(sections), [sections]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -16,7 +18,7 @@ export function CourseFilePanel({ course, state }: { course: Course; state: Work
     setBusy(true);
     setError("");
     try {
-      saveBlob(`${safeName(`${course.code} course file`)}.pdf`, await courseFilePdf(sections, course, state.profile.fullName));
+      saveBlob(`${safeName(`${course.code} course file`)}.pdf`, await courseFilePdf(sections, course, state.profile.fullName, dept.courseFileCovers ?? []));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

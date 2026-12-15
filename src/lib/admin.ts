@@ -43,7 +43,7 @@ export const adminYears = (dept: string) => rpc<string[]>("adm_years", { p_dept:
 export interface Overview {
   teachers: number; teachersInDepartment: number; courses: number; students: number; slow: number; fast: number; unclassified: number;
   lowAttendance: number; emptyCourses: number;
-  settings: { department: string; slow_percentile: number; fast_percentile: number; min_subjects: number; speed_profiles_visible: boolean; verb_bank: Record<string, string[]> | null; band_norms: Record<string, { locq: [number, number]; iocq: [number, number]; hocq: [number, number] }> | null };
+  settings: { department: string; slow_percentile: number; fast_percentile: number; min_subjects: number; speed_profiles_visible: boolean; verb_bank: Record<string, string[]> | null; band_norms: Record<string, { locq: [number, number]; iocq: [number, number]; hocq: [number, number] }> | null; course_file_order: string[] | null; course_file_covers: { title: string; text: string }[] | null };
 }
 export const adminOverview = (dept: string, year: string | null) => rpc<Overview>("adm_overview", { p_dept: dept, p_year: year });
 
@@ -98,6 +98,10 @@ export async function saveFrameworkSettings(dept: string, speedVisible: boolean,
   const r = await rpc<{ ok: boolean }>("adm_framework_save", { p_dept: dept, p_speed: speedVisible, p_verbs: verbs, p_norms: norms });
   if (!r.ok) throw new Error("Each level needs 3 to 30 single verbs, and each band range must run from a smaller to a larger percentage between 0 and 100.");
 }
+export async function saveCourseFileSettings(dept: string, order: string[] | null, covers: { title: string; text: string }[] | null) {
+  const r = await rpc<{ ok: boolean }>("adm_course_file_save", { p_dept: dept, p_order: order, p_covers: covers });
+  if (!r.ok) throw new Error("Up to 5 cover pages, each with a title (up to 120 characters) and text (up to 2000 characters).");
+}
 export interface SelfRegistered { id: string; name: string; email: string; institution: string; country: string; designation: string; registeredAt: string; verifiedAt: string | null }
 export const selfRegisteredTeachers = () => rpc<SelfRegistered[]>("adm_self_registered");
 export async function verifyTeacher(id: string, verified: boolean) {
@@ -109,7 +113,7 @@ export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_d
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */
