@@ -6,6 +6,7 @@ import { BLOOM_LEVELS, type BloomLevel } from "@/lib/assessment-framework";
 import { getSettings, toCsv } from "@/lib/rubrics";
 import {
   ATTENDANCE_THRESHOLD,
+  cutsFor,
   PROFILE_TEXT,
   answers as allAnswers,
   classMarksRows,
@@ -20,16 +21,17 @@ import {
 } from "@/lib/performance";
 import type { Course, WorkspaceState } from "@/lib/store";
 import { BarList, DistributionChart, ProfileScatter, TrendChart, heatStyle } from "@/components/charts";
+import { ClassAveragePanel } from "./ClassAveragePanel";
 import { downloadText, inputCls, primaryBtn, secondaryBtn, sectionTitle, thCls } from "./ui";
 import { PerformanceReport } from "@/components/reports/PerformanceReport";
 import { preparedBy, printReport } from "@/components/reports/print";
 import { MasteryResults } from "./MasteryResults";
 import { NameMissingNote } from "@/components/reports/NameMissingNote";
 
-type Props = { course: Course; state: WorkspaceState };
+type Props = { course: Course; state: WorkspaceState; onUpdateState?: (next: WorkspaceState) => void };
 type Tab = "class" | "student" | "teaching" | "mastery";
 
-export function PerformancePanel({ course, state }: Props) {
+export function PerformancePanel({ course, state, onUpdateState }: Props) {
   const [tab, setTab] = useState<Tab>("class");
   const [studentId, setStudentId] = useState<string>("");
   const [questionWise, setQuestionWise] = useState(false);
@@ -95,7 +97,7 @@ export function PerformancePanel({ course, state }: Props) {
         ))}
       </div>
 
-      {tab === "class" && <ClassTab course={course} state={state} view={view} ans={ans} onPick={(id) => (setStudentId(id), setTab("student"))} />}
+      {tab === "class" && <ClassTab course={course} state={state} view={view} ans={ans} onUpdateState={onUpdateState} onPick={(id) => (setStudentId(id), setTab("student"))} />}
       {tab === "student" && <StudentTab course={course} state={state} view={view} ans={ans} studentId={studentId || view.students[0]?.student.id || ""} onPick={setStudentId} />}
       {tab === "teaching" && <TeachingTab course={course} state={state} view={view} />}
       {tab === "mastery" && <MasteryResults courseId={course.id} courseCode={course.code} />}
@@ -110,16 +112,19 @@ function ClassTab({
   view,
   ans,
   onPick,
+  onUpdateState,
 }: {
   course: Course;
   state: WorkspaceState;
   view: ReturnType<typeof classView>;
   ans: ReturnType<typeof allAnswers>;
   onPick: (id: string) => void;
+  onUpdateState?: (next: WorkspaceState) => void;
 }) {
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const [sortCo, setSortCo] = useState<string | null>(null);
   const settings = getSettings(state, course);
+  const cuts = cutsFor(course);
   const heat = sortCo ? [...view.heat].sort((a, b) => (a.byCo[sortCo] ?? -1) - (b.byCo[sortCo] ?? -1)) : view.heat;
   const profiles = view.students.map((s) => ({ s, p: profileFor(ans, s.student.id) }));
   const counts = (["FC", "FW", "CC", "CW"] as Profile[]).map((k) => ({ k, list: profiles.filter((x) => x.p.profile === k) }));
@@ -129,6 +134,7 @@ function ClassTab({
 
   return (
     <div className="space-y-10">
+      <ClassAveragePanel course={course} state={state} onUpdateState={onUpdateState} />
       <section aria-labelledby="pt-lists" className="space-y-3">
         <h2 id="pt-lists" className={sectionTitle}>
           Who needs attention
@@ -155,7 +161,7 @@ function ClassTab({
           ))}
         </dl>
         <p className="text-xs text-muted">
-          Slow below 40% and fast from 80%, on the last 5 CA sessions (at least 3) and the last 3 assignments (at least 2). At risk: slow and below {ATTENDANCE_THRESHOLD}% attendance.
+          Slow below {cuts.low}% and fast from {cuts.high}%, on the last 5 CA sessions (at least 3), the last 3 tests (at least 2) and the last 3 assignments (at least 2). At risk: slow and below {ATTENDANCE_THRESHOLD}% attendance.
         </p>
       </section>
 

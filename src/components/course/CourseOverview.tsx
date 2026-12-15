@@ -11,7 +11,8 @@ import { DEFAULT_BAND_NORMS } from "@/lib/assessment-framework";
 import { courseLabGroups } from "@/lib/lab-groups";
 import { groupLabPlan, labProgress, labTopics } from "@/lib/lab-syllabus";
 import { lessonPlan, slotHours } from "@/lib/lesson-plan";
-import { studentSummaries } from "@/lib/performance";
+import { ClassAverageChart } from "@/components/charts";
+import { classAverages, cutsFor, studentSummaries } from "@/lib/performance";
 import type { Course, ScheduleSlot, WorkspaceState } from "@/lib/store";
 
 const DAYS: ScheduleSlot["day"][] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -133,6 +134,8 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
       </header>
 
       {top}
+
+      {students.length > 0 && <AverageCard course={course} state={state} />}
 
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Figure label="Students enrolled" value={String(students.length)} icon={<Users className="h-4 w-4" />} note={`${cos.length} course outcome${cos.length === 1 ? "" : "s"}`} />
@@ -333,5 +336,19 @@ function Timetable({ schedule, next }: { schedule: ScheduleSlot[]; next: { date:
         ))}
       </div>
     </div>
+  );
+}
+
+/** The shaded class-average curve on the Dashboard; zones and support notes are under Performance tracking. */
+function AverageCard({ course, state }: { course: Course; state: WorkspaceState }) {
+  const cuts = cutsFor(course);
+  const data = useMemo(() => classAverages(studentSummaries(state, course), cuts), [state, course, cuts.veryLow, cuts.low, cuts.high]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (data.values.length === 0) return null;
+  return (
+    <section aria-label="Class average marks" className="rounded-xl border border-line p-4">
+      <h2 className="text-sm font-bold">Class average marks</h2>
+      <p className="mb-2 text-xs text-muted">CA, tests and assignments together. Zones and support notes are under Performance tracking.</p>
+      <ClassAverageChart data={data} />
+    </section>
   );
 }

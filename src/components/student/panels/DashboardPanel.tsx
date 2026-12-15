@@ -7,6 +7,7 @@ import { PanelHeader } from "@/components/student/PanelHeader";
 import { masteryLeaderboard, studentMastery, type Leaderboard, type StudentMasterySet } from "@/lib/mastery";
 import { attendanceSummary, myAttendance, myTestResults, testPercent, timeLeft } from "@/lib/student-data";
 import { getSupabaseClient } from "@/lib/supabase";
+import { SupportNoticeCard } from "./SupportPanel";
 
 interface Due {
   id: string;
@@ -84,6 +85,7 @@ export function DashboardPanel({ courseId, onOpen }: { courseId: string; onOpen:
   return (
     <div className="space-y-6">
       <PanelHeader title="Dashboard" note="Where you stand in this course, and what needs doing next." />
+      <SupportNoticeCard courseId={courseId} onOpen={() => onOpen("support")} />
       <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {tiles.map(({ key, icon: Icon, label, value, note, warn }) => (
           <li key={key}>

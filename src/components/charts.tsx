@@ -8,7 +8,7 @@
  * its value beside it and every chart sits next to its numbers.
  */
 import type { ReactNode } from "react";
-import { kde, normalPdf } from "@/lib/performance";
+import { kde, normalPdf, type ClassAverages, type Zone } from "@/lib/performance";
 
 const MARK = "var(--color-slate)";
 const SURFACE = "var(--color-white)";
@@ -157,6 +157,99 @@ export function DistributionChart({
             <svg width="18" height="6" aria-hidden="true"><line x1="0" y1="3" x2="18" y2="3" stroke={BELL} strokeWidth="2" strokeDasharray="5 3" /></svg> Bell curve (same mean and SD)
           </span>
         )}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Zone colours for the class-average curve: light red, dark red, light green, dark green. */
+export const ZONE_FILL: Record<Zone, string> = {
+  "very-low": "#c8453e",
+  low: "#f2b5b0",
+  regular: "#b9e0b4",
+  high: "#4f9a5a",
+};
+export const ZONE_NAME: Record<Zone, string> = {
+  "very-low": "Well below",
+  low: "Below",
+  regular: "Regular",
+  high: "Above",
+};
+
+/**
+ * The class's average marks (CA, tests and assignments together): x is the average mark, y the number
+ * of students. A smooth, Gaussian-like curve is drawn from the students' real averages and its area is
+ * shaded by zone; faint columns show the actual counts per 5 marks.
+ */
+export function ClassAverageChart({ data }: { data: ClassAverages }) {
+  const W = 420;
+  const H = 170;
+  const { values, cuts } = data;
+  const n = values.length;
+  if (n === 0) return <p className="text-sm text-muted">No scores yet, so there is nothing to plot.</p>;
+  const xs = Array.from({ length: 101 }, (_, i) => i);
+  const width = 5;
+  const bins = Array.from({ length: 20 }, (_, i) => values.filter((v) => (i === 19 ? v >= 95 : v >= i * width && v < (i + 1) * width)).length);
+  // Curve in students per 5 marks. One student alone gets a narrow bump so the shading still shows.
+  const sd = data.sd > 0 ? data.sd : 8;
+  const h = Math.max(3, 1.06 * sd * Math.pow(Math.max(n, 2), -0.2));
+  const curve = kde(values, xs, h).map((d) => d * n * width);
+  const top = Math.max(1, ...bins, ...curve) * 1.12;
+  const X = (pct: number) => (pct / 100) * W;
+  const Y = (c: number) => H - (c / top) * (H - 6);
+  const range = (from: number, to: number) => {
+    const pts = xs.filter((x) => x >= from && x <= to);
+    if (pts.length < 2) return "";
+    return `M${X(pts[0]!)},${H} ` + pts.map((x) => `L${X(x).toFixed(1)},${Y(curve[x]!).toFixed(1)}`).join(" ") + ` L${X(pts[pts.length - 1]!)},${H} Z`;
+  };
+  const zones: { zone: Zone; from: number; to: number }[] = [
+    { zone: "very-low", from: 0, to: cuts.veryLow },
+    { zone: "low", from: cuts.veryLow, to: cuts.low },
+    { zone: "regular", from: cuts.low, to: cuts.high },
+    { zone: "high", from: cuts.high, to: 100 },
+  ];
+  const counts: Record<Zone, number> = { "very-low": data.zones["very-low"].length, low: data.zones.low.length, regular: data.zones.regular.length, high: data.zones.high.length };
+  const summary = `Class average marks, ${n} students: ${counts["very-low"]} below ${cuts.veryLow}%, ${counts.low} from ${cuts.veryLow}% to below ${cuts.low}%, ${counts.regular} from ${cuts.low}% to below ${cuts.high}%, ${counts.high} at ${cuts.high}% or more.`;
+  const line = curve.map((y, i) => `${i === 0 ? "M" : "L"}${X(i).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
+  const bw = W / bins.length;
+
+  return (
+    <figure className="max-w-xl">
+      <svg viewBox={`0 0 ${W} ${H + 34}`} className="h-auto w-full" role="img" aria-label={summary} data-testid="class-average-chart">
+        <line x1="0" y1={H} x2={W} y2={H} stroke={GRID} strokeWidth="1" />
+        {zones.map(({ zone, from, to }) => (
+          <path key={zone} d={range(from, to)} fill={ZONE_FILL[zone]} data-zone={zone}>
+            <title>{`${ZONE_NAME[zone]}: ${counts[zone]} student${counts[zone] === 1 ? "" : "s"}`}</title>
+          </path>
+        ))}
+        {bins.map((c, i) =>
+          c > 0 ? (
+            <g key={i}>
+              <title>{`${i * width}–${i === 19 ? 100 : i * width + width - 1}%: ${c} student${c === 1 ? "" : "s"}`}</title>
+              <rect x={i * bw + 2} y={Y(c)} width={bw - 4} height={H - Y(c)} fill={MARK} opacity="0.18" rx="2" />
+            </g>
+          ) : null,
+        )}
+        <path d={line} fill="none" stroke={MARK} strokeWidth="2" strokeLinejoin="round" />
+        {[cuts.veryLow, cuts.low, cuts.high].map((c) => (
+          <line key={c} x1={X(c)} y1={4} x2={X(c)} y2={H} stroke={TEXT} strokeWidth="1" strokeDasharray="2 4" />
+        ))}
+        {[0, 25, 50, 75, 100].map((t) => (
+          <text key={t} x={X(t)} y={H + 13} fontSize="10" fill={TEXT} textAnchor={t === 0 ? "start" : t === 100 ? "end" : "middle"}>
+            {t}%
+          </text>
+        ))}
+        <text x={0} y={H + 28} fontSize="10" fill={TEXT}>
+          Average marks (x) · students (y), highest column {Math.max(...bins)}
+        </text>
+      </svg>
+      <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
+        {zones.map(({ zone, from, to }) => (
+          <span key={zone} className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: ZONE_FILL[zone] }} />
+            {ZONE_NAME[zone]} ({zone === "high" ? `${from}% and over` : zone === "very-low" ? `under ${to}%` : `${from}–${to}%`}): <b className="text-ink">{counts[zone]}</b>
+          </span>
+        ))}
       </figcaption>
     </figure>
   );
