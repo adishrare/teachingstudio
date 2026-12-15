@@ -181,7 +181,7 @@ export const ZONE_NAME: Record<Zone, string> = {
  * of students. A smooth, Gaussian-like curve is drawn from the students' real averages and its area is
  * shaded by zone; faint columns show the actual counts per 5 marks.
  */
-export function ClassAverageChart({ data }: { data: ClassAverages }) {
+export function ClassAverageChart({ data, name = "Class average marks", testId = "class-average-chart" }: { data: ClassAverages; name?: string; testId?: string }) {
   const W = 420;
   const H = 170;
   const { values, cuts } = data;
@@ -209,13 +209,13 @@ export function ClassAverageChart({ data }: { data: ClassAverages }) {
     { zone: "high", from: cuts.high, to: 100 },
   ];
   const counts: Record<Zone, number> = { "very-low": data.zones["very-low"].length, low: data.zones.low.length, regular: data.zones.regular.length, high: data.zones.high.length };
-  const summary = `Class average marks, ${n} students: ${counts["very-low"]} below ${cuts.veryLow}%, ${counts.low} from ${cuts.veryLow}% to below ${cuts.low}%, ${counts.regular} from ${cuts.low}% to below ${cuts.high}%, ${counts.high} at ${cuts.high}% or more.`;
+  const summary = `${name}, ${n} students: ${counts["very-low"]} below ${cuts.veryLow}%, ${counts.low} from ${cuts.veryLow}% to below ${cuts.low}%, ${counts.regular} from ${cuts.low}% to below ${cuts.high}%, ${counts.high} at ${cuts.high}% or more.`;
   const line = curve.map((y, i) => `${i === 0 ? "M" : "L"}${X(i).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
   const bw = W / bins.length;
 
   return (
     <figure className="max-w-xl">
-      <svg viewBox={`0 0 ${W} ${H + 34}`} className="h-auto w-full" role="img" aria-label={summary} data-testid="class-average-chart">
+      <svg viewBox={`0 0 ${W} ${H + 34}`} className="h-auto w-full" role="img" aria-label={summary} data-testid={testId}>
         <line x1="0" y1={H} x2={W} y2={H} stroke={GRID} strokeWidth="1" />
         {zones.map(({ zone, from, to }) => (
           <path key={zone} d={range(from, to)} fill={ZONE_FILL[zone]} data-zone={zone}>

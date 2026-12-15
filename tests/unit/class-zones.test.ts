@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_WORKSPACE } from "../../src/lib/sync/workspace-sync";
 import type { AssignmentRecord, Course, WorkspaceState } from "../../src/lib/store";
-import { classAverages, combinedAverage, cutsFor, studentSummaries, zoneOf, DEFAULT_CUTS } from "../../src/lib/performance";
+import { classAverages, combinedAverage, cutsFor, labRubricPct, studentSummaries, weightedAverage, zoneOf, DEFAULT_CUTS } from "../../src/lib/performance";
 import { supportCandidates, supportHeadline } from "../../src/lib/support";
 
 const course = { id: "c1", semesterId: "s", name: "DSP", code: "EC501", semesterNumber: 5, yearOfStudy: 3, courseType: "theory", weeklySchedule: [], internalFullMarks: 30, externalFullMarks: 70 } as Course;
@@ -100,5 +100,31 @@ describe("support notes", () => {
   });
   it("says the cut the course uses", () => {
     expect(supportHeadline(45)).toBe("Your average is less than 45%");
+  });
+});
+
+describe("the weighted average", () => {
+  it("weights the sources and rescales over those the student has", () => {
+    expect(weightedAverage([{ pct: 80, weight: 25 }, { pct: 40, weight: 75 }, { pct: null, weight: 10 }])).toBe(50);
+    expect(weightedAverage([{ pct: null, weight: 25 }])).toBeNull();
+    expect(weightedAverage([{ pct: 90, weight: 0 }])).toBeNull();
+  });
+  it("follows the course's weights", () => {
+    const s = world({ x: [8, 8, 8] }, { x: [2, 2] });
+    const set = (weights: object) => ({ ...s, attainmentSettings: [{ courseId: "c1", sectionFullMarks: {}, publishedTabs: [], thresholdPct: 60, levelCutsPct: [60, 70, 80], weights, directWeightPct: 90, exitSurvey: {} }] }) as unknown as WorkspaceState;
+    expect(sum(set({ ca: 25, tests: 40, assignments: 25, rubrics: 10 }))[0]!.weighted).toBe(56.9);
+    expect(sum(set({ ca: 25, tests: 10, assignments: 65, rubrics: 10 }))[0]!.weighted).toBe(28);
+    expect(sum(s)[0]!.average).toBe(50);
+  });
+  it("includes laboratory rubric marks only, and only in a course with a laboratory", () => {
+    const rubric = (id: string, tab: string, full: number) => ({ id, courseId: "c1", tab, kind: "internal", source: "direct", name: id, fullMarks: full, sortOrder: 1, examItems: [] });
+    const withRub = (courseType: string) =>
+      ({ ...world({ x: [10, 10, 10] }), courses: [{ ...course, courseType }], rubrics: [rubric("rl", "lab", 20), rubric("rt", "theory", 10)], rubricMarks: [{ rubricId: "rl", studentId: "x", itemId: "total", marks: 10 }, { rubricId: "rt", studentId: "x", itemId: "total", marks: 1 }] }) as unknown as WorkspaceState;
+    const integ = withRub("integrated");
+    expect(labRubricPct(integ, { ...course, courseType: "integrated" } as Course, "x")).toBe(50);
+    // tests 100% at weight 40, lab rubric 50% at weight 10 => (4000 + 500) / 50
+    expect(studentSummaries(integ, { ...course, courseType: "integrated" } as Course)[0]!.weighted).toBe(90);
+    expect(labRubricPct(withRub("theory"), course, "x")).toBeNull();
+    expect(studentSummaries(withRub("theory"), course)[0]!.weighted).toBe(100);
   });
 });
