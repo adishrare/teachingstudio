@@ -14,6 +14,9 @@ interface Row {
   title: string;
   dueAt: string | null;
   state: string;
+  minAttendancePct?: number | null;
+  attendancePct?: number | null;
+  eligible?: boolean;
 }
 
 export function AssignmentsPanel({ courseId }: { courseId: string }) {
@@ -47,6 +50,9 @@ export function AssignmentsPanel({ courseId }: { courseId: string }) {
                 <span className="min-w-0 flex-1">
                   <strong className="block truncate text-sm">{a.title}</strong>
                   <span className="text-xs text-muted">{a.dueAt ? `Due ${new Date(a.dueAt).toLocaleString()}` : "No due date"}</span>
+                  {a.eligible === false && (
+                    <span className="block text-xs font-bold text-clay">Needs {a.minAttendancePct}% attendance. Yours is {a.attendancePct ?? 0}%.</span>
+                  )}
                 </span>
                 {left && <span className={`text-xs font-bold ${left === "closed" ? "text-muted" : "text-clay"}`}>{left}</span>}
               </Link>

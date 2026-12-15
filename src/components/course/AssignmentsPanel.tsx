@@ -12,6 +12,7 @@ import {
   type BloomLevel,
 } from "@/lib/assessment-framework";
 import { computeAssignmentStats } from "@/lib/tests-assignments";
+import { parseCutoff, splitByCutoff } from "@/lib/assignment-access";
 import {
   cleanText,
   createId,
@@ -38,6 +39,8 @@ export function AssignmentsPanel({
   const [title, setTitle] = useState("Assignment 2");
   const [instructions, setInstructions] = useState("");
   const [dueAt, setDueAt] = useState("2026-09-10T23:59");
+  const [cutoffOn, setCutoffOn] = useState(false);
+  const [cutoff, setCutoff] = useState("75");
   const [draftQs, setDraftQs] = useState<AssignmentQuestion[]>([]);
   const [qPrompt, setQPrompt] = useState("");
   const [qCoId, setQCoId] = useState("");
@@ -127,7 +130,8 @@ export function AssignmentsPanel({
       dueAt,
       allowLate: false,
       latePenaltyPct: 0,
-      deliveryType: "all",
+      deliveryType: cutoffOn && parseCutoff(cutoff) !== undefined ? "attendance_min" : "all",
+      minAttendancePct: cutoffOn ? parseCutoff(cutoff) : undefined,
       state: releaseNow ? "open" : "draft",
       questions: draftQs,
     };
@@ -219,6 +223,20 @@ export function AssignmentsPanel({
                   </span>
                 </div>
 
+                <CutoffControl
+                  value={a.minAttendancePct}
+                  split={splitByCutoff(state, course.id, a.minAttendancePct)}
+                  total={courseStudents.length}
+                  onSave={(v) =>
+                    onUpdateState({
+                      ...state,
+                      assignments: state.assignments.map((x) =>
+                        x.id === a.id ? { ...x, minAttendancePct: v, deliveryType: v !== undefined ? "attendance_min" : "all" } : x
+                      ),
+                    })
+                  }
+                />
+
                 <div className="flex flex-wrap gap-2">
                   <Link
                     href={`/assignment/answer/?id=${encodeURIComponent(a.id)}`}
@@ -264,6 +282,25 @@ export function AssignmentsPanel({
             <div>
               <label className="block text-xs font-bold mb-1">Due Date &amp; Time</label>
               <input type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="w-full rounded-lg border border-mist px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
+            </div>
+            <div className="sm:col-span-2 rounded-lg border border-mist p-3 dark:border-dark-bg">
+              <label className="flex items-center gap-2 text-xs font-bold">
+                <input type="checkbox" checked={cutoffOn} onChange={(e) => setCutoffOn(e.target.checked)} />
+                Only students with a minimum attendance may take this assignment
+              </label>
+              {cutoffOn && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  <label htmlFor="asg-cutoff">Minimum attendance</label>
+                  <input id="asg-cutoff" type="number" min={0} max={100} value={cutoff} onChange={(e) => setCutoff(e.target.value)} className="w-20 rounded-lg border border-mist px-2 py-1 dark:border-dark-bg dark:bg-dark-bg" />
+                  <span>%</span>
+                  <span className="text-muted">
+                    {(() => {
+                      const sp = splitByCutoff(state, course.id, parseCutoff(cutoff));
+                      return `${sp.eligible.length} of ${courseStudents.length} students qualify now.`;
+                    })()}
+                  </span>
+                </div>
+              )}
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold mb-1">Instructions (optional)</label>
@@ -483,6 +520,54 @@ export function AssignmentsPanel({
           </div>
         );
       })()}
+    </div>
+  );
+}
+
+/** The minimum-attendance cut-off of one assignment: shows who qualifies and lets the teacher change or remove it. */
+function CutoffControl({
+  value,
+  split,
+  total,
+  onSave,
+}: {
+  value: number | undefined;
+  split: ReturnType<typeof splitByCutoff>;
+  total: number;
+  onSave: (v: number | undefined) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value === undefined ? "75" : String(value));
+  return (
+    <div className="rounded-lg bg-white p-2.5 text-[11px] dark:bg-dark-card">
+      {!editing ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {value === undefined ? (
+              <>Open to all enrolled students.</>
+            ) : (
+              <>
+                Open to students with <strong>{value}%</strong> attendance or more: {split.eligible.length} of {total} qualify
+                {split.blocked.length > 0 && <span className="text-muted"> ({split.blocked.map((b) => `${b.student.name} ${b.pct}%`).join(", ")} below)</span>}.
+              </>
+            )}
+          </span>
+          <button type="button" onClick={() => setEditing(true)} className="font-bold underline">
+            {value === undefined ? "Set a cut-off" : "Change"}
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="cutoff-edit">Minimum attendance</label>
+          <input id="cutoff-edit" type="number" min={0} max={100} value={text} onChange={(e) => setText(e.target.value)} className="w-20 rounded-lg border border-mist px-2 py-1 dark:border-dark-bg dark:bg-dark-bg" />
+          <span>%</span>
+          <button type="button" onClick={() => { onSave(parseCutoff(text)); setEditing(false); }} className="rounded-lg bg-slate px-3 py-1 font-bold text-white">Save</button>
+          {value !== undefined && (
+            <button type="button" onClick={() => { onSave(undefined); setEditing(false); }} className="font-bold underline">Remove cut-off</button>
+          )}
+          <button type="button" onClick={() => setEditing(false)} className="font-bold text-muted underline">Cancel</button>
+        </div>
+      )}
     </div>
   );
 }

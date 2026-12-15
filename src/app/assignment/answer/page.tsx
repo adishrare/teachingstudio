@@ -76,13 +76,17 @@ function StudentAssignmentAnswerInner() {
         return;
       }
       const { data, error } = await getSupabaseClient()!.rpc("my_assignment", { p_assignment: assignmentId });
-      const r = (data ?? {}) as { ok?: boolean; error?: string; studentId?: string; assignment?: StudentAssignment };
+      const r = (data ?? {}) as { ok?: boolean; error?: string; eligible?: boolean; minAttendancePct?: number; attendancePct?: number | null; studentId?: string; assignment?: StudentAssignment };
       if (error || !r.ok || !r.assignment || !r.studentId) {
         setLoadError(
           r.error === "not_enrolled"
             ? "You are not enrolled in this course."
             : "This assignment was not found or is not released yet."
         );
+        return;
+      }
+      if (r.eligible === false) {
+        setLoadError(`This assignment is open only to students with at least ${r.minAttendancePct}% attendance. Your attendance is ${r.attendancePct ?? 0}%. Please speak to your teacher.`);
         return;
       }
       setAssignment(r.assignment);
