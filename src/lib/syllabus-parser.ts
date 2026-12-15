@@ -1,4 +1,4 @@
-import { DEFAULT_VERB_BANK, type BloomLevel } from "./assessment-framework";
+import { VERB_BANK, type BloomLevel } from "./assessment-framework";
 import { sanitizePlainText } from "./sanitize";
 
 export interface ParsedTopicDraft {
@@ -280,7 +280,7 @@ export function proposeBloomLevelFromText(statement: string): BloomLevel {
   const lower = statement.toLowerCase();
   let best: { index: number; level: BloomLevel } | null = null;
   for (const level of [6, 5, 4, 3, 2, 1] as BloomLevel[]) {
-    for (const verb of DEFAULT_VERB_BANK[level]) {
+    for (const verb of VERB_BANK[level]) {
       const m = new RegExp(`\\b${verb}\\b`, "i").exec(lower);
       if (m && (!best || m.index < best.index)) best = { index: m.index, level };
     }

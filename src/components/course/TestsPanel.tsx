@@ -6,7 +6,7 @@ import { announceTrashed, moveToTrash } from "@/lib/trash";
 import {
   BLOOM_LEVELS,
   computeBlueprint,
-  DEFAULT_VERB_BANK,
+  VERB_BANK,
   deriveBand,
   validateAssessableItem,
   type BloomLevel,
@@ -71,7 +71,7 @@ export function TestsPanel({
     if (allowedBls.length && !allowedBls.includes(itemBl)) {
       const top = allowedBls[allowedBls.length - 1]!;
       setItemBl(top);
-      setItemVerb(DEFAULT_VERB_BANK[top][0] ?? "");
+      setItemVerb(VERB_BANK[top][0] ?? "");
     }
   }, [allowedBls, itemBl]);
 
@@ -381,7 +381,7 @@ export function TestsPanel({
                         onChange={(e) => {
                           const bl = Number(e.target.value) as BloomLevel;
                           setItemBl(bl);
-                          setItemVerb(DEFAULT_VERB_BANK[bl][0] ?? "");
+                          setItemVerb(VERB_BANK[bl][0] ?? "");
                         }}
                         className="rounded-lg border border-mist px-2 py-1.5 text-xs font-normal text-ink dark:border-dark-bg dark:bg-dark-bg dark:text-dark-text"
                       >
@@ -403,7 +403,7 @@ export function TestsPanel({
                         className="rounded-lg border border-mist px-2.5 py-1.5 text-xs font-normal text-ink dark:border-dark-bg dark:bg-dark-bg dark:text-dark-text"
                       />
                       <datalist id={`verbs-bl${itemBl}`}>
-                        {DEFAULT_VERB_BANK[itemBl].map((v) => (
+                        {VERB_BANK[itemBl].map((v) => (
                           <option key={v} value={v} />
                         ))}
                       </datalist>

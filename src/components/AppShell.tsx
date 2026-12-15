@@ -18,6 +18,7 @@ import { AppLock } from "./security/AppLock";
 import { MfaGuard } from "./security/MfaGuard";
 import { AccessGuard } from "./AccessGuard";
 import { clearSessionAndCache } from "@/lib/store";
+import { loadDepartmentSettings } from "@/lib/department-settings";
 import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib/workspace";
 
 /** Gives each cell of a list table (class "rt") its column name, so phones can show the table as cards. */
@@ -79,6 +80,11 @@ export function AppShell({
     // Students' accounts are checked too: an administrator whose account began as a student still needs the link.
     if (guest) return;
     void myAdminAccess().then((a) => setIsAdmin(a.assignments.length > 0)).catch(() => undefined);
+  }, [student, guest]);
+
+  // The department's own verb bank, band norms and speed-profile setting (teachers read them; the department admin sets them).
+  useEffect(() => {
+    if (!student && !guest) void loadDepartmentSettings();
   }, [student, guest]);
 
   const [menuOpen, setMenuOpen] = useState(false);

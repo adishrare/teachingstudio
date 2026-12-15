@@ -2,8 +2,87 @@
 
 /** Department settings (DA-14) and the audit log (DA-5, IA-12). */
 import { useEffect, useState } from "react";
-import { AUDIT_LABEL, adminAudit, saveAdminSettings, type AuditEntry, type Overview } from "@/lib/admin";
+import { AUDIT_LABEL, adminAudit, saveAdminSettings, saveFrameworkSettings, type AuditEntry, type Overview } from "@/lib/admin";
+import { BAND_NORMS, DEFAULT_BAND_NORMS, DEFAULT_VERB_BANK, VERB_BANK } from "@/lib/assessment-framework";
 import { Empty, btn, card, fmtTime, input } from "./ui";
+
+const LEVELS = ["1", "2", "3", "4", "5", "6"] as const;
+type Norms = NonNullable<Overview["settings"]["band_norms"]>;
+
+/** The department's own verb bank and band norms, and whether course teachers see the speed profiles (3.23, IA-5, DA-18). */
+function FrameworkForm({ dept, settings, onSaved }: { dept: string; settings: Overview["settings"]; onSaved: () => void }) {
+  const initVerbs = () => Object.fromEntries(LEVELS.map((l) => [l, (settings.verb_bank?.[l] ?? DEFAULT_VERB_BANK[Number(l) as 1]).join(", ")]));
+  const initNorms = (): Norms => Object.fromEntries([1, 2, 3, 4, 5].map((y) => [String(y), settings.band_norms?.[String(y)] ?? { locq: DEFAULT_BAND_NORMS[y]!.locq, iocq: DEFAULT_BAND_NORMS[y]!.iocq, hocq: DEFAULT_BAND_NORMS[y]!.hocq }]));
+  const [speed, setSpeed] = useState(settings.speed_profiles_visible);
+  const [verbs, setVerbs] = useState<Record<string, string>>(initVerbs);
+  const [norms, setNorms] = useState<Norms>(initNorms);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { setSpeed(settings.speed_profiles_visible); setVerbs(initVerbs()); setNorms(initNorms()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [settings]);
+  void VERB_BANK; void BAND_NORMS;
+
+  const parse = (t: string) => t.split(/[,\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const sameVerbs = LEVELS.every((l) => parse(verbs[l] ?? "").join("|") === DEFAULT_VERB_BANK[Number(l) as 1].join("|"));
+  const sameNorms = [1, 2, 3, 4, 5].every((y) => (["locq", "iocq", "hocq"] as const).every((b) => norms[String(y)]![b].join("|") === DEFAULT_BAND_NORMS[y]![b].join("|")));
+  const setNorm = (y: number, b: "locq" | "iocq" | "hocq", i: 0 | 1, v: number) =>
+    setNorms((n) => ({ ...n, [String(y)]: { ...n[String(y)]!, [b]: i === 0 ? [v, n[String(y)]![b][1]] : [n[String(y)]![b][0], v] } }));
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await saveFrameworkSettings(dept, speed, sameVerbs ? null : Object.fromEntries(LEVELS.map((l) => [l, parse(verbs[l] ?? "")])), sameNorms ? null : norms);
+      setMsg({ ok: true, text: "Saved. Teachers see the new values the next time they open the app." });
+      onSaved();
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return (
+    <form onSubmit={save} className={`${card} max-w-3xl space-y-5`} data-testid="framework-form">
+      <div>
+        <h3 className="text-base font-bold">Assessment framework and speed profiles</h3>
+        <p className="mt-1 text-sm text-muted">Teachers of {dept} read these settings and cannot change them, so every course is measured the same way. Leave a list as it is to keep the standard one.</p>
+      </div>
+      <label className="flex items-start gap-3 text-sm font-semibold">
+        <input type="checkbox" checked={speed} onChange={(e) => setSpeed(e.target.checked)} className="mt-1" />
+        <span>Speed and accuracy profiles are visible to course teachers
+          <span className="mt-1 block text-xs font-normal text-muted">When off, teachers no longer see the FC, FW, CC and CW profiles of their own course. The profiles stay here, for admins.</span></span>
+      </label>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Verb bank: the verbs a question may start with, for each Bloom&apos;s level (separate with commas)</legend>
+        {LEVELS.map((l) => (
+          <label key={l} className="flex items-center gap-3 text-sm">
+            <span className="w-16 shrink-0 font-semibold">Level {l}</span>
+            <input value={verbs[l] ?? ""} onChange={(e) => setVerbs((v) => ({ ...v, [l]: e.target.value }))} className={`${input} w-full`} aria-label={`Verbs for Bloom's level ${l}`} />
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold">Band norms: the share of marks (%) each band should carry, by year of study</legend>
+        <div className="overflow-x-auto">
+          <table className="text-sm">
+            <thead><tr><th className="pr-3 text-left">Year</th><th className="pr-3 text-left">LOCQ from–to</th><th className="pr-3 text-left">IOCQ from–to</th><th className="text-left">HOCQ from–to</th></tr></thead>
+            <tbody>
+              {[1, 2, 3, 4, 5].map((y) => (
+                <tr key={y}>
+                  <td className="py-1 pr-3 font-semibold">{y}</td>
+                  {(["locq", "iocq", "hocq"] as const).map((b) => (
+                    <td key={b} className="py-1 pr-3">
+                      <input type="number" min={0} max={100} value={norms[String(y)]![b][0]} onChange={(e) => setNorm(y, b, 0, Number(e.target.value))} className={`${input} w-16`} aria-label={`Year ${y} ${b} from`} />
+                      <span className="mx-1">–</span>
+                      <input type="number" min={0} max={100} value={norms[String(y)]![b][1]} onChange={(e) => setNorm(y, b, 1, Number(e.target.value))} className={`${input} w-16`} aria-label={`Year ${y} ${b} to`} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </fieldset>
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm font-medium ${msg.ok ? "text-deep-sage" : "text-rose"}`}>{msg.text}</p>}
+      <button className={btn}>Save framework settings</button>
+    </form>
+  );
+}
 
 export function SettingsSection({ dept, settings, onSaved }: { dept: string; settings: Overview["settings"]; onSaved: () => void }) {
   const [slow, setSlow] = useState(settings.slow_percentile);
@@ -40,6 +119,7 @@ export function SettingsSection({ dept, settings, onSaved }: { dept: string; set
         {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm font-medium ${msg.ok ? "text-deep-sage" : "text-rose"}`}>{msg.text}</p>}
         <button type="submit" className={btn}>Save</button>
       </form>
+      <FrameworkForm dept={dept} settings={settings} onSaved={onSaved} />
       <p className="text-xs text-muted">Sessions end after 30 minutes without activity. Two-step verification is required at every sign-in.</p>
     </section>
   );

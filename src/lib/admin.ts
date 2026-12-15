@@ -43,7 +43,7 @@ export const adminYears = (dept: string) => rpc<string[]>("adm_years", { p_dept:
 export interface Overview {
   teachers: number; teachersInDepartment: number; courses: number; students: number; slow: number; fast: number; unclassified: number;
   lowAttendance: number; emptyCourses: number;
-  settings: { department: string; slow_percentile: number; fast_percentile: number; min_subjects: number };
+  settings: { department: string; slow_percentile: number; fast_percentile: number; min_subjects: number; speed_profiles_visible: boolean; verb_bank: Record<string, string[]> | null; band_norms: Record<string, { locq: [number, number]; iocq: [number, number]; hocq: [number, number] }> | null };
 }
 export const adminOverview = (dept: string, year: string | null) => rpc<Overview>("adm_overview", { p_dept: dept, p_year: year });
 
@@ -94,12 +94,16 @@ export async function saveAdminSettings(dept: string, slow: number, fast: number
   const r = await rpc<{ ok: boolean }>("adm_settings_save", { p_dept: dept, p_slow: slow, p_fast: fast, p_min: min });
   if (!r.ok) throw new Error("The slow limit must be 1 to 50, the fast limit 50 to 99, and the minimum 1 to 10 subjects.");
 }
+export async function saveFrameworkSettings(dept: string, speedVisible: boolean, verbs: Record<string, string[]> | null, norms: Overview["settings"]["band_norms"]) {
+  const r = await rpc<{ ok: boolean }>("adm_framework_save", { p_dept: dept, p_speed: speedVisible, p_verbs: verbs, p_norms: norms });
+  if (!r.ok) throw new Error("Each level needs 3 to 30 single verbs, and each band range must run from a smaller to a larger percentage between 0 and 100.");
+}
 export interface AuditEntry { at: string; actor: string; action: string; subjectType: string; subject: string; detail: Record<string, unknown> }
 export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_dept: dept, p_limit: 300 });
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */

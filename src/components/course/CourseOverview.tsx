@@ -7,7 +7,7 @@
  */
 import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
 import { useMemo } from "react";
-import { DEFAULT_BAND_NORMS } from "@/lib/assessment-framework";
+import { BAND_NORMS } from "@/lib/assessment-framework";
 import { courseLabGroups } from "@/lib/lab-groups";
 import { groupLabPlan, labProgress, labTopics } from "@/lib/lab-syllabus";
 import { lessonPlan, slotHours } from "@/lib/lesson-plan";
@@ -59,7 +59,7 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
     const p = labProgress(groups.map((g) => groupLabPlan(g, experiments, labSessions, semester?.commencementDate ?? "")));
     return { ...p, experiments: experiments.length, groups: groups.length };
   }, [state, course.id, semester?.commencementDate]);
-  const norm = DEFAULT_BAND_NORMS[course.yearOfStudy] ?? DEFAULT_BAND_NORMS[1]!;
+  const norm = BAND_NORMS[course.yearOfStudy] ?? BAND_NORMS[1]!;
 
   const planned = plan.reduce((n, p) => n + Math.max(1, p.topic.lectureHours), 0);
   const taught = plan.reduce((n, p) => n + Math.min(p.taughtHours, Math.max(1, p.topic.lectureHours)), 0);
