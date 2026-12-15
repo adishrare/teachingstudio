@@ -46,7 +46,7 @@ export default function Promoted() {
   return (
     <>
       <h1 className="text-2xl font-black">Promoted users</h1>
-      <p className="text-sm text-muted">For your own institute. Everyone here gets every feature by default and 200 AI credits a month, served by the free AIs only (never Claude). You can change what one person may use on their customer page.</p>
+      <p className="text-sm text-muted">For your own institute. Everyone here gets every feature by default and 200 AI credits a month, served by the free AIs only (never Claude). Credits a person buys are reserved for them. While someone holds bought credits, their unused free credits are shared with the other Promoted users. You can change what one person may use on their customer page.</p>
       {error && <Alert>{error}</Alert>}
       {edit && (
         <Card title="Add people">
