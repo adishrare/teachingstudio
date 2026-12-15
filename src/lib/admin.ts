@@ -102,6 +102,26 @@ export async function saveCourseFileSettings(dept: string, order: string[] | nul
   const r = await rpc<{ ok: boolean }>("adm_course_file_save", { p_dept: dept, p_order: order, p_covers: covers });
   if (!r.ok) throw new Error("Up to 5 cover pages, each with a title (up to 120 characters) and text (up to 2000 characters).");
 }
+export interface InstituteProfile { name: string; short_name: string; address: string; logo_data: string | null; university_name: string; university_short: string; university_address: string; regulation_codes: string[]; autonomous: boolean }
+export interface Programme { id: string; department: string; name: string; code: string; level: "UG" | "PG" | "Diploma" | "Other"; regulation: string; outcomes: { kind: "PO" | "PSO"; code: string; statement: string }[] }
+export const adminStructure = (dept: string | null) => rpc<{ institute: InstituteProfile; programmes: Programme[] }>("adm_structure", { p_dept: dept });
+export async function saveInstitute(i: InstituteProfile) {
+  const r = await rpc<{ ok: boolean; error?: string }>("adm_institute_save", { p_name: i.name, p_short: i.short_name, p_address: i.address, p_logo: i.logo_data ?? "", p_uni: i.university_name, p_uni_short: i.university_short, p_uni_address: i.university_address, p_regs: i.regulation_codes, p_autonomous: i.autonomous });
+  if (!r.ok) throw new Error(r.error === "logo" ? "The logo must be a PNG or JPEG under 150 KB." : "A name is too long. Names up to 200 characters, short names up to 30, addresses up to 600.");
+}
+export async function saveProgramme(p: { id?: string; department: string; name: string; code: string; level: string; regulation: string }) {
+  const r = await rpc<{ ok: boolean; id?: string; error?: string }>("adm_programme_save", { p_id: p.id ?? null, p_department: p.department, p_name: p.name, p_code: p.code, p_level: p.level, p_regulation: p.regulation });
+  if (!r.ok) throw new Error(r.error === "duplicate" ? "Another programme already has this code." : r.error === "unknown" ? "That programme no longer exists." : "Check the department, name and code are filled in.");
+  return r.id as string;
+}
+export async function deleteProgramme(id: string) {
+  const r = await rpc<{ ok: boolean }>("adm_programme_delete", { p_id: id });
+  if (!r.ok) throw new Error("That programme no longer exists.");
+}
+export async function saveProgrammeOutcomes(id: string, list: { code: string; statement: string }[]) {
+  const r = await rpc<{ ok: boolean }>("adm_outcomes_save", { p_programme: id, p_outcomes: list });
+  if (!r.ok) throw new Error("Each outcome needs a code (PO1 to PO12 or PSO1 to PSO9, each used once) and a statement of up to 800 characters.");
+}
 export interface SelfRegistered { id: string; name: string; email: string; institution: string; country: string; designation: string; registeredAt: string; verifiedAt: string | null }
 export const selfRegisteredTeachers = () => rpc<SelfRegistered[]>("adm_self_registered");
 export async function verifyTeacher(id: string, verified: boolean) {
@@ -113,7 +133,7 @@ export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_d
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */

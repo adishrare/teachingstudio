@@ -18,7 +18,7 @@ export function CourseFilePanel({ course, state }: { course: Course; state: Work
     setBusy(true);
     setError("");
     try {
-      saveBlob(`${safeName(`${course.code} course file`)}.pdf`, await courseFilePdf(sections, course, state.profile.fullName, dept.courseFileCovers ?? []));
+      saveBlob(`${safeName(`${course.code} course file`)}.pdf`, await courseFilePdf(sections, course, state.profile.fullName, dept.courseFileCovers ?? [], dept.institute?.name ? { name: dept.institute.name, universityName: dept.institute.autonomous ? "" : dept.institute.university_name, address: dept.institute.address, logo: dept.institute.logo_data } : null));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

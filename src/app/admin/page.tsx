@@ -8,13 +8,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ClipboardList, GraduationCap, Grid3x3, History, LayoutDashboard, Settings, ShieldCheck, Users } from "lucide-react";
+import { Building2, ClipboardList, GraduationCap, Grid3x3, History, LayoutDashboard, Settings, ShieldCheck, Users } from "lucide-react";
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { TwoStepGate } from "@/components/admin/TwoStepGate";
 import { StudentsSection } from "@/components/admin/StudentsSection";
 import { TeachersSection } from "@/components/admin/TeachersSection";
 import { AllocationSection } from "@/components/admin/AllocationSection";
+import { StructureSection } from "@/components/admin/StructureSection";
 import { AdminsSection } from "@/components/admin/AdminsSection";
 import { AuditSection, SettingsSection } from "@/components/admin/SettingsAuditSections";
 import { Empty, Stat, card, input } from "@/components/admin/ui";
@@ -22,7 +23,7 @@ import { ADMIN_IDLE_MS, ROLE_LABEL, adminOverview, adminYears, isNativeShell, my
 import { getCurrentUser, signOut, type CurrentUser } from "@/lib/workspace";
 import { clearSessionAndCache } from "@/lib/store";
 
-type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "admins" | "settings" | "audit";
+type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "admins" | "structure" | "settings" | "audit";
 const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "Department" },
   { id: "students", label: "Students", icon: GraduationCap, group: "Department" },
@@ -30,6 +31,7 @@ const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] =
   { id: "teachers", label: "Teachers", icon: Users, group: "Department" },
   { id: "allocation", label: "Allocation", icon: Grid3x3, group: "Department" },
   { id: "admins", label: "Administrators", icon: ShieldCheck, group: "Administration" },
+  { id: "structure", label: "Institute and structure", icon: Building2, group: "Administration" },
   { id: "settings", label: "Department settings", icon: Settings, group: "Administration" },
   { id: "audit", label: "Audit log", icon: History, group: "Administration" },
 ];
@@ -127,6 +129,7 @@ export default function AdminConsole() {
     );
   }
 
+  const nav = NAV.filter((n) => n.id !== "structure" || access.instituteAdmin);
   const canEditSettings = access.instituteAdmin || access.assignments.some((a) => a.role === "dept_admin" && a.department?.toLowerCase() === dept.toLowerCase());
   const mine = access.assignments.filter((a) => !a.department || a.department.toLowerCase() === dept.toLowerCase());
 
@@ -153,7 +156,7 @@ export default function AdminConsole() {
         <nav aria-label="Administration sections" className="lg:col-span-3 lg:sticky lg:top-24 lg:self-start">
           {/* Phones: one row of sections that scrolls sideways, so the work area starts at once. */}
           <ul className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:hidden">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <li key={n.id} className="shrink-0">
                 <button type="button" onClick={() => setSection(n.id)} aria-current={section === n.id ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-bold ${section === n.id ? "border-slate bg-slate text-white" : "border-line bg-white text-ink dark:bg-dark-card dark:text-dark-text"}`}>
                   <n.icon className="h-4 w-4 shrink-0" aria-hidden /> {n.label}
@@ -166,7 +169,7 @@ export default function AdminConsole() {
               <div key={g}>
                 <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{g}</p>
                 <ul className="space-y-0.5">
-                  {NAV.filter((n) => n.group === g).map((n) => (
+                  {nav.filter((n) => n.group === g).map((n) => (
                     <li key={n.id}>
                       <button type="button" onClick={() => setSection(n.id)} aria-current={section === n.id ? "page" : undefined} className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-semibold ${section === n.id ? "bg-slate text-white" : "hover:bg-mist"}`}>
                         <n.icon className="h-4 w-4 shrink-0" aria-hidden /> {n.label}
@@ -187,6 +190,7 @@ export default function AdminConsole() {
               {section === "teachers" && <TeachersSection key={`t${dept}${year}`} dept={dept} year={year} />}
               {section === "allocation" && <AllocationSection key={`a${dept}${year}`} dept={dept} year={year} />}
               {section === "admins" && <AdminsSection key={`d${dept}`} dept={dept} institute={access.instituteAdmin} />}
+              {section === "structure" && <StructureSection departments={access.departments} />}
               {section === "settings" && (canEditSettings && overview ? <SettingsSection dept={dept} settings={overview.settings} onSaved={() => setTick((t) => t + 1)} /> : <Empty>Only the head of the department or the institute admin can change these settings.</Empty>)}
               {section === "audit" && <AuditSection key={`u${dept}`} dept={dept} />}
             </>
