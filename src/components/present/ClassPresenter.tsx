@@ -54,7 +54,7 @@ export function ClassPresenter({
   const version = currentVersion(material);
   const kind = presentable(version);
   const syllabus = topicTree(state, course.id);
-  const syllabusIds = new Set(state.topics.filter((t) => t.courseId === course.id).map((t) => t.id));
+  const syllabusIds = new Set(state.topics.filter((t) => t.courseId === course.id && t.kind !== "lab").map((t) => t.id));
 
   const [phase, setPhase] = useState<Phase>("setup");
   const [date, setDate] = useState(today());

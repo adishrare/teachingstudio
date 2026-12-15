@@ -3,7 +3,7 @@
  * for TRASH_DAYS days and is then removed for good (files included) the next time the teacher opens
  * the app; the database also clears old rows daily (migration 014).
  */
-import { coveredDates } from "./lesson-plan";
+import { withCoverage } from "./lab-syllabus";
 import { SPECS_IN_ORDER } from "./sync/mappers";
 import {
   createId,
@@ -135,15 +135,7 @@ export function restoreFromTrash(state: WorkspaceState, itemId: string): { state
   }
   // A class day or topic coming back updates the topics' actual dates from Attendance (3.11).
   if (item.records.attendanceSessions || item.records.topics) {
-    const course = next.courses.find((c) => c.id === item.courseId);
-    const updated = new Map(
-      coveredDates(
-        next.topics.filter((t) => t.courseId === item.courseId),
-        next.attendanceSessions.filter((x) => x.courseId === item.courseId),
-        course?.weeklySchedule ?? []
-      ).map((t) => [t.id, t])
-    );
-    next.topics = next.topics.map((t) => updated.get(t.id) ?? t);
+    next.topics = withCoverage(next, item.courseId).topics;
   }
   return { state: next, ok: true, message: `“${item.label}” is back.` };
 }

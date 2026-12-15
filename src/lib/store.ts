@@ -140,9 +140,14 @@ export interface TeacherProfile {
   cvTheme?: string;
 }
 
+/** The theory syllabus (the default) or the laboratory syllabus of a course. */
+export type SyllabusKind = "theory" | "lab";
+
 export interface SyllabusDoc {
   id: string;
   courseId: string;
+  /** Left out for theory. */
+  kind?: SyllabusKind;
   fileName: string;
   fileType: "pdf" | "docx" | "text";
   isScannedWarning: boolean;
@@ -153,8 +158,11 @@ export interface SyllabusDoc {
 export interface SyllabusTopic {
   id: string;
   courseId: string;
+  /** Left out for theory topics; "lab" for laboratory experiments. */
+  kind?: SyllabusKind;
   moduleName: string;
   title: string;
+  /** Lecture hours for a theory topic; lab classes (sessions) for a lab experiment. */
   lectureHours: number;
   sortOrder: number;
   coIds: string[];

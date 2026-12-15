@@ -42,7 +42,7 @@ export function LearnerLists({ course, state }: { course: Course; state: Workspa
 
 export function RemediesSection({ course, state, onUpdateState }: { course: Course; state: WorkspaceState; onUpdateState: (next: WorkspaceState) => void }) {
   const spots = useMemo(() => weakSpots(state, course), [state, course]);
-  const topics = useMemo(() => state.topics.filter((t) => t.courseId === course.id).map((t) => ({ id: t.id, title: t.title })), [state.topics, course.id]);
+  const topics = useMemo(() => state.topics.filter((t) => t.courseId === course.id && t.kind !== "lab").map((t) => ({ id: t.id, title: t.title })), [state.topics, course.id]);
   const [drafts, setDrafts] = useState<Record<string, RemedyDraft>>({});
   const [off, setOff] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);

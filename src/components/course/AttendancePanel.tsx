@@ -6,7 +6,7 @@ import { LabGroupsManager } from "@/components/course/LabGroupsManager";
 import { courseLabGroups, groupStudents } from "@/lib/lab-groups";
 import { SelfieAttendancePanel } from "@/components/course/SelfieAttendancePanel";
 import { announceTrashed, moveToTrash } from "@/lib/trash";
-import { coveredDates } from "@/lib/lesson-plan";
+import { labTopics, theoryTopics, withCoverage as coverageOf } from "@/lib/lab-syllabus";
 import { materialCountByTopic } from "@/lib/materials";
 import { preparedBy, printReport } from "@/components/reports/print";
 import { NameMissingNote } from "@/components/reports/NameMissingNote";
@@ -48,9 +48,11 @@ export function AttendancePanel({
   // Topics that can be chosen: syllabus topics with study material uploaded (3.11, 3.19).
   const materialCounts = materialCountByTopic(state, course.id);
   const teachable = useMemo(
-    () => state.topics.filter((t) => t.courseId === course.id && (materialCounts[t.id] ?? 0) > 0).sort((a, b) => a.sortOrder - b.sortOrder),
-    [state.topics, course.id, materialCounts]
+    () => theoryTopics(state, course.id).filter((t) => (materialCounts[t.id] ?? 0) > 0),
+    [state, course.id, materialCounts]
   );
+  // Lab classes record the experiments done; they need no study material.
+  const experiments = useMemo(() => labTopics(state, course.id), [state, course.id]);
   const topicTitle = (id: string) => state.topics.find((t) => t.id === id)?.title ?? "a removed topic";
 
   const allStudents = state.students.filter((s) => s.courseId === course.id);
@@ -72,9 +74,7 @@ export function AttendancePanel({
 
   /** Save sessions and keep each topic's "actual date covered" in step with them (3.11). */
   function withCoverage(next: WorkspaceState): WorkspaceState {
-    const mine = next.attendanceSessions.filter((x) => x.courseId === course.id && !x.labGroupLabel);
-    const updated = new Map(coveredDates(next.topics.filter((t) => t.courseId === course.id), mine, course.weeklySchedule).map((t) => [t.id, t]));
-    return { ...next, topics: next.topics.map((t) => updated.get(t.id) ?? t) };
+    return coverageOf(next, course.id);
   }
 
   function setSessionTopics(sessionId: string, topicIds: string[]) {
@@ -234,7 +234,11 @@ export function AttendancePanel({
             type="button"
             role="tab"
             aria-selected={tab === id}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setTab(id);
+              setNewTopics([]);
+              setEditTopicsOf(null);
+            }}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${tab === id ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"}`}
           >
             <Icon className="h-3.5 w-3.5" /> {label}
@@ -296,7 +300,7 @@ export function AttendancePanel({
                 onChange={(e) => setNewTime(e.target.value)}
                 className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card"
               />
-              <TopicPicker label="Topics taught" options={teachable} value={newTopics} onChange={setNewTopics} />
+              <TopicPicker label={isLab ? "Experiments done" : "Topics taught"} lab={isLab} options={isLab ? experiments : teachable} value={newTopics} onChange={setNewTopics} />
               <button
                 type="button"
                 onClick={handleAddSession}
@@ -364,7 +368,7 @@ export function AttendancePanel({
                         </div>
                         {editTopicsOf === s.id && (
                           <div className="mt-1">
-                            <TopicList options={teachable} value={s.topicIds ?? []} onChange={(ids) => setSessionTopics(s.id, ids)} />
+                            <TopicList lab={isLab} options={isLab ? experiments : teachable} value={s.topicIds ?? []} onChange={(ids) => setSessionTopics(s.id, ids)} />
                           </div>
                         )}
                       </th>
@@ -554,7 +558,10 @@ const fmtShort = (iso: string) => {
 };
 
 /** Checkboxes of the topics that have study material. */
-function TopicList({ options, value, onChange }: { options: SyllabusTopic[]; value: string[]; onChange: (ids: string[]) => void }) {
+function TopicList({ options, value, onChange, lab }: { options: SyllabusTopic[]; value: string[]; onChange: (ids: string[]) => void; lab?: boolean }) {
+  if (!options.length && lab) {
+    return <p className="max-w-[16rem] p-2 text-[11px] font-normal text-muted">Add the experiments in Syllabus → Laboratory syllabus first; the experiments done in this class are chosen from them.</p>;
+  }
   if (!options.length) {
     return <p className="max-w-[16rem] p-2 text-[11px] font-normal text-muted">Upload study material to a topic first; only those topics can be chosen.</p>;
   }
@@ -567,7 +574,7 @@ function TopicList({ options, value, onChange }: { options: SyllabusTopic[]; val
             <span>
               {t.title}
               <span className="block text-[10px] text-muted">
-                {t.moduleName} · {Math.max(1, t.lectureHours)} h
+                {t.moduleName} · {Math.max(1, t.lectureHours)} {lab ? (Math.max(1, t.lectureHours) === 1 ? "class" : "classes") : "h"}
               </span>
             </span>
           </label>
@@ -577,14 +584,14 @@ function TopicList({ options, value, onChange }: { options: SyllabusTopic[]; val
   );
 }
 
-function TopicPicker({ label, options, value, onChange }: { label: string; options: SyllabusTopic[]; value: string[]; onChange: (ids: string[]) => void }) {
+function TopicPicker({ label, options, value, onChange, lab }: { label: string; options: SyllabusTopic[]; value: string[]; onChange: (ids: string[]) => void; lab?: boolean }) {
   return (
     <details className="relative">
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold dark:bg-dark-card">
         <BookOpen className="h-3.5 w-3.5" /> {value.length ? `${label}: ${value.length}` : label}
       </summary>
       <div className="absolute right-0 z-20 mt-1">
-        <TopicList options={options} value={value} onChange={onChange} />
+        <TopicList options={options} value={value} onChange={onChange} lab={lab} />
       </div>
     </details>
   );

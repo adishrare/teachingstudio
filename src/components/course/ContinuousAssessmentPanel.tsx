@@ -96,7 +96,7 @@ export function ContinuousAssessmentPanel({
   const [rotatingToken, setRotatingToken] = useState("");
 
   const courseStudents = state.students.filter((s) => s.courseId === course.id);
-  const courseTopics = state.topics.filter((t) => t.courseId === course.id);
+  const courseTopics = state.topics.filter((t) => t.courseId === course.id && t.kind !== "lab");
   const courseCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const courseGroups = state.studentGroups.filter((g) => g.courseId === course.id && !g.archived);
 

@@ -5,8 +5,10 @@
  * from the timetable and its actual date from Attendance. Extra hours on a topic appear as
  * "Extended / remedial" rows.
  */
-import { CalendarCheck2, CalendarClock, Printer, RefreshCw } from "lucide-react";
-import { useMemo } from "react";
+import { BookOpen, CalendarCheck2, CalendarClock, FlaskConical, Printer, RefreshCw } from "lucide-react";
+import { useMemo, useState } from "react";
+import { LabLessonPlan } from "./LabLessonPlan";
+import { theoryTopics } from "@/lib/lab-syllabus";
 import { coveredDates, generateLessonPlanDates, lessonPlan, type TopicPlan } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
 import { type Course, type WorkspaceState } from "@/lib/store";
@@ -17,18 +19,42 @@ import { primaryBtn, secondaryBtn } from "./ui";
 export const fmtDay = (iso?: string) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) : "";
 
-const STATUS: Record<TopicPlan["status"], { label: string; cls: string }> = {
+export const STATUS: Record<TopicPlan["status"], { label: string; cls: string }> = {
   "not started": { label: "Not started", cls: "bg-mist text-muted dark:bg-dark-bg" },
   "in progress": { label: "In progress", cls: "bg-butter-tint text-ink" },
   completed: { label: "Completed", cls: "bg-sage-tint text-deep-sage" },
   extended: { label: "Extended", cls: "bg-peach-tint text-ink" },
 };
 
+/** Lesson plans of a course: Theory (lectures) and Laboratory (the lab classes of each group). */
 export function LessonPlanPanel({ course, state, onUpdateState }: { course: Course; state: WorkspaceState; onUpdateState: (next: WorkspaceState) => void }) {
+  const [kind, setKind] = useState<"theory" | "lab">("theory");
+  return (
+    <div className="space-y-6">
+      <div role="tablist" aria-label="Lesson plan" className="flex w-fit rounded-xl bg-mist p-1 text-xs font-bold dark:bg-dark-bg">
+        {([["theory", "Theory lesson plan", BookOpen], ["lab", "Laboratory lesson plan", FlaskConical]] as const).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={kind === id}
+            onClick={() => setKind(id)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${kind === id ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"}`}
+          >
+            <Icon className="h-3.5 w-3.5" /> {label}
+          </button>
+        ))}
+      </div>
+      {kind === "lab" ? <LabLessonPlan course={course} state={state} /> : <TheoryLessonPlan course={course} state={state} onUpdateState={onUpdateState} />}
+    </div>
+  );
+}
+
+function TheoryLessonPlan({ course, state, onUpdateState }: { course: Course; state: WorkspaceState; onUpdateState: (next: WorkspaceState) => void }) {
   const semester = state.semesters.find((s) => s.id === course.semesterId);
   const start = semester?.commencementDate ?? "";
   const materialCounts = materialCountByTopic(state, course.id);
-  const courseTopics = useMemo(() => state.topics.filter((t) => t.courseId === course.id).sort((a, b) => a.sortOrder - b.sortOrder), [state.topics, course.id]);
+  const courseTopics = useMemo(() => theoryTopics(state, course.id), [state, course.id]);
   const sessions = useMemo(() => state.attendanceSessions.filter((s) => s.courseId === course.id && !s.labGroupLabel), [state.attendanceSessions, course.id]);
   const plan = useMemo(() => lessonPlan(courseTopics, sessions, course.weeklySchedule, start), [courseTopics, sessions, course.weeklySchedule, start]);
   const courseCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
