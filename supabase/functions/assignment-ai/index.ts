@@ -16,7 +16,8 @@
 //
 // Privacy (AI-6): only teaching material and answer text are sent. Students' names, rolls and e-mails
 // never reach this function: answers go as numbered items.
-// Secrets (Supabase -> Edge Functions -> Secrets): GEMINI_API_KEY and/or GROQ_API_KEY; optional
+// Secrets (Supabase -> Edge Functions -> Secrets): GEMINI_API_KEY and/or GROQ_API_KEY, ANTHROPIC_API_KEY (only used when Wingfold
+// Control routes an operation to Claude), CONTROL_SUPABASE_URL and CONTROL_SERVICE_ROLE_KEY (the same two as access-check); optional
 // GEMINI_MODEL, GROQ_MODEL (the same ones as ca-questions). Every call is recorded in public.ai_usage.
 //
 // The part above the "Deno only" line is plain TypeScript and is also run by the app's unit tests.
@@ -428,6 +429,7 @@ interface Ctx {
   auth: string;
   courseId: string;
   usage: Usage[];
+  route: RouteStep[];
 }
 
 async function rest<T>(c: Ctx, path: string, init: RequestInit = {}): Promise<T> {
@@ -455,8 +457,130 @@ async function logUsage(c: Ctx, task: string, u: Usage) {
   }
 }
 
+// ==== BEGIN control-gate ====
+// Shared by every AI function (assignment-ai, ca-questions, class-notes). The block between the BEGIN and END lines is
+// copied into each file, because each function is one self-contained file; tests/unit/control-gate.test.ts keeps the copies equal.
+// It asks Wingfold Control which AIs to use for an operation, charges the credits, and later logs the cost or refunds a failure.
+// If Control is not set up or cannot be reached, it answers "free AIs, no charge": Claude is never used without Control's say-so.
+
+export type AiProvider = "gemini" | "groq" | "claude";
+export interface RouteStep { provider: AiProvider; model?: string }
+export const FREE_ROUTE: RouteStep[] = [{ provider: "gemini" }, { provider: "groq" }];
+
+/** Keeps only well-formed steps (at most four); an empty answer means "use the free route". */
+export function cleanRoute(v: unknown): RouteStep[] {
+  if (!Array.isArray(v)) return [];
+  const out: RouteStep[] = [];
+  for (const s of v.slice(0, 4)) {
+    const o = (s ?? {}) as { provider?: unknown; model?: unknown };
+    if (o.provider !== "gemini" && o.provider !== "groq" && o.provider !== "claude") continue;
+    const model = typeof o.model === "string" && /^[A-Za-z0-9._/:-]{1,80}$/.test(o.model) ? o.model : undefined;
+    out.push(model ? { provider: o.provider, model } : { provider: o.provider });
+  }
+  return out;
+}
+
+/** The next midnight in Pacific time (when Gemini's daily free limit resets). */
+export function nextPacificMidnight(now: Date): Date {
+  const la = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" });
+  let d = new Date(Math.ceil(now.getTime() / 3600000) * 3600000);
+  for (let i = 0; i < 26 && Number(la.format(d)) !== 0; i++) d = new Date(d.getTime() + 3600000);
+  return d;
+}
+
+/** The message a person sees when the free AIs are at their limit. */
+export function busyText(retryAfterSeconds: number | undefined, daily: boolean, now: Date = new Date()): string {
+  const lead = "The free AI is very busy right now because many people are using it.";
+  if (daily || (retryAfterSeconds ?? 0) > 600) {
+    const t = nextPacificMidnight(now).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+    return `${lead} The daily free allowance renews at about ${t} (India time). Please try again after that.`;
+  }
+  const mins = Math.max(1, Math.ceil((retryAfterSeconds ?? 60) / 60));
+  return `${lead} Please try again in about ${mins} minute${mins === 1 ? "" : "s"}.`;
+}
+
+export type Gate =
+  | { ok: true; steps: RouteStep[]; idem: string; email: string; task: string; tier: string; metered: boolean }
+  | { ok: false; error: "no_credits" | "not_entitled"; message: string; needed?: number; balance?: number };
+
+const gateEnv = (k: string): string => (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env.get(k) ?? "";
+
+/** The e-mail of the signed-in person (from their own token). */
+export async function gateUser(supabaseUrl: string, anon: string, auth: string): Promise<string> {
+  try {
+    const r = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anon, Authorization: auth }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return "";
+    const u = await r.json();
+    return typeof u?.email === "string" ? u.email.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
+async function control(fn: string, args: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const url = gateEnv("CONTROL_SUPABASE_URL").replace(/\/+$/, "");
+  const key = gateEnv("CONTROL_SERVICE_ROLE_KEY");
+  if (!url || !key) return null;
+  try {
+    const r = await fetch(`${url}/rest/v1/rpc/${fn}`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && typeof j === "object" ? (j as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Charges the credits for one operation and returns the AIs to try. `units` scales the price (e.g. batches of answers). */
+export async function gateBegin(email: string, task: string, units: number): Promise<Gate> {
+  const idem = `${task}-${crypto.randomUUID()}`;
+  const free: Gate = { ok: true, steps: FREE_ROUTE, idem, email, task, tier: "free", metered: false };
+  if (!email) return free;
+  const r = await control("edu_ai_begin", { p_email: email, p_task: task, p_idem: idem, p_units: Math.max(1, Math.min(50, Math.round(units) || 1)) });
+  if (!r) return free;
+  if (r.ok === true) {
+    const steps = cleanRoute(r.steps);
+    return { ok: true, steps: steps.length ? steps : FREE_ROUTE, idem, email, task, tier: String(r.tier ?? "free"), metered: true };
+  }
+  if (r.error === "insufficient") {
+    const needed = Number(r.needed) || undefined;
+    const balance = Number((r.balance as { total?: unknown } | undefined)?.total);
+    return { ok: false, error: "no_credits", needed, balance: Number.isFinite(balance) ? balance : undefined,
+      message: `You do not have enough AI credits for this${needed ? ` (it needs ${needed})` : ""}. Buy more credits, or wait for your monthly credits to renew.` };
+  }
+  if (r.error === "not_entitled") return { ok: false, error: "not_entitled", message: "Your plan does not allow this right now. Please contact Wingfold Edu support." };
+  return free;                                    // unknown task, unknown customer or no route: free AIs, no charge
+}
+
+/** Logs what the AI calls cost and, when the operation failed, gives the credits back. Never throws. */
+export async function gateEnd(g: Gate, ok: boolean, usage: { provider: string; model: string; input: number; cached: number; output: number }[]): Promise<void> {
+  if (!g.ok || !g.metered) return;
+  await control("edu_ai_end", { p_email: g.email, p_task: g.task, p_idem: g.idem, p_ok: ok, p_usage: usage, p_tier: g.tier });
+}
+
+/** Claude (Anthropic Messages API). */
+export async function callClaudeApi(key: string, model: string, system: string, user: string, maxTokens = 8000): Promise<{ text: string; input: number; cached: number; output: number; status: number; body: string; retryAfter: number }> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0.3, system, messages: [{ role: "user", content: user }] }),
+  });
+  const retryAfter = Number(res.headers.get("retry-after")) || 30;
+  if (!res.ok) return { text: "", input: 0, cached: 0, output: 0, status: res.status, body: (await res.text()).slice(0, 300), retryAfter };
+  const d = await res.json();
+  const u = d?.usage ?? {};
+  const text = Array.isArray(d?.content) ? d.content.map((x: { text?: string }) => x.text ?? "").join("") : "";
+  return { text, input: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), cached: u.cache_read_input_tokens ?? 0, output: u.output_tokens ?? 0, status: 200, body: "", retryAfter };
+}
+// ==== END control-gate ====
+
 class AiError extends Error {
-  constructor(public code: string, message: string, public retryAfter?: number) {
+  constructor(public code: string, message: string, public retryAfter?: number, public daily = false) {
     super(message);
   }
 }
@@ -479,7 +603,7 @@ async function callGemini(key: string, model: string, p: Prompt): Promise<{ text
   });
   if (!res.ok) {
     const body = await res.text();
-    if (res.status === 429) throw new AiError("rate_limited", `Gemini 429: ${body.slice(0, 300)}`, 30);
+    if (res.status === 429) throw new AiError("rate_limited", `Gemini 429: ${body.slice(0, 300)}`, 30, /PerDay/i.test(body));
     throw new AiError("ai_failed", `Gemini ${res.status}: ${body.slice(0, 300)}`);
   }
   const d = await res.json();
@@ -501,7 +625,11 @@ async function callGroq(key: string, model: string, p: Prompt): Promise<{ text: 
   });
   if (!res.ok) {
     const body = await res.text();
-    if (res.status === 429) throw new AiError("rate_limited", `Groq 429: ${body.slice(0, 300)}`, Math.min(65, Number(res.headers.get("retry-after")) || 30));
+    if (res.status === 429) {
+      const daily = /per day|\bTPD\b|\bRPD\b/i.test(body);
+      const wait = Number(res.headers.get("retry-after")) || 30;
+      throw new AiError("rate_limited", `Groq 429: ${body.slice(0, 300)}`, daily ? wait : Math.min(65, wait), daily);
+    }
     throw new AiError("ai_failed", `Groq ${res.status}: ${body.slice(0, 300)}`);
   }
   const d = await res.json();
@@ -512,33 +640,35 @@ async function callGroq(key: string, model: string, p: Prompt): Promise<{ text: 
   };
 }
 
-/** Gemini first, Groq if Gemini fails or is at its limit. */
+async function callClaude(key: string, model: string, p: Prompt): Promise<{ text: string; usage: Usage }> {
+  const r = await callClaudeApi(key, model, p.json ? `${p.system}\n\nReply with valid JSON only, with no other text.` : p.system, p.parts.join("\n\n"));
+  if (r.status === 429 || r.status === 529) throw new AiError("rate_limited", `Claude ${r.status}: ${r.body}`, Math.min(65, r.retryAfter));
+  if (r.status !== 200) throw new AiError("ai_failed", `Claude ${r.status}: ${r.body}`);
+  return { text: r.text, usage: { provider: "claude", model, input: r.input, cached: r.cached, output: r.output } };
+}
+
+/** The AIs that Wingfold Control chose for this operation, in order; the first that answers wins. */
 async function ask(c: Ctx, task: string, p: Prompt): Promise<string> {
-  const gk = Deno.env.get("GEMINI_API_KEY");
-  const qk = Deno.env.get("GROQ_API_KEY");
-  if (!gk && !qk) throw new AiError("ai_not_configured", "No GEMINI_API_KEY or GROQ_API_KEY secret.");
+  const keys: Record<AiProvider, string | undefined> = { gemini: Deno.env.get("GEMINI_API_KEY"), groq: Deno.env.get("GROQ_API_KEY"), claude: Deno.env.get("ANTHROPIC_API_KEY") };
+  const steps = c.route.filter((s) => keys[s.provider]);
+  if (!steps.length) throw new AiError("ai_not_configured", "No API key for the AIs chosen for this operation (GEMINI_API_KEY, GROQ_API_KEY or ANTHROPIC_API_KEY).");
   const errors: AiError[] = [];
-  const run = async (f: () => Promise<{ text: string; usage: Usage }>) => {
+  for (const s of steps) {
     try {
-      const r = await f();
+      const r =
+        s.provider === "gemini" ? await callGemini(keys.gemini!, s.model ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest", p)
+        : s.provider === "groq" ? await callGroq(keys.groq!, s.model ?? Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b", p)
+        : await callClaude(keys.claude!, s.model ?? "claude-haiku-5-5", p);
       c.usage.push(r.usage);
       await logUsage(c, task, r.usage);
       return r.text;
     } catch (e) {
       errors.push(e instanceof AiError ? e : new AiError("ai_failed", e instanceof Error ? e.message : String(e)));
-      return null;
     }
-  };
-  if (gk) {
-    const t = await run(() => callGemini(gk, Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest", p));
-    if (t !== null) return t;
   }
-  if (qk) {
-    const t = await run(() => callGroq(qk, Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b", p));
-    if (t !== null) return t;
-  }
-  const pick = errors.find((e) => e.code === "rate_limited") ?? errors[0];
-  throw new AiError(pick?.code ?? "ai_failed", errors.map((e) => e.message).join(" | ").slice(0, 600), pick?.retryAfter);
+  const limited = errors.filter((e) => e.code === "rate_limited");
+  const pick = limited[0] ?? errors[0];
+  throw new AiError(pick?.code ?? "ai_failed", errors.map((e) => e.message).join(" | ").slice(0, 600), pick?.retryAfter, limited.length > 0 && limited.every((e) => e.daily));
 }
 
 const MAX_SOURCE = 24000;
@@ -748,6 +878,17 @@ async function remedyRun(c: Ctx, b: Record<string, unknown>) {
   return { ok: true as const, remedies: ok.sort((a, b2) => a.i - b2.i), missing };
 }
 
+/** The operation name Control knows, for each request task. */
+export const CONTROL_TASK: Record<string, string> = {
+  generate: "asg_generate", model_answer: "asg_model", propose_marks: "asg_marks", remedy: "asg_remedy", qp_template: "qp_template", qp_paper: "qp_paper",
+};
+/** How many units of the operation's credit price a request is: marks per batch of answers, remedies per batch of students. */
+export function gateUnits(task: string, body: Record<string, unknown>): number {
+  if (task === "propose_marks") return Math.max(1, Math.ceil(Math.min(60, Array.isArray(body.answers) ? body.answers.length : 0) / MARKS_BATCH));
+  if (task === "remedy") return Math.max(1, Math.ceil((Array.isArray(body.students) ? body.students.length : 0) / REMEDY_BATCH));
+  return 1;
+}
+
 function summarise(u: Usage[]) {
   return u.reduce((a, x) => ({ calls: a.calls + 1, input: a.input + x.input, cached: a.cached + x.cached, output: a.output + x.output }), { calls: 0, input: 0, cached: 0, output: 0 });
 }
@@ -767,13 +908,18 @@ async function handler(req: Request): Promise<Response> {
   }
   const courseId = String(body.courseId ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(courseId)) return json({ ok: false, error: "bad_request" }, 400);
-  const c: Ctx = { url, anon, auth, courseId, usage: [] };
+  const c: Ctx = { url, anon, auth, courseId, usage: [], route: FREE_ROUTE };
   try {
     const mine = await rest<boolean>(c, "rpc/is_course_teacher", { method: "POST", body: JSON.stringify({ p_course: courseId }) });
     if (mine !== true) return json({ ok: false, error: "teachers_only" }, 403);
   } catch {
     return json({ ok: false, error: "teachers_only" }, 403);
   }
+  const ctask = typeof body.task === "string" ? CONTROL_TASK[body.task] : undefined;
+  if (!ctask) return json({ ok: false, error: "bad_request" }, 400);
+  const gate = await gateBegin(await gateUser(url, anon, auth), ctask, gateUnits(String(body.task), body));
+  if (!gate.ok) return json({ ok: false, error: gate.error, message: gate.message, needed: gate.needed, balance: gate.balance }, 402);
+  c.route = gate.steps;
   try {
     const r =
       body.task === "generate" ? await generateTaskRun(c, body)
@@ -783,11 +929,16 @@ async function handler(req: Request): Promise<Response> {
       : body.task === "qp_template" ? await qpTemplateRun(c, body)
       : body.task === "qp_paper" ? await qpPaperRun(c, body)
       : { ok: false as const, error: "bad_request" };
+    await gateEnd(gate, r.ok, c.usage);
     return json({ ...r, usage: summarise(c.usage) }, r.ok ? 200 : r.error === "bad_request" ? 400 : 422);
   } catch (e) {
-    const code = e instanceof AiError ? e.code : "ai_failed";
+    await gateEnd(gate, false, c.usage);
+    const ai = e instanceof AiError ? e : null;
+    let code = ai ? ai.code : "ai_failed";
     const status = code === "ai_not_configured" ? 503 : code === "rate_limited" ? 429 : 502;
-    return json({ ok: false, error: code, retryAfter: e instanceof AiError ? e.retryAfter : undefined, detail: (e instanceof Error ? e.message : String(e)).slice(0, 600), usage: summarise(c.usage) }, status);
+    const busy = code === "rate_limited" && (ai?.daily || (ai?.retryAfter ?? 0) > 120);
+    if (busy) code = "ai_busy";
+    return json({ ok: false, error: code, message: code === "ai_busy" || code === "rate_limited" ? busyText(ai?.retryAfter, ai?.daily ?? false) : undefined, retryAfter: ai?.retryAfter, detail: (e instanceof Error ? e.message : String(e)).slice(0, 600), usage: summarise(c.usage) }, status);
   }
 }
 

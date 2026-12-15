@@ -12,6 +12,9 @@ export const AI_MESSAGES: Record<string, string> = {
   unauthorised: "Please sign in again.",
   no_material: "Give the AI something to work from: choose a topic that has notes, paste text, or read a PDF.",
   no_outcomes: "Add the course's COs (Syllabus) first.",
+  ai_busy: "The free AI is very busy right now because many people are using it. Please try again a little later.",
+  no_credits: "You do not have enough AI credits for this. Buy more credits, or wait for your monthly credits to renew.",
+  not_entitled: "Your plan does not allow this right now. Please contact Wingfold Edu support.",
   rate_limited: "The free AI allows only a few requests a minute. Try again shortly.",
   ai_failed: "The AI service did not answer. Try again later, or do it by hand.",
   timeout: "The AI took too long to answer. Try again with fewer questions or answers at a time.",
@@ -21,9 +24,12 @@ export const AI_MESSAGES: Record<string, string> = {
   text_too_short: "There is too little text in that file to read a format from. For a scanned paper, run OCR first or choose a text-based PDF or a Word file.",
 };
 
+/** Codes whose message is written by the server (Wingfold Control knows the credits and the time to wait). */
+const OWN_WORDS = ["ai_busy", "no_credits", "not_entitled"];
+
 export class AssignmentAiError extends Error {
   constructor(public code: string, detail = "") {
-    super([AI_MESSAGES[code] ?? "The AI could not do that.", detail && !["rate_limited", "offline", "function_unreachable"].includes(code) ? `Details: ${detail}` : ""].filter(Boolean).join(" "));
+    super(OWN_WORDS.includes(code) && detail ? detail : [AI_MESSAGES[code] ?? "The AI could not do that.", detail && !["rate_limited", "offline", "function_unreachable"].includes(code) ? `Details: ${detail}` : ""].filter(Boolean).join(" "));
   }
 }
 
@@ -32,7 +38,7 @@ export async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new AssignmentAiError("offline");
   const { data, error } = await supabase.functions.invoke("assignment-ai", { body });
   if (error) {
-    let payload: { error?: string; detail?: string } = {};
+    let payload: { error?: string; detail?: string; message?: string } = {};
     let status = 0;
     try {
       const ctx = (error as { context?: Response }).context;
@@ -45,7 +51,7 @@ export async function call<T>(body: Record<string, unknown>): Promise<T> {
     if (!code && (status === 404 || /failed to send a request/i.test(error.message))) code = "function_unreachable";
     if (!code && [502, 504, 546].includes(status)) code = "timeout";
     if (code === "no_material" || code === "no_outcomes") throw new AssignmentAiError(code);
-    throw new AssignmentAiError(code || "ai_failed", (payload.detail ?? (code ? "" : error.message)).slice(0, 300));
+    throw new AssignmentAiError(code || "ai_failed", (OWN_WORDS.includes(code) ? payload.message ?? "" : payload.detail ?? (code ? "" : error.message)).slice(0, 400));
   }
   return data as T;
 }

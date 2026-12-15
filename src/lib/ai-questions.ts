@@ -85,6 +85,9 @@ export const MESSAGES = {
   no_cos: "Add the course's COs (Syllabus) before generating questions.",
   video_needs_gemini: "YouTube videos can only be read with a Gemini key.",
   video_unreadable: "Gemini could not open the YouTube video. It must be Public (not Unlisted or Private) and not age-restricted.",
+  ai_busy: "The free AI is very busy right now because many people are using it. Please try again a little later.",
+  no_credits: "You do not have enough AI credits for this. Buy more credits, or wait for your monthly credits to renew.",
+  not_entitled: "Your plan does not allow this right now. Please contact Wingfold Edu support.",
   rate_limited: "The free AI allows only a few requests a minute.",
   daily_limit: "The free AI's daily limit has been reached. Try again after 1:30 pm IST (midnight Pacific time), or add questions by hand.",
   ai_failed: "The free AI service did not answer. Try again later, or add questions by hand.",
@@ -105,9 +108,11 @@ export class AiError extends Error {
     public retryAfter?: number
   ) {
     super(
-      [message(code) ?? "AI question generation failed.", detail && !["rate_limited", "offline", "function_unreachable", "missing_tables"].includes(code) ? `Details: ${detail}` : ""]
-        .filter(Boolean)
-        .join(" ")
+      ["ai_busy", "no_credits", "not_entitled"].includes(code) && detail
+        ? detail
+        : [message(code) ?? "AI question generation failed.", detail && !["rate_limited", "offline", "function_unreachable", "missing_tables"].includes(code) ? `Details: ${detail}` : ""]
+            .filter(Boolean)
+            .join(" ")
     );
   }
 }
@@ -117,7 +122,7 @@ async function invoke<T>(body: Record<string, unknown>): Promise<T & { usage?: U
   if (!supabase) throw new AiError("offline", "");
   const { data, error } = await supabase.functions.invoke("ca-questions", { body });
   if (error) {
-    let payload: { error?: string; detail?: string; retryAfter?: number } = {};
+    let payload: { error?: string; detail?: string; message?: string; retryAfter?: number } = {};
     let status = 0;
     try {
       const ctx = (error as { context?: Response }).context;
@@ -132,7 +137,7 @@ async function invoke<T>(body: Record<string, unknown>): Promise<T & { usage?: U
     if (/relation .*(topic_notes|ai_result_cache|ai_usage)|42P01/i.test(payload.detail ?? "")) code = "missing_tables";
     // A 422 carries a useful answer (for example which topics still need notes): hand it back.
     if (code === "notes_needed" || code === "no_material" || code === "no_readable_material") return payload as unknown as T & { usage?: Usage };
-    throw new AiError(code || "ai_failed", (payload.detail ?? (code ? "" : error.message)).slice(0, 400), payload.retryAfter);
+    throw new AiError(code || "ai_failed", (["ai_busy", "no_credits", "not_entitled"].includes(code) ? payload.message ?? "" : payload.detail ?? (code ? "" : error.message)).slice(0, 400), payload.retryAfter);
   }
   return data as T & { usage?: Usage };
 }

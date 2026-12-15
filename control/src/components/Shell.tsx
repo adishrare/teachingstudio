@@ -2,13 +2,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import { BarChart3, ClipboardList, CreditCard, LogOut, Menu, Settings, ShieldCheck, Users, Layers } from "lucide-react";
+import { BarChart3, ClipboardList, CreditCard, LogOut, Menu, Settings, ShieldCheck, Users, Layers, Sparkles, Star } from "lucide-react";
 import type { Me } from "./AuthGate";
 
 const NAV = [
   { href: "/dashboard/", label: "Dashboard", icon: BarChart3 },
   { href: "/customers/", label: "Customers", icon: Users },
   { href: "/plans/", label: "Plans", icon: Layers },
+  { href: "/promoted/", label: "Promoted users", icon: Star },
+  { href: "/ai/", label: "AI and costs", icon: Sparkles },
   { href: "/payments/", label: "Payments", icon: CreditCard },
   { href: "/staff/", label: "Staff", icon: ShieldCheck },
   { href: "/audit/", label: "Audit log", icon: ClipboardList },

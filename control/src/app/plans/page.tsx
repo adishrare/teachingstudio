@@ -21,7 +21,7 @@ export default function Plans() {
   const summary = (p: Plan) => {
     const l = Object.entries(p.limits).map(([k, v]) => `${label.get(k)?.label ?? k}: ${v === null ? "unlimited" : v}`);
     const f = Object.entries(p.features).filter(([, v]) => v).map(([k]) => label.get(k)?.label ?? k);
-    const c = [p.monthly_credits ? `${p.monthly_credits} AI credits a month` : "", p.signup_credits ? `${p.signup_credits} free AI credits once` : ""].filter(Boolean);
+    const c = [p.monthly_credits ? `${p.monthly_credits} AI credits a month` : "", p.signup_credits ? `${p.signup_credits} free AI credits once` : "", p.ai_tier === "free" ? "free AIs only" : `Claude (${p.ai_tier})`].filter(Boolean);
     return [...l, ...f, ...c].join(" · ") || "Nothing switched on yet";
   };
   return (
@@ -51,7 +51,7 @@ export default function Plans() {
 }
 
 function PlanForm({ plan, keys, onClose, onDone }: { plan: Plan | null; keys: EntitlementKey[]; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ code: plan?.code ?? "", name: plan?.name ?? "", description: plan?.description ?? "", audience: plan?.audience ?? "any", billing: plan?.billing ?? "monthly", price: plan ? String(plan.price_minor / 100) : "0", currency: plan?.currency ?? "INR", trial: String(plan?.trial_days ?? 0), store: plan?.store_product_id ?? "", draft: plan?.is_draft ?? true, active: plan?.active ?? true, monthly: String(plan?.monthly_credits ?? 0), signup: String(plan?.signup_credits ?? 0) });
+  const [f, setF] = useState({ code: plan?.code ?? "", name: plan?.name ?? "", description: plan?.description ?? "", audience: plan?.audience ?? "any", billing: plan?.billing ?? "monthly", price: plan ? String(plan.price_minor / 100) : "0", currency: plan?.currency ?? "INR", trial: String(plan?.trial_days ?? 0), store: plan?.store_product_id ?? "", draft: plan?.is_draft ?? true, active: plan?.active ?? true, monthly: String(plan?.monthly_credits ?? 0), signup: String(plan?.signup_credits ?? 0), aiTier: plan?.ai_tier ?? "free", buyClaude: plan?.purchased_uses_claude ?? true });
   const [lim, setLim] = useState(plan?.limits ?? {});
   const [fea, setFea] = useState(plan?.features ?? {});
   const { busy, error, run, setError } = useAction();
@@ -67,6 +67,7 @@ function PlanForm({ plan, keys, onClose, onDone }: { plan: Plan | null; keys: En
         if (await run(async () => {
           const r = (await api.planSave({ id: plan?.id ?? null, code: f.code, name: f.name, description: f.description, audience: f.audience, billing: f.billing, price_minor: price, currency: f.currency, trial_days: Number(f.trial || 0), limits: lim, features: fea, store_product_id: f.store, is_draft: f.draft, active: f.active })) as { id?: string };
           await api.planCredits(plan?.id ?? r.id ?? "", monthly, signup);
+          await api.planAi(plan?.id ?? r.id ?? "", f.aiTier, f.buyClaude);
         })) onDone();
       }}>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -83,6 +84,10 @@ function PlanForm({ plan, keys, onClose, onDone }: { plan: Plan | null; keys: En
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="AI credits each month" hint="Used first. Unused credits do not carry over to the next month."><input type="number" min={0} className={inputCls} value={f.monthly} onChange={(e) => set("monthly", e.target.value)} /></Field>
           <Field label="Free AI credits, given once" hint="Given the first time a customer on this plan signs in."><input type="number" min={0} className={inputCls} value={f.signup} onChange={(e) => set("signup", e.target.value)} /></Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Which AIs serve this plan" hint="Free: Gemini and Groq only, never Claude. Basic and Pro: Claude first, the free AIs only as a back-up. The routes themselves are set on the AI and costs page."><select className={inputCls} value={f.aiTier} onChange={(e) => set("aiTier", e.target.value)}><option value="free">Free AIs only</option><option value="basic">Claude, basic routes</option><option value="pro">Claude, pro routes</option></select></Field>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm font-bold"><input type="checkbox" checked={f.buyClaude} disabled={f.aiTier !== "free"} onChange={(e) => set("buyClaude", e.target.checked)} /> Credits bought on this plan use Claude</label>
         </div>
         <EntitlementEditor keys={keys} limits={lim} features={fea} onChange={(l, ff) => { setLim(l); setFea(ff); }} />
         <div className="flex flex-wrap gap-4 text-sm font-bold">
