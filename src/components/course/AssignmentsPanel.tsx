@@ -19,6 +19,9 @@ import { MathText } from "@/components/MathText";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { getSupabaseClient } from "@/lib/supabase";
 import { refreshSubmissions } from "@/lib/assignment-sync";
+import { AssignmentAiError, draftModelAnswer, generateQuestions, mergeProposals, proposeMarks, toAssignmentQuestions } from "@/lib/assignment-ai";
+import { topicChoices } from "@/lib/ai-questions";
+import { detectFamily, extractMaterialText } from "@/lib/materials";
 import {
   cleanText,
   createId,
@@ -72,6 +75,15 @@ export function AssignmentsPanel({
   const stateRef = useRef(state);
   stateRef.current = state;
   const [refreshing, setRefreshing] = useState(false);
+  // AI helpers (AS-3, AS-5, AS-8, AS-27): everything they give is a proposal.
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiTopics, setAiTopics] = useState<string[]>([]);
+  const [aiText, setAiText] = useState("");
+  const [aiCount, setAiCount] = useState("5");
+  const [aiMax, setAiMax] = useState("6");
+  const [aiMarks, setAiMarks] = useState("");
+  const [aiBusy, setAiBusy] = useState("");
+  const [aiNote, setAiNote] = useState("");
   const courseAsgIds = state.assignments.filter((a) => a.courseId === course.id && a.state !== "draft").map((a) => a.id).join(",");
   /** Closes assignments past their deadline and brings in the students' answers (AS-21, AS-24). */
   async function refresh() {
@@ -291,6 +303,104 @@ export function AssignmentsPanel({
       ? state.assignmentEvaluations.map((e) => (e.submissionId === submissionId ? ev : e))
       : [...state.assignmentEvaluations, ev];
     onUpdateState({ ...state, assignmentEvaluations: nextEvals });
+  }
+
+
+  const aiFail = (e: unknown) => setBanner({ type: "err", text: e instanceof AssignmentAiError ? e.message : "The AI could not do that." });
+
+  /** AS-3: the text of an uploaded PDF (or slides, Word file) becomes the AI's material. */
+  async function handleAiFile(file: File | undefined) {
+    if (!file) return;
+    setAiBusy("Reading the file…");
+    try {
+      const family = await detectFamily(file);
+      if (!family) throw new Error("This file type cannot be read. Use a PDF, slides or a Word file.");
+      const ex = await extractMaterialText(file, family);
+      const text = ex.pages.join("\n\n").trim();
+      if (!text) throw new Error(ex.note || "No readable text was found in this file.");
+      setAiText((t) => `${t ? `${t}\n\n` : ""}${text}`.slice(0, 24000));
+      setAiNote(`Read ${ex.pages.length} page${ex.pages.length === 1 ? "" : "s"} of “${file.name}”${text.length > 24000 ? " (the first part is used)" : ""}.`);
+    } catch (e) {
+      setBanner({ type: "err", text: e instanceof Error ? e.message : "The file could not be read." });
+    } finally {
+      setAiBusy("");
+    }
+  }
+
+  /** AS-5: proposed questions are added to the list; the teacher removes or edits what they do not want. */
+  async function handleAiGenerate() {
+    setBanner(null);
+    setAiBusy("Writing questions…");
+    try {
+      const r = await generateQuestions({
+        courseId: course.id,
+        topicIds: aiTopics,
+        sourceText: aiText,
+        count: Math.max(1, Math.min(15, Number(aiCount) || 5)),
+        maxLevel: Math.max(1, Math.min(6, Number(aiMax) || 6)),
+        marksEach: Number(aiMarks) > 0 ? Number(aiMarks) : undefined,
+        avoid: draftQs.map((q) => q.prompt.split(/\s+/).slice(0, 8).join(" ")),
+      });
+      const added = toAssignmentQuestions(r.items, courseCos);
+      setDraftQs((prev) => [...prev, ...added]);
+      setBanner({
+        type: added.length ? "ok" : "err",
+        text: added.length
+          ? `${added.length} question${added.length === 1 ? "" : "s"} proposed by the AI were added to the list below. Read each one, edit or remove it, and check its model answer.${r.shortBy ? ` ${r.shortBy} could not be made to pass the checks.` : ""}`
+          : `The AI's questions did not pass the checks${r.failed[0] ? `: ${r.failed[0]}` : ""}. Try again.`,
+      });
+    } catch (e) {
+      aiFail(e);
+    } finally {
+      setAiBusy("");
+    }
+  }
+
+  /** AS-8: a drafted model answer fills the box; the teacher edits it. */
+  async function handleAiModelAnswer() {
+    if (qPrompt.trim().length < 10) {
+      setBanner({ type: "err", text: "Write the question first." });
+      return;
+    }
+    setBanner(null);
+    setAiBusy("Drafting model answer…");
+    try {
+      setQModelAns(await draftModelAnswer({ courseId: course.id, prompt: qPrompt, marks: qMarks, bl: qBl, topicIds: aiTopics, sourceText: aiText }));
+    } catch (e) {
+      aiFail(e);
+    } finally {
+      setAiBusy("");
+    }
+  }
+
+  /** AS-27: the AI proposes marks for every unmarked answer to one question; nothing is accepted for the teacher. */
+  async function handleAiMarks(a: AssignmentRecord, q: AssignmentQuestion) {
+    setBanner(null);
+    const subs = state.assignmentSubmissions.filter(
+      (x) => x.assignmentId === a.id && x.questionId === q.id && FINAL.includes(x.status) && !state.assignmentEvaluations.some((e) => e.submissionId === x.id && e.acceptedAt)
+    );
+    if (!subs.length) {
+      setBanner({ type: "err", text: "Every submitted answer to this question already has an accepted mark." });
+      return;
+    }
+    setAiBusy(`Proposing marks for ${subs.length} answer${subs.length === 1 ? "" : "s"}…`);
+    try {
+      const r = await proposeMarks({
+        courseId: course.id,
+        question: { prompt: q.prompt, modelAnswer: q.modelAnswer, marks: q.marks },
+        answers: subs.map((x, i) => ({ i, text: x.answerText })),
+      });
+      const m = mergeProposals(state.assignmentEvaluations, subs, r.marks);
+      onUpdateState({ ...state, assignmentEvaluations: m.next });
+      setBanner({
+        type: "ok",
+        text: `The AI proposed marks for ${m.applied} answer${m.applied === 1 ? "" : "s"}${r.missing.length ? ` (${r.missing.length} left for you)` : ""}. Open each answer to read it and accept or change the mark: nothing counts until you accept it.`,
+      });
+    } catch (e) {
+      aiFail(e);
+    } finally {
+      setAiBusy("");
+    }
   }
 
   const FINAL = ["submitted", "late"];
@@ -575,6 +685,50 @@ export function AssignmentsPanel({
             </ol>
           )}
 
+          <div className={`rounded-xl border border-mist p-4 text-xs space-y-3 dark:border-dark-bg ${editLocked ? "hidden" : ""}`}>
+            <button type="button" onClick={() => setAiOpen((v) => !v)} aria-expanded={aiOpen} className="font-bold underline">
+              {aiOpen ? "Hide AI question writer" : "Write questions with AI (from topics, text or a PDF)"}
+            </button>
+            {aiOpen && (
+              <div className="space-y-3">
+                <p className="text-muted">The AI proposes questions with CO, Bloom’s level, marks and a model answer, using only the material you give it. You review every one before releasing.</p>
+                {(() => {
+                  const topics = topicChoices(state, course.id).filter((t) => t.hasNotes);
+                  return topics.length ? (
+                    <fieldset className="space-y-1">
+                      <legend className="font-bold">Topics with notes</legend>
+                      {topics.map((t) => (
+                        <label key={t.id} className="mr-4 inline-flex items-center gap-1.5">
+                          <input type="checkbox" checked={aiTopics.includes(t.id)} onChange={(e) => setAiTopics((p) => (e.target.checked ? [...p, t.id] : p.filter((x) => x !== t.id)))} /> {t.title}
+                        </label>
+                      ))}
+                    </fieldset>
+                  ) : (
+                    <p className="text-muted">No topic has notes yet (they are made in Continuous Assessment → Choose topics). Paste text or read a PDF instead.</p>
+                  );
+                })()}
+                <label className="block">
+                  <span className="font-bold">Text to use (optional)</span>
+                  <textarea rows={3} value={aiText} onChange={(e) => setAiText(e.target.value.slice(0, 24000))} placeholder="Paste lecture notes or a passage here…" className="mt-1 w-full rounded-lg bg-white p-2.5 dark:bg-dark-card" />
+                </label>
+                <label className="block">
+                  <span className="font-bold">…or read a file </span>
+                  <input type="file" accept=".pdf,.pptx,.docx,application/pdf" aria-label="Read a PDF, slides or Word file" onChange={(e) => { void handleAiFile(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                {aiNote && <p className="text-muted">{aiNote}</p>}
+                <div className="flex flex-wrap items-end gap-3">
+                  <label>How many <input type="number" min={1} max={15} value={aiCount} onChange={(e) => setAiCount(e.target.value)} className="ml-1 w-16 rounded-lg bg-white px-2 py-1 dark:bg-dark-card" /></label>
+                  <label>Highest level <input type="number" min={1} max={6} value={aiMax} onChange={(e) => setAiMax(e.target.value)} className="ml-1 w-16 rounded-lg bg-white px-2 py-1 dark:bg-dark-card" /></label>
+                  <label>Marks each (optional) <input type="number" min={1} max={20} value={aiMarks} onChange={(e) => setAiMarks(e.target.value)} className="ml-1 w-16 rounded-lg bg-white px-2 py-1 dark:bg-dark-card" /></label>
+                  <button type="button" disabled={Boolean(aiBusy) || (aiTopics.length === 0 && aiText.trim().length < 80)} onClick={() => void handleAiGenerate()} className="rounded-lg bg-slate px-3 py-1.5 font-bold text-white disabled:opacity-40">
+                    Write questions
+                  </button>
+                </div>
+                {aiBusy && <p role="status" className="font-bold text-slate">{aiBusy}</p>}
+              </div>
+            )}
+          </div>
+
           <div className={`rounded-xl bg-mist/50 p-4 dark:bg-dark-bg space-y-3 ${editLocked ? "hidden" : ""}`}>
             <p className="text-xs font-bold">Add Question (LaTeX supported, BL4–BL6 require model answer)</p>
             <textarea rows={2} placeholder="Question prompt..." value={qPrompt} onChange={(e) => setQPrompt(e.target.value)} className="w-full rounded-lg bg-white p-2.5 text-xs dark:bg-dark-card" />
@@ -605,6 +759,9 @@ export function AssignmentsPanel({
               <input type="number" min={1} value={qMarks} onChange={(e) => setQMarks(Number(e.target.value))} className="rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-dark-card" />
             </div>
             <textarea rows={2} placeholder="Model answer / marking scheme (required for BL4–BL6)..." value={qModelAns} onChange={(e) => setQModelAns(e.target.value)} className="w-full rounded-lg bg-white p-2.5 text-xs dark:bg-dark-card" />
+            <button type="button" disabled={Boolean(aiBusy)} onClick={() => void handleAiModelAnswer()} className="text-xs font-bold underline disabled:opacity-40">
+              Draft a model answer with AI
+            </button>
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-muted">
                 Blueprint: {draftBlueprint.totalMarks}m · LOCQ {draftBlueprint.byBand.LOCQ.pct}% (cap 40%)
@@ -646,6 +803,7 @@ export function AssignmentsPanel({
             </button>
           </div>
 
+          {aiBusy && <p role="status" className="text-xs font-bold text-slate">{aiBusy}</p>}
           <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
             <table className="w-full text-left text-xs">
               <thead className="bg-mist text-[11px] uppercase text-muted dark:bg-dark-bg">
@@ -654,6 +812,11 @@ export function AssignmentsPanel({
                   {activeAssignment.questions.map((q, idx) => (
                     <th key={q.id} className="px-3 py-2.5">
                       Q{idx + 1} ({q.marks}m)
+                      {activeAssignment.state !== "results_published" && (
+                        <button type="button" disabled={Boolean(aiBusy)} onClick={() => void handleAiMarks(activeAssignment, q)} className="ml-2 normal-case font-bold underline disabled:opacity-40">
+                          Propose marks (AI)
+                        </button>
+                      )}
                     </th>
                   ))}
                 </tr>
@@ -685,7 +848,7 @@ export function AssignmentsPanel({
                                   : "bg-sky-tint text-slate"
                               }`}
                             >
-                              {ev?.acceptedAt ? `${ev.marks}/${q.marks}` : sub.status}
+                              {ev?.acceptedAt ? `${ev.marks}/${q.marks}` : ev?.proposedBy === "ai" ? `AI: ${ev.marks}/${q.marks} · review` : sub.status}
                             </button>
                           ) : (
                             <span className="text-muted">Not yet submitted</span>

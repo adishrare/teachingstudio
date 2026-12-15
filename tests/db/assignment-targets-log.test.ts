@@ -111,3 +111,17 @@ d("Assignment targets and the mark log (migration 042)", () => {
     expect((await as(anna, () => sql("select * from public.assignment_mark_log"))).rowCount).toBe(0);
   });
 });
+
+d("AI usage meter (migration 043)", () => {
+  it("accepts the assignment AI tasks and still refuses unknown ones", async () => {
+    const f = await freshDatabase();
+    try {
+      const q = (task: string) => f.db.query("insert into public.ai_usage (user_id, task, provider, model) select id, $1, 'gemini', 'm' from auth.users limit 1", [task]);
+      await f.db.query("insert into auth.users (email) values ('u@x.in')");
+      for (const t of ["asg_generate", "asg_model", "asg_marks", "questions"]) await expect(q(t)).resolves.toBeTruthy();
+      await expect(q("nonsense")).rejects.toThrow(/ai_usage_task_check/);
+    } finally {
+      await f.drop();
+    }
+  });
+});
