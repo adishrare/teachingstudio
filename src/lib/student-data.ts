@@ -3,6 +3,7 @@
  * Every call goes through a database function that checks the caller is an enrolled student, so a
  * student only ever receives their own rows and class-wide aggregates.
  */
+import { fromRow as highlightsFromRow, type Highlight } from "./highlights";
 import { getSupabaseClient } from "./supabase";
 
 function client() {
@@ -236,6 +237,8 @@ export interface AssignmentQuestionResult {
   /** Null while the teacher has not accepted a mark for this question. */
   obtained: number | null;
   comment: string;
+  /** Teacher's comments on highlighted parts of the answer (AS-26). */
+  highlights: Highlight[];
 }
 
 export interface AssignmentResult {
@@ -252,7 +255,7 @@ export async function myAssignmentResults(courseId: string): Promise<AssignmentR
   return ((data as AssignmentResult[] | null) ?? []).map((a) => ({
     ...a,
     classMean: a.classMean === null ? null : num(a.classMean),
-    questions: a.questions.map((q) => ({ ...q, maxMarks: num(q.maxMarks), obtained: q.obtained === null ? null : num(q.obtained) })),
+    questions: a.questions.map((q) => ({ ...q, maxMarks: num(q.maxMarks), obtained: q.obtained === null ? null : num(q.obtained), highlights: highlightsFromRow((q as { highlights?: unknown }).highlights) })),
   }));
 }
 

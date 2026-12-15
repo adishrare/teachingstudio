@@ -2,6 +2,7 @@
  * Mapping between the app's workspace objects (camelCase) and Supabase rows (snake_case).
  * One TableSpec per collection. Used by workspace-sync.ts to load and to save changes.
  */
+import { fromRow as highlightsFromRow, toRow as highlightsToRow } from "../highlights";
 import { deriveBand, type BloomLevel } from "../assessment-framework";
 import type {
   TrashItem,
@@ -620,6 +621,8 @@ export const assignmentEvaluations: TableSpec<AssignmentEvaluation> = {
     accepted_at: nul(x.acceptedAt),
     accepted_by: x.acceptedAt ? ctx.userId : null,
     change_reason: x.changeReason ?? null,
+    // Sent only when there are comments, so saving still works before migration 045 is run.
+    ...(x.highlights?.length ? { highlights: highlightsToRow(x.highlights) } : {}),
   }),
   fromRow: (r) => ({
     submissionId: str(r.submission_id),
@@ -627,6 +630,7 @@ export const assignmentEvaluations: TableSpec<AssignmentEvaluation> = {
     comment: str(r.comment),
     proposedBy: r.proposed_by as AssignmentEvaluation["proposedBy"],
     acceptedAt: optStr(r.accepted_at),
+    highlights: highlightsFromRow(r.highlights),
   }),
   deleteMatch: (x) => ({ submission_id: x.submissionId }),
 };

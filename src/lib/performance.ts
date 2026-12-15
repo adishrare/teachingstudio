@@ -4,6 +4,7 @@
  * Everything is computed by the rules written here, in the browser, from the course's own data;
  * nothing is decided by AI (RT-10). Wording follows PD-8: learning profile, strengths, areas to work on.
  */
+import { questionsFor } from "./assignment-targets";
 import { BLOOM_LEVELS, DEFAULT_BAND_NORMS, deriveBand, type BloomLevel, type CognitiveBand } from "./assessment-framework";
 import { collectEvidence, levelFromShare, type Evidence } from "./attainment";
 import { getSettings, summaryGrid, tabsForCourse, sectionKey } from "./rubrics";
@@ -233,8 +234,9 @@ export function assignmentScores(state: WorkspaceState, courseId: string, studen
         (x) => x.assignmentId === a.id && x.studentId === studentId && (x.status === "submitted" || x.status === "late"),
       );
       if (subs.length === 0) return [];
-      const max = a.questions.reduce((n, q) => n + q.marks, 0);
-      const got = subs.reduce((n, x) => n + (state.assignmentEvaluations.find((e) => e.submissionId === x.id && e.acceptedAt)?.marks ?? 0), 0);
+      const given = questionsFor(a.id, studentId, a.questions, state.assignmentTargets);
+      const max = given.reduce((n, q) => n + q.marks, 0);
+      const got = subs.filter((x) => given.some((q) => q.id === x.questionId)).reduce((n, x) => n + (state.assignmentEvaluations.find((e) => e.submissionId === x.id && e.acceptedAt)?.marks ?? 0), 0);
       return [{ id: a.id, label: a.title, date: a.dueAt.slice(0, 10), pct: max > 0 ? r1((got / max) * 100) : 0 }];
     });
 }

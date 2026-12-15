@@ -5,6 +5,8 @@
 //   task "generate"      questions with CO, Bloom's level (1-6), verb, marks and a model answer, from the
 //                        teacher's topic notes and/or text pasted or read from an uploaded PDF (AS-3, AS-5)
 //   task "model_answer"  a drafted model answer / marking scheme for one question (AS-8)
+//   task "remedy"        for slow learners: the idea missed, practice questions at their weak level, topics to
+//                        revisit (AS-40); sent as numbered students with no names
 //   task "propose_marks" marks and a one-line comment for a batch of students' answers to ONE question,
 //                        judged against the model answer (AS-27, AS-28)
 //
@@ -224,6 +226,69 @@ export function checkMarks(raw: unknown[], wanted: number[], total: number): { o
   }
   return { ok: [...got.values()].sort((a, b) => a.i - b.i), missing: wanted.filter((i) => !got.has(i)) };
 }
+
+
+export const REMEDY_RULES = `You help a teacher support students who are struggling with one course outcome (CO).
+For each numbered student you are given: the CO and its statement, the Bloom's level where they are weakest, their score
+in that CO, and up to 3 questions they scored low on. No names are given; never ask for any.
+For each student write: idea = one or two sentences on the idea most likely missed (from the questions and the CO, nothing
+outside them); practice = 2 or 3 NEW practice questions at that Bloom's level (not one level higher), each answerable in
+writing, with marks (2-8) and a short model answer; revisit = ids of up to 2 topics from the TOPICS list worth revisiting
+(empty if none fits). Use LaTeX between $ signs for mathematics.
+Output: minified JSON array only, no other text. Item keys: i student number | idea | p [{q question, bl level, m marks, a model answer}] | r [topic ids]`;
+
+export interface RemedyStudent {
+  i: number;
+  co: string;
+  coStatement: string;
+  bloom: number;
+  pct: number;
+  missed: string[];
+}
+
+export function remedyStudentsBlock(students: RemedyStudent[]): string {
+  return `STUDENTS:\n${students
+    .map((s) => `#${s.i}: CO ${oneLine(s.co, 10)} (${oneLine(s.coStatement, 300)}); weakest level ${Math.max(1, Math.min(6, Math.round(s.bloom) || 2))}; score ${Math.round(s.pct)}%; low on: ${s.missed.length ? s.missed.map((m) => `"${oneLine(m, 300)}"`).join(" | ") : "(no single question)"}`)
+    .join("\n")}`;
+}
+
+export function topicsBlock(topics: { id: string; title: string }[]): string {
+  return `TOPICS (id: title):\n${topics.map((t) => `${oneLine(t.id, 64)}: ${oneLine(t.title, 120)}`).join("\n") || "(none)"}`;
+}
+
+export interface Remedy {
+  i: number;
+  idea: string;
+  practice: { q: string; bl: number; m: number; a: string }[];
+  revisit: string[];
+}
+
+/** A remedy must have an idea and at least 2 usable practice questions at the weak level; topic ids must exist. */
+export function checkRemedies(raw: unknown[], wanted: number[], levels: Map<number, number>, topicIds: Set<string>): { ok: Remedy[]; missing: number[] } {
+  const want = new Set(wanted);
+  const got = new Map<number, Remedy>();
+  for (const x of raw) {
+    const r = (x ?? {}) as Record<string, unknown>;
+    const i = Number(r.i);
+    if (!want.has(i) || got.has(i)) continue;
+    const level = levels.get(i) ?? 2;
+    const practice = (Array.isArray(r.p) ? r.p : [])
+      .map((p) => {
+        const o = (p ?? {}) as Record<string, unknown>;
+        const m = Math.round(Number(o.m));
+        return { q: clean(o.q, 1000), bl: level, m: Number.isFinite(m) ? Math.max(1, Math.min(20, m)) : 5, a: clean(o.a, 1500) };
+      })
+      .filter((p) => p.q.length >= 10)
+      .slice(0, 3);
+    const idea = clean(r.idea, 500);
+    if (!idea || practice.length < 2) continue;
+    const revisit = (Array.isArray(r.r) ? r.r : []).map((t) => String(t)).filter((t) => topicIds.has(t)).slice(0, 2);
+    got.set(i, { i, idea, practice, revisit });
+  }
+  return { ok: [...got.values()].sort((a, b) => a.i - b.i), missing: wanted.filter((i) => !got.has(i)) };
+}
+
+export const REMEDY_BATCH = 6;
 
 // ----------------------------------------------------------------------------------------------
 // Deno only (Supabase Edge Runtime)
@@ -476,6 +541,35 @@ async function proposeMarksRun(c: Ctx, b: Record<string, unknown>) {
   return { ok: true as const, marks: ok.sort((a, b2) => a.i - b2.i), missing };
 }
 
+
+async function remedyRun(c: Ctx, b: Record<string, unknown>) {
+  const students: RemedyStudent[] = (Array.isArray(b.students) ? b.students : []).slice(0, 40).map((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    return {
+      i: Number(o.i),
+      co: oneLine(o.co, 10),
+      coStatement: oneLine(o.coStatement, 300),
+      bloom: Number(o.bloom) || 2,
+      pct: Number(o.pct) || 0,
+      missed: (Array.isArray(o.missed) ? o.missed : []).map((m) => oneLine(m, 300)).slice(0, 3),
+    };
+  }).filter((x) => Number.isInteger(x.i) && x.i >= 0 && x.co);
+  if (!students.length) return { ok: false as const, error: "bad_request" };
+  const topics = (Array.isArray(b.topics) ? b.topics : []).slice(0, 60).map((t) => ({ id: oneLine((t as { id?: unknown }).id, 64), title: oneLine((t as { title?: unknown }).title, 120) })).filter((t) => t.id);
+  const { block } = await courseInfo(c);
+  const levels = new Map(students.map((s) => [s.i, Math.max(1, Math.min(6, Math.round(s.bloom) || 2))]));
+  const topicIds = new Set(topics.map((t) => t.id));
+  const ok: Remedy[] = [];
+  const missing: number[] = [];
+  for (let s = 0; s < students.length; s += REMEDY_BATCH) {
+    const batch = students.slice(s, s + REMEDY_BATCH);
+    const r = checkRemedies(parseList(await ask(c, "asg_remedy", { system: REMEDY_RULES, parts: [block, topicsBlock(topics), remedyStudentsBlock(batch)], json: true })), batch.map((x) => x.i), levels, topicIds);
+    ok.push(...r.ok);
+    missing.push(...r.missing);
+  }
+  return { ok: true as const, remedies: ok.sort((a, b2) => a.i - b2.i), missing };
+}
+
 function summarise(u: Usage[]) {
   return u.reduce((a, x) => ({ calls: a.calls + 1, input: a.input + x.input, cached: a.cached + x.cached, output: a.output + x.output }), { calls: 0, input: 0, cached: 0, output: 0 });
 }
@@ -507,6 +601,7 @@ async function handler(req: Request): Promise<Response> {
       body.task === "generate" ? await generateTaskRun(c, body)
       : body.task === "model_answer" ? await modelAnswerRun(c, body)
       : body.task === "propose_marks" ? await proposeMarksRun(c, body)
+      : body.task === "remedy" ? await remedyRun(c, body)
       : { ok: false as const, error: "bad_request" };
     return json({ ...r, usage: summarise(c.usage) }, r.ok ? 200 : r.error === "bad_request" ? 400 : 422);
   } catch (e) {

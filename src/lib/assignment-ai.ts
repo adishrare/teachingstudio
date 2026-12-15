@@ -98,6 +98,23 @@ export async function proposeMarks(r: {
   return { marks: d.marks ?? [], missing: d.missing ?? [] };
 }
 
+export interface RemedyResult {
+  i: number;
+  idea: string;
+  practice: { q: string; bl: number; m: number; a: string }[];
+  revisit: string[];
+}
+
+export async function draftRemedies(r: {
+  courseId: string;
+  students: { i: number; co: string; coStatement: string; bloom: number; pct: number; missed: string[] }[];
+  topics: { id: string; title: string }[];
+}): Promise<{ remedies: RemedyResult[]; missing: number[] }> {
+  const d = await call<{ ok: boolean; remedies?: RemedyResult[]; missing?: number[]; error?: string }>({ task: "remedy", ...r });
+  if (!d.ok) throw new AssignmentAiError(d.error ?? "ai_failed");
+  return { remedies: d.remedies ?? [], missing: d.missing ?? [] };
+}
+
 /** Generated questions as assignment questions; a question whose CO is unknown is skipped. */
 export function toAssignmentQuestions(items: GeneratedItem[], cos: CourseOutcome[], newId: () => string = createId): AssignmentQuestion[] {
   const out: AssignmentQuestion[] = [];
@@ -125,7 +142,7 @@ export function mergeProposals(
     if (!sub) continue;
     const have = next.find((e) => e.submissionId === sub.id);
     if (have?.acceptedAt) continue;
-    const ev: AssignmentEvaluation = { submissionId: sub.id, marks: p.marks, comment: cleanText(p.comment), proposedBy: "ai" };
+    const ev: AssignmentEvaluation = { submissionId: sub.id, marks: p.marks, comment: cleanText(p.comment), proposedBy: "ai", ...(have?.highlights ? { highlights: have.highlights } : {}) };
     next = have ? next.map((e) => (e.submissionId === sub.id ? ev : e)) : [...next, ev];
     applied++;
   }
