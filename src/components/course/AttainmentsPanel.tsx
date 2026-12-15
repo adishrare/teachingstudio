@@ -28,6 +28,7 @@ import {
   type ProgramOutcome,
   type WorkspaceState,
 } from "@/lib/store";
+import { ProgrammeSharePanel } from "./ProgrammeSharePanel";
 import { dangerQuietBtn, downloadText, inputCls, secondaryBtn, sectionTitle, smallInputCls, tdCls, thCls } from "./ui";
 
 type Props = { course: Course; state: WorkspaceState; onUpdateState: (next: WorkspaceState) => void };
@@ -127,6 +128,7 @@ export function AttainmentsPanel({ course, state, onUpdateState }: Props) {
       <CoTable results={report.cos} settings={settings} lagging={new Map(diagnosis.cos.map((c) => [c.coId, c]))} />
       <CoDiagnosisPanel diagnosis={diagnosis} />
       <PoResults report={report} />
+      <ProgrammeSharePanel course={course} report={report} />
       <Matrix course={course} state={state} onUpdateState={onUpdateState} />
       <Outcomes course={course} state={state} onUpdateState={onUpdateState} />
       <Survey course={course} state={state} onUpdateState={onUpdateState} />
