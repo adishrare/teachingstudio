@@ -122,6 +122,17 @@ export async function saveProgrammeOutcomes(id: string, list: { code: string; st
   const r = await rpc<{ ok: boolean }>("adm_outcomes_save", { p_programme: id, p_outcomes: list });
   if (!r.ok) throw new Error("Each outcome needs a code (PO1 to PO12 or PSO1 to PSO9, each used once) and a statement of up to 800 characters.");
 }
+export interface Offering { id: string; academicYear: string; semester: number; code: string; name: string; section: string; programmeId: string | null; programme: string | null; teachers: string[] }
+export interface UnlinkedCourse { id: string; code: string; name: string; section: string; semester: number; teacher: string }
+export const adminOfferings = (dept: string) => rpc<{ offerings: Offering[]; unlinked: UnlinkedCourse[] }>("adm_offerings", { p_dept: dept });
+export async function saveOffering(dept: string, o: { id?: string; programmeId: string | null; academicYear: string; semester: number; code: string; name: string; section: string }) {
+  const r = await rpc<{ ok: boolean; error?: string }>("adm_offering_save", { p_id: o.id ?? null, p_dept: dept, p_programme: o.programmeId, p_year: o.academicYear, p_semester: o.semester, p_code: o.code, p_name: o.name, p_section: o.section });
+  if (!r.ok) throw new Error(r.error === "duplicate" ? "This course, year and section already exist." : r.error === "programme" ? "That programme belongs to another department." : r.error === "unknown" ? "That offering no longer exists." : "Check the year (like 2026-2027), the semester (1 to 12) and the course code.");
+}
+export async function deleteOffering(dept: string, id: string) {
+  const r = await rpc<{ ok: boolean }>("adm_offering_delete", { p_dept: dept, p_id: id });
+  if (!r.ok) throw new Error("That offering no longer exists.");
+}
 export interface SelfRegistered { id: string; name: string; email: string; institution: string; country: string; designation: string; registeredAt: string; verifiedAt: string | null }
 export const selfRegisteredTeachers = () => rpc<SelfRegistered[]>("adm_self_registered");
 export async function verifyTeacher(id: string, verified: boolean) {
@@ -133,7 +144,7 @@ export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_d
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */

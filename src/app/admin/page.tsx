@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, ClipboardList, GraduationCap, Grid3x3, History, LayoutDashboard, Settings, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, Building2, ClipboardList, GraduationCap, Grid3x3, History, LayoutDashboard, Settings, ShieldCheck, Users } from "lucide-react";
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { TwoStepGate } from "@/components/admin/TwoStepGate";
@@ -16,6 +16,7 @@ import { StudentsSection } from "@/components/admin/StudentsSection";
 import { TeachersSection } from "@/components/admin/TeachersSection";
 import { AllocationSection } from "@/components/admin/AllocationSection";
 import { StructureSection } from "@/components/admin/StructureSection";
+import { OfferingsSection } from "@/components/admin/OfferingsSection";
 import { AdminsSection } from "@/components/admin/AdminsSection";
 import { AuditSection, SettingsSection } from "@/components/admin/SettingsAuditSections";
 import { Empty, Stat, card, input } from "@/components/admin/ui";
@@ -23,13 +24,14 @@ import { ADMIN_IDLE_MS, ROLE_LABEL, adminOverview, adminYears, isNativeShell, my
 import { getCurrentUser, signOut, type CurrentUser } from "@/lib/workspace";
 import { clearSessionAndCache } from "@/lib/store";
 
-type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "admins" | "structure" | "settings" | "audit";
+type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "offerings" | "admins" | "structure" | "settings" | "audit";
 const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "Department" },
   { id: "students", label: "Students", icon: GraduationCap, group: "Department" },
   { id: "learners", label: "Slow and fast learners", icon: ClipboardList, group: "Department" },
   { id: "teachers", label: "Teachers", icon: Users, group: "Department" },
   { id: "allocation", label: "Allocation", icon: Grid3x3, group: "Department" },
+  { id: "offerings", label: "Academic setup", icon: BookOpen, group: "Department" },
   { id: "admins", label: "Administrators", icon: ShieldCheck, group: "Administration" },
   { id: "structure", label: "Institute and structure", icon: Building2, group: "Administration" },
   { id: "settings", label: "Department settings", icon: Settings, group: "Administration" },
@@ -189,6 +191,7 @@ export default function AdminConsole() {
               {section === "learners" && <StudentsSection key={`l${dept}${year}`} dept={dept} year={year} start="slow" />}
               {section === "teachers" && <TeachersSection key={`t${dept}${year}`} dept={dept} year={year} />}
               {section === "allocation" && <AllocationSection key={`a${dept}${year}`} dept={dept} year={year} />}
+              {section === "offerings" && <OfferingsSection key={`o${dept}`} dept={dept} canEdit={canEditSettings} />}
               {section === "admins" && <AdminsSection key={`d${dept}`} dept={dept} institute={access.instituteAdmin} />}
               {section === "structure" && <StructureSection departments={access.departments} />}
               {section === "settings" && (canEditSettings && overview ? <SettingsSection dept={dept} settings={overview.settings} onSaved={() => setTick((t) => t + 1)} /> : <Empty>Only the head of the department or the institute admin can change these settings.</Empty>)}

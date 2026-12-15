@@ -154,6 +154,8 @@ export const courses: TableSpec<Course> = {
     lab_credits: x.courseType !== "theory" ? (x.labCredits ?? null) : null,
     // Sent only when the teacher changed the zones, so sync works before migration 048 is run.
     ...(x.learnerCuts ? { learner_cuts: x.learnerCuts } : {}),
+    // Likewise for migration 056: only sent when the teacher linked or unlinked the course.
+    ...(x.offeringId !== undefined ? { offering_id: x.offeringId } : {}),
   }),
   fromRow: (r) => ({
     id: str(r.id),
@@ -170,6 +172,7 @@ export const courses: TableSpec<Course> = {
     theoryCredits: optNum(r.theory_credits),
     labCredits: optNum(r.lab_credits),
     learnerCuts: (r.learner_cuts as Course["learnerCuts"] | null) ?? undefined,
+    offeringId: (r.offering_id as string | null | undefined) ?? undefined,
   }),
   deleteMatch: (x) => ({ id: x.id }),
 };
