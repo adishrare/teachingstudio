@@ -43,6 +43,8 @@ await step("home: the Today panel is shown, and its lines link to a course scree
   await panel.waitFor();
   const links = await panel.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   assert.ok(links.every((h) => /^\/course\/\?id=.+&section=/.test(h)));
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("ics-export").click()]);
+  assert.match(dl.suggestedFilename(), /\.ics$/);
 });
 
 await step("edit semester: the form opens filled in; new dates are saved and kept", async () => {

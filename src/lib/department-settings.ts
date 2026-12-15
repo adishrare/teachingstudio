@@ -6,8 +6,9 @@ import { useSyncExternalStore } from "react";
 import { applyDepartmentFramework } from "./assessment-framework";
 import { getSupabaseClient } from "./supabase";
 
-export interface DepartmentSettings { speedProfilesVisible: boolean; verbBank: unknown; bandNorms: unknown }
-const DEFAULTS: DepartmentSettings = { speedProfilesVisible: true, verbBank: null, bandNorms: null };
+export interface CoverPage { title: string; text: string }
+export interface DepartmentSettings { speedProfilesVisible: boolean; verbBank: unknown; bandNorms: unknown; courseFileOrder: string[] | null; courseFileCovers: CoverPage[] | null }
+const DEFAULTS: DepartmentSettings = { speedProfilesVisible: true, verbBank: null, bandNorms: null, courseFileOrder: null, courseFileCovers: null };
 
 let current: DepartmentSettings = DEFAULTS;
 const listeners = new Set<() => void>();
@@ -15,7 +16,7 @@ const emit = () => listeners.forEach((l) => l());
 
 export function setDepartmentSettings(raw: unknown): void {
   const r = (raw ?? {}) as Partial<DepartmentSettings>;
-  current = { speedProfilesVisible: r.speedProfilesVisible !== false, verbBank: r.verbBank ?? null, bandNorms: r.bandNorms ?? null };
+  current = { speedProfilesVisible: r.speedProfilesVisible !== false, verbBank: r.verbBank ?? null, bandNorms: r.bandNorms ?? null, courseFileOrder: Array.isArray(r.courseFileOrder) ? r.courseFileOrder : null, courseFileCovers: Array.isArray(r.courseFileCovers) ? r.courseFileCovers : null };
   applyDepartmentFramework(current);
   emit();
 }

@@ -22,6 +22,13 @@ export interface CourseFileSection {
 
 /** Default NBA order (CF-2). The department admin can reorder it in a later stage. */
 export const DEFAULT_SECTION_ORDER = ["details", "syllabus", "cos", "copo", "lesson-plan", "timetable", "attendance", "papers", "assignments", "rubrics", "marks", "attainment", "gaps", "remedial", "scripts"] as const;
+/** Names of the sections, for the admin's ordering screen. */
+export const SECTION_TITLES: Record<string, string> = {
+  details: "Course details", syllabus: "Syllabus", cos: "Course outcomes and Bloom's levels", copo: "CO–PO and PSO matrix", "lesson-plan": "Lesson plan with actual dates", timetable: "Timetable",
+  attendance: "Attendance summary", papers: "Question papers with blueprints", assignments: "Assignment sets", rubrics: "Evaluation rubrics", marks: "Question-wise marks summaries",
+  attainment: "CO attainment sheets", gaps: "Gap analysis and action register", remedial: "Remedial work and its results", scripts: "Sample answer scripts",
+};
+export interface CoverPage { title: string; text: string }
 const p = (text: string): Block => ({ t: "p", text });
 const num = (x: number | null | undefined, d = 2) => (x == null || Number.isNaN(x) ? "–" : String(Math.round(x * 10 ** d) / 10 ** d));
 
@@ -155,13 +162,21 @@ export function courseFileMissing(sections: CourseFileSection[]): { todo: { sect
 }
 
 /** One PDF with a bookmark for each section (CF-1). */
-export async function courseFilePdf(sections: CourseFileSection[], course: Course, teacher: string): Promise<Blob> {
+export async function courseFilePdf(sections: CourseFileSection[], course: Course, teacher: string, covers: CoverPage[] = []): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210, M = 15, H = 297;
   let y = 0;
   const wrap = (s: string, w: number, size: number) => { doc.setFontSize(size); return doc.splitTextToSize(s, w) as string[]; };
   const ensure = (h: number) => { if (y + h > H - M) { doc.addPage(); y = M; } };
+  // The institute's own cover pages come first (CF-2).
+  for (const c of covers) {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(20);
+    doc.text(wrap(c.title, W - 2 * M, 20), W / 2, 80, { align: "center" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(12);
+    doc.text(wrap(c.text, W - 2 * M, 12), W / 2, 110, { align: "center" });
+    doc.addPage();
+  }
   doc.setFont("helvetica", "bold"); doc.setFontSize(20);
   doc.text("Course file", W / 2, 90, { align: "center" });
   doc.setFontSize(14); doc.text(`${course.name} (${course.code})`, W / 2, 105, { align: "center" });

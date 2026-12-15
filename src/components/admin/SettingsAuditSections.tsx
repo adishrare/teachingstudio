@@ -2,8 +2,9 @@
 
 /** Department settings (DA-14) and the audit log (DA-5, IA-12). */
 import { useEffect, useState } from "react";
-import { AUDIT_LABEL, adminAudit, saveAdminSettings, saveFrameworkSettings, type AuditEntry, type Overview } from "@/lib/admin";
+import { AUDIT_LABEL, adminAudit, saveAdminSettings, saveCourseFileSettings, saveFrameworkSettings, type AuditEntry, type Overview } from "@/lib/admin";
 import { BAND_NORMS, DEFAULT_BAND_NORMS, DEFAULT_VERB_BANK, VERB_BANK } from "@/lib/assessment-framework";
+import { DEFAULT_SECTION_ORDER, SECTION_TITLES } from "@/lib/course-file";
 import { Empty, btn, card, fmtTime, input } from "./ui";
 
 const LEVELS = ["1", "2", "3", "4", "5", "6"] as const;
@@ -84,6 +85,62 @@ function FrameworkForm({ dept, settings, onSaved }: { dept: string; settings: Ov
   );
 }
 
+/** The order of the sections in every course file of the department, and the institute's own cover pages (CF-2). */
+function CourseFileForm({ dept, settings, onSaved }: { dept: string; settings: Overview["settings"]; onSaved: () => void }) {
+  const start = () => {
+    const own = settings.course_file_order ?? [];
+    return [...own, ...DEFAULT_SECTION_ORDER.filter((x) => !own.includes(x))] as string[];
+  };
+  const [order, setOrder] = useState<string[]>(start);
+  const [covers, setCovers] = useState<{ title: string; text: string }[]>(settings.course_file_covers ?? []);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { setOrder(start()); setCovers(settings.course_file_covers ?? []); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [settings]);
+  const move = (i: number, d: -1 | 1) => setOrder((o) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return o; [n[i], n[j]] = [n[j]!, n[i]!]; return n; });
+  const isDefault = order.join("|") === DEFAULT_SECTION_ORDER.join("|");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await saveCourseFileSettings(dept, isDefault ? null : order, covers.length ? covers : null);
+      setMsg({ ok: true, text: "Saved. Course files compiled from now on use this order and these cover pages." });
+      onSaved();
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return (
+    <form onSubmit={save} className={`${card} max-w-3xl space-y-5`} data-testid="course-file-form">
+      <div>
+        <h3 className="text-base font-bold">Course file layout</h3>
+        <p className="mt-1 text-sm text-muted">Every teacher of {dept} compiles their course file in this order, with your cover pages in front.</p>
+      </div>
+      <ol className="space-y-1">
+        {order.map((id, i) => (
+          <li key={id} className="flex items-center gap-2 text-sm">
+            <span className="w-6 text-right text-muted">{i + 1}.</span>
+            <span className="flex-1">{SECTION_TITLES[id] ?? id}</span>
+            <button type="button" className={btn} disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${SECTION_TITLES[id]} up`}>Up</button>
+            <button type="button" className={btn} disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${SECTION_TITLES[id]} down`}>Down</button>
+          </li>
+        ))}
+      </ol>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold">Cover pages (up to 5), printed before the course file</legend>
+        {covers.map((c, i) => (
+          <div key={i} className="space-y-1 rounded-xl border border-line p-3">
+            <input value={c.title} maxLength={120} onChange={(e) => setCovers((l) => l.map((x, k) => (k === i ? { ...x, title: e.target.value } : x)))} className={`${input} w-full`} aria-label={`Cover page ${i + 1} title`} placeholder="Title" />
+            <textarea value={c.text} maxLength={2000} rows={4} onChange={(e) => setCovers((l) => l.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)))} className={`${input} w-full`} aria-label={`Cover page ${i + 1} text`} placeholder="Text: institute name, department, accreditation line" />
+            <button type="button" className="text-xs font-bold text-rose" onClick={() => setCovers((l) => l.filter((_, k) => k !== i))}>Remove this page</button>
+          </div>
+        ))}
+        {covers.length < 5 && <button type="button" className={btn} onClick={() => setCovers((l) => [...l, { title: "", text: "" }])}>Add a cover page</button>}
+      </fieldset>
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm font-medium ${msg.ok ? "text-deep-sage" : "text-rose"}`}>{msg.text}</p>}
+      <button type="submit" className={btn}>Save</button>
+    </form>
+  );
+}
+
 export function SettingsSection({ dept, settings, onSaved }: { dept: string; settings: Overview["settings"]; onSaved: () => void }) {
   const [slow, setSlow] = useState(settings.slow_percentile);
   const [fast, setFast] = useState(settings.fast_percentile);
@@ -120,6 +177,7 @@ export function SettingsSection({ dept, settings, onSaved }: { dept: string; set
         <button type="submit" className={btn}>Save</button>
       </form>
       <FrameworkForm dept={dept} settings={settings} onSaved={onSaved} />
+      <CourseFileForm dept={dept} settings={settings} onSaved={onSaved} />
       <p className="text-xs text-muted">Sessions end after 30 minutes without activity. Two-step verification is required at every sign-in.</p>
     </section>
   );

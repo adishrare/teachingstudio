@@ -189,7 +189,7 @@ d("Department admin (migration 035)", () => {
   it("department framework settings: only the head of department writes; a teacher reads their own department's (DA-18, IA-5)", async () => {
     const verbs = { 1: ["define", "state", "list"], 2: ["explain", "describe", "classify"], 3: ["calculate", "solve", "apply"], 4: ["analyse", "compare", "derive"], 5: ["justify", "assess", "evaluate"], 6: ["design", "develop", "create"] };
     const norms = Object.fromEntries([1, 2, 3, 4, 5].map((y) => [y, { locq: [20, 30], iocq: [40, 50], hocq: [20, 30] }]));
-    expect(await rpc(T3, "dept_settings_me")).toEqual({ speedProfilesVisible: true, verbBank: null, bandNorms: null });
+    expect(await rpc(T3, "dept_settings_me")).toEqual({ speedProfilesVisible: true, verbBank: null, bandNorms: null, courseFileOrder: null, courseFileCovers: null });
     expect(await rpc(T2, "adm_framework_save", ["ECE", false, null, null])).toMatchObject({ denied: expect.any(String) });
     expect(await rpc(HOD, "adm_framework_save", ["ECE", false, { 1: ["x"] }, null])).toMatchObject({ ok: false, error: "range" });
     expect(await rpc(HOD, "adm_framework_save", ["ECE", false, verbs, { ...norms, 1: { locq: [50, 20], iocq: [40, 50], hocq: [20, 30] } }])).toMatchObject({ ok: false, error: "range" });
@@ -199,11 +199,26 @@ d("Department admin (migration 035)", () => {
     expect(mine.verbBank["3"]).toEqual(["calculate", "solve", "apply"]);
     expect(Object.keys(mine.bandNorms)).toHaveLength(5);
     // another department is unaffected, and the slow/fast settings are untouched
-    expect(await rpc(T3, "dept_settings_me")).toEqual({ speedProfilesVisible: true, verbBank: null, bandNorms: null });
+    expect(await rpc(T3, "dept_settings_me")).toEqual({ speedProfilesVisible: true, verbBank: null, bandNorms: null, courseFileOrder: null, courseFileCovers: null });
     expect(((await rpc(HOD, "adm_overview", ["ECE", Y])) as { settings: { slow_percentile: number } }).settings.slow_percentile).toBe(25);
     // switching back to the defaults
     expect(await rpc(HOD, "adm_framework_save", ["ECE", true, null, null])).toEqual({ ok: true });
-    expect(await rpc(T2, "dept_settings_me", [], "aal1")).toEqual({ speedProfilesVisible: true, verbBank: null, bandNorms: null });
+    expect(await rpc(T2, "dept_settings_me", [], "aal1")).toEqual({ speedProfilesVisible: true, verbBank: null, bandNorms: null, courseFileOrder: null, courseFileCovers: null });
+  });
+
+  it("course file order and cover pages: only the head of department writes; the department's teachers read them (CF-2)", async () => {
+    const covers = [{ title: "Institute cover", text: "Heritage Institute of Technology" }];
+    expect(await rpc(T2, "adm_course_file_save", ["ECE", ["papers", "details"], JSON.stringify(covers)])).toMatchObject({ denied: expect.any(String) });
+    expect(await rpc(HOD, "adm_course_file_save", ["ECE", ["papers", "nonsense"], null])).toMatchObject({ ok: false, error: "range" });
+    expect(await rpc(HOD, "adm_course_file_save", ["ECE", ["papers", "papers"], null])).toMatchObject({ ok: false, error: "range" });
+    expect(await rpc(HOD, "adm_course_file_save", ["ECE", null, JSON.stringify([{ title: "", text: "x" }])])).toMatchObject({ ok: false, error: "range" });
+    expect(await rpc(HOD, "adm_course_file_save", ["ECE", ["papers", "details"], JSON.stringify(covers)])).toEqual({ ok: true });
+    const mine = (await rpc(T2, "dept_settings_me", [], "aal1")) as { courseFileOrder: string[]; courseFileCovers: unknown; speedProfilesVisible: boolean };
+    expect(mine.courseFileOrder).toEqual(["papers", "details"]);
+    expect(mine.courseFileCovers).toEqual(covers);
+    expect(mine.speedProfilesVisible).toBe(true);   // the framework settings are untouched
+    expect((await rpc(T3, "dept_settings_me")) as { courseFileOrder: null }).toMatchObject({ courseFileOrder: null });
+    expect(await rpc(HOD, "adm_course_file_save", ["ECE", null, null])).toEqual({ ok: true });
   });
 
   it("lets the institute admin see every department and appoint a head of department", async () => {
