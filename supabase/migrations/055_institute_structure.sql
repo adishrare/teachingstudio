@@ -79,7 +79,7 @@ begin
   if v_r is not null then return public.adm_refuse(v_r, 'structure', p_dept); end if;
   return jsonb_build_object('institute', (select to_jsonb(i) - 'updated_by' - 'id' from public.institute_profile i where i.id),
     'programmes', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'department', g.department, 'name', g.name, 'code', g.code, 'level', g.level, 'regulation', g.regulation,
-        'outcomes', coalesce((select jsonb_agg(jsonb_build_object('kind', o.kind, 'code', o.code, 'statement', o.statement) order by o.kind desc, o.sort_order, o.code)
+        'outcomes', coalesce((select jsonb_agg(jsonb_build_object('kind', o.kind, 'code', o.code, 'statement', o.statement) order by o.kind, o.sort_order, o.code)
                                 from public.programme_outcomes o where o.programme_id = g.id), '[]'::jsonb)) order by g.department, g.code)
       from public.programmes g
      where (public.adm_is_institute_admin() and (p_dept is null or lower(g.department) = lower(btrim(p_dept))))
