@@ -155,8 +155,8 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
             bar={lab.planned ? Math.round((100 * lab.done) / lab.planned) : 0}
           />
         )}
-        <Figure label="Slow learners" value={String(slowCount)} note={`${consistent} consistently slow (assignments and CA)`} warn={slowCount > 0} />
-        <Figure label="Fast learners" value={String(fastCount)} note="from assignments and CA" />
+        <Figure label="Slow learners" value={String(slowCount)} note={`${consistent} consistently slow (CA, tests, assignments)`} warn={slowCount > 0} />
+        <Figure label="Fast learners" value={String(fastCount)} note="from CA, tests and assignments" />
       </dl>
 
       <section aria-labelledby="ov-timetable" className="rounded-2xl border border-line bg-white p-5 dark:bg-dark-card">

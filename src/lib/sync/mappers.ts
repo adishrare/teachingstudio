@@ -494,6 +494,8 @@ export const tests: TableSpec<TestRecord> = {
     full_marks: x.fullMarks,
     tagged: x.tagged,
     items_json: x.items ?? [],
+    // Sent only for a retest, so ordinary tests sync before migration 047 is run.
+    ...(x.forStudentIds?.length ? { for_students: x.forStudentIds } : {}),
   }),
   fromRow: (r) => ({
     id: str(r.id),
@@ -503,6 +505,7 @@ export const tests: TableSpec<TestRecord> = {
     fullMarks: num(r.full_marks),
     tagged: Boolean(r.tagged),
     items: (r.items_json as TestRecord["items"]) ?? [],
+    ...(Array.isArray(r.for_students) && r.for_students.length ? { forStudentIds: (r.for_students as unknown[]).map(String) } : {}),
   }),
   deleteMatch: (x) => ({ id: x.id }),
 };
@@ -806,6 +809,7 @@ export const materials: TableSpec<MaterialItem> = {
     allow_download: x.allowDownload,
     sort_order: x.sortOrder ?? 0,
     created_at: nul(x.createdAt),
+    ...(x.audience?.length ? { audience: x.audience } : {}),
   }),
   fromRow: (r) => ({
     id: str(r.id),
@@ -822,6 +826,7 @@ export const materials: TableSpec<MaterialItem> = {
     allowDownload: r.allow_download !== false,
     sortOrder: num(r.sort_order),
     createdAt: str(r.created_at),
+    ...(Array.isArray(r.audience) && r.audience.length ? { audience: (r.audience as unknown[]).map(String) } : {}),
   }),
   deleteMatch: (x) => ({ id: x.id }),
 };

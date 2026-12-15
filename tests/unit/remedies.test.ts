@@ -63,11 +63,11 @@ describe("remedies for slow learners", () => {
     expect(r.ok[0]!.practice.every((p) => p.bl === 3)).toBe(true);
     expect(r.missing).toEqual([1]);
   });
-  it("turns an approved remedy into a Remedial assignment for that student only", () => {
+  it("turns an approved remedy into a practice assignment for that student only, with no label the student sees", () => {
     const st = world();
     const w = weakSpots(st, course)[0]!;
     const made = remedialAssignment(course, w, { i: 0, idea: "Poles vs zeros", practice: [{ q: "Find the poles of the filter shown.", bl: 3, m: 4, a: "z=0.5" }, { q: "short", bl: 3, m: 4, a: "" }], revisit: [] }, st, 7, new Date("2026-12-15T10:00:00"));
-    expect(made!.assignment).toMatchObject({ mode: "remedial", deliveryType: "selected", state: "open", title: "Remedial: CO2 practice" });
+    expect(made!.assignment).toMatchObject({ mode: "remedial", deliveryType: "selected", state: "open", title: "Practice: CO2" });
     expect(made!.assignment.questions).toHaveLength(1);
     expect(made!.assignment.questions[0]).toMatchObject({ coId: "co2", bloomLevel: 3 });
     expect(made!.targets).toEqual([{ assignmentId: made!.assignment.id, studentId: "slow" }]);

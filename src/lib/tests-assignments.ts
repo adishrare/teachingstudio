@@ -26,6 +26,8 @@ export function computeScaledTestAverage(
   students: StudentRecord[],
   targetFullMark: number
 ): ScaledTestResult[] {
+  // A retest set for chosen students is practice: it never changes anyone's internal marks.
+  selectedTests = selectedTests.filter((t) => !t.forStudentIds?.length);
   const fullSum = selectedTests.reduce((acc, t) => acc + t.fullMarks, 0);
   return students.map((st) => {
     const obtainedSum = selectedTests.reduce((sum, t) => {
