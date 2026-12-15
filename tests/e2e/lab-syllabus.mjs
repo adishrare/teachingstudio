@@ -40,6 +40,16 @@ const seed = await page.evaluate(() => {
     { id: "gB", courseId, name: "Batch B", kind: "lab", studentIds: ids.slice(2, 4), labDay: "Mon", labTime: "10:00", room: "Lab 2", archived: false },
   ];
   s.topics = s.topics.filter((t) => t.courseId !== courseId || t.kind === "lab");
+  // Two POs, and the first CO mapped to PO1 (strongly) and PO2 (slightly).
+  const co1 = s.courseOutcomes.filter((c) => c.courseId === courseId)[0];
+  s.programOutcomes = s.programOutcomes.filter((p) => p.courseId !== courseId).concat([
+    { id: "po-1", courseId, kind: "PO", code: "PO1", statement: "Engineering knowledge", sortOrder: 1 },
+    { id: "po-2", courseId, kind: "PO", code: "PO2", statement: "Problem analysis", sortOrder: 2 },
+  ]);
+  s.coPoMappings = s.coPoMappings.filter((m) => m.courseId !== courseId).concat([
+    { courseId, coId: co1.id, poId: "po-1", strength: 3 },
+    { courseId, coId: co1.id, poId: "po-2", strength: 1 },
+  ]);
   localStorage.setItem("ts_workspace_state_v1", JSON.stringify(s));
   return { courseId, theoryCount: s.topics.filter((t) => t.courseId === courseId && t.kind !== "lab").length };
 });
@@ -76,6 +86,20 @@ await step("experiments are added in the Laboratory syllabus and stay out of the
   await page.getByRole("tab", { name: "Theory syllabus" }).click();
   assert.equal(await page.getByText("Study of the Z-transform").count(), 0);
   assert.equal(await page.getByText("Fourier series").count() > 0, true);
+});
+await step("each experiment shows the POs reached through its COs", async () => {
+  await openSection(page, "Syllabus");
+  await page.getByRole("tab", { name: "Laboratory syllabus" }).click();
+  const row = page.getByRole("row").filter({ hasText: "Study of the Z-transform" });
+  await row.getByTitle(/PO1 through CO1 \(3\)/).waitFor();
+  await row.getByTitle(/PO2 through CO1 \(1\)/).waitFor();
+});
+await step("the articulation matrix counts theory topics and lab experiments for each CO", async () => {
+  await openSection(page, "Attainment");
+  const row = page.getByRole("row").filter({ has: page.getByLabel(/^CO1 to PO1/) });
+  const cells = await row.getByRole("cell").allInnerTexts();
+  // The last two cells: theory topics, lab experiments.
+  assert.deepEqual(cells.slice(-2), ["1", "2"]);
 });
 await step("the theory lesson plan shows only theory; the lab plan shows the experiments", async () => {
   await openSection(page, "Lesson plan");

@@ -228,10 +228,13 @@ export function TestsPanel({
     setEditor(null);
   }
 
+  // Retests set for chosen students stay out of the class's scaled average.
+  const regularTests = courseTests.filter((t) => !t.forStudentIds?.length);
+  const studentsOf = (t: { forStudentIds?: string[] }) => (t.forStudentIds?.length ? courseStudents.filter((s) => t.forStudentIds!.includes(s.id)) : courseStudents);
   const testsForScale =
     selectedTestIds.length > 0
-      ? courseTests.filter((t) => selectedTestIds.includes(t.id))
-      : courseTests;
+      ? regularTests.filter((t) => selectedTestIds.includes(t.id))
+      : regularTests;
   const scaledResults = computeScaledTestAverage(
     testsForScale,
     state.testMarks,
@@ -459,7 +462,8 @@ export function TestsPanel({
           {/* The selected test: question-wise marks entry */}
           {activeTest && editor?.mode !== "create" && (() => {
             const test = activeTest;
-            const totals = courseStudents.map((st) =>
+            const testStudents = studentsOf(test);
+            const totals = testStudents.map((st) =>
               test.tagged ? test.items.reduce((acc, it) => acc + getMark(test.id, st.id, it.id), 0) : getMark(test.id, st.id, "total")
             );
             const maxVal = totals.length > 0 ? Math.max(...totals) : 0;
@@ -475,10 +479,11 @@ export function TestsPanel({
                     </h2>
                     <p className="text-[11px] text-muted">
                       {test.date} · {test.tagged ? "Tagged (CO attainment)" : "Quick test (not tagged)"}
+                      {test.forStudentIds?.length ? ` · retest for ${test.forStudentIds.length} student${test.forStudentIds.length === 1 ? "" : "s"}, not counted in the class average` : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-muted">
-                    <span>Appeared: {courseStudents.length}</span>
+                    <span>Appeared: {testStudents.length}</span>
                     <span>Max: {maxVal}</span>
                     <span>Min: {minVal}</span>
                     <span className="text-slate">Avg: {avgVal}</span>
@@ -518,7 +523,7 @@ export function TestsPanel({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-mist dark:divide-dark-bg">
-                      {courseStudents.map((st, idx) => (
+                      {testStudents.map((st, idx) => (
                         <tr key={st.id}>
                           <td className="px-3 py-2 font-bold">
                             {st.name}
@@ -581,7 +586,7 @@ export function TestsPanel({
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {courseTests.map((t) => {
+              {regularTests.map((t) => {
                 const active = selectedTestIds.length === 0 || selectedTestIds.includes(t.id);
                 return (
                   <button

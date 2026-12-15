@@ -1,10 +1,10 @@
 "use client";
 
-/** Slow and fast learners from assignments and CA (AS-37 to AS-39), and AI remedies for the slow ones (AS-40). */
-import { useMemo, useState } from "react";
+/** Slow and fast learners from CA, tests and assignments (AS-37 to AS-39), and AI remedies for the slow ones (AS-40). */
+import { useEffect, useMemo, useState } from "react";
 import { HeartHandshake } from "lucide-react";
 import { studentSummaries } from "@/lib/performance";
-import { remedialAssignment, remedyRequest, weakSpots, type RemedyDraft } from "@/lib/remedies";
+import { remedialAssignment, remedialNotes, remedialTest, remediesSent, remedyRequest, weakSpots, type RemedyDraft, type RemedyKind } from "@/lib/remedies";
 import { AssignmentAiError, draftRemedies } from "@/lib/assignment-ai";
 import type { Course, WorkspaceState } from "@/lib/store";
 
@@ -12,19 +12,21 @@ export function LearnerLists({ course, state }: { course: Course; state: Workspa
   const rows = useMemo(() => studentSummaries(state, course), [state, course]);
   const has = (s: (typeof rows)[number], l: string) => s.labels.includes(l);
   const lists: { title: string; names: string[] }[] = [
-    { title: "Consistently slow (assignments and CA)", names: rows.filter((r) => has(r, "Consistently slow")).map((r) => r.student.name) },
-    { title: "Slow in assignments only", names: rows.filter((r) => has(r, "Slow learner (assignments)")).map((r) => r.student.name) },
+    { title: "Consistently slow (two or more of CA, tests, assignments)", names: rows.filter((r) => has(r, "Consistently slow")).map((r) => r.student.name) },
     { title: "Slow in CA only", names: rows.filter((r) => has(r, "Slow learner (CA)")).map((r) => r.student.name) },
-    { title: "Consistently fast (assignments and CA)", names: rows.filter((r) => has(r, "Consistently fast")).map((r) => r.student.name) },
-    { title: "Fast in assignments only", names: rows.filter((r) => has(r, "Fast learner (assignments)")).map((r) => r.student.name) },
+    { title: "Slow in tests only", names: rows.filter((r) => has(r, "Slow learner (tests)")).map((r) => r.student.name) },
+    { title: "Slow in assignments only", names: rows.filter((r) => has(r, "Slow learner (assignments)")).map((r) => r.student.name) },
+    { title: "Consistently fast (two or more of CA, tests, assignments)", names: rows.filter((r) => has(r, "Consistently fast")).map((r) => r.student.name) },
     { title: "Fast in CA only", names: rows.filter((r) => has(r, "Fast learner (CA)")).map((r) => r.student.name) },
+    { title: "Fast in tests only", names: rows.filter((r) => has(r, "Fast learner (tests)")).map((r) => r.student.name) },
+    { title: "Fast in assignments only", names: rows.filter((r) => has(r, "Fast learner (assignments)")).map((r) => r.student.name) },
   ];
-  const unclassified = rows.filter((r) => r.assignmentRolling.status === "not yet classified").length;
+  const unclassified = rows.filter((r) => [r.caRolling, r.testRolling, r.assignmentRolling].every((x) => x.status === "not yet classified")).length;
   return (
     <section aria-label="Slow and fast learners" className="rounded-xl border border-mist p-4 text-xs space-y-2 dark:border-dark-bg">
       <h3 className="text-sm font-bold">Slow and fast learners</h3>
       <p className="text-muted">
-        From the mean of each student&apos;s last 3 assignments (slow below 40%, fast from 80%), checked against Continuous Assessment. A student needs 2 published assignments to be classified; {unclassified} not yet classified.
+        Each student is read three ways: the last 5 CA sessions attended (needs 3), the last 3 tests taken (needs 2) and the last 3 published assignments (needs 2). Slow is a mean below 40%, fast is 80% or more. Slow in any one is a slow learner; slow in two or more is consistently slow. {unclassified} not yet classified in any of them.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {lists.map((l) => (
@@ -43,13 +45,27 @@ export function LearnerLists({ course, state }: { course: Course; state: Workspa
 export function RemediesSection({ course, state, onUpdateState }: { course: Course; state: WorkspaceState; onUpdateState: (next: WorkspaceState) => void }) {
   const spots = useMemo(() => weakSpots(state, course), [state, course]);
   const topics = useMemo(() => state.topics.filter((t) => t.courseId === course.id && t.kind !== "lab").map((t) => ({ id: t.id, title: t.title })), [state.topics, course.id]);
-  const [drafts, setDrafts] = useState<Record<string, RemedyDraft>>({});
+  // Drafts are kept for the session, so a drafted remedy is not lost (and not paid for twice) when you leave the page.
+  const draftKey = `ts_remedy_drafts_${course.id}`;
+  const [drafts, setDrafts] = useState<Record<string, RemedyDraft>>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(draftKey) ?? "{}") as Record<string, RemedyDraft>;
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(drafts));
+    } catch {
+      /* private mode: drafts just stay on this page */
+    }
+  }, [draftKey, drafts]);
   const [off, setOff] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const sent = (studentId: string, co: string) => remediesSent(state, course.id, studentId, co);
 
-  const sentTo = (studentId: string, co: string) =>
-    state.assignments.some((a) => a.courseId === course.id && a.mode === "remedial" && a.title === `Remedial: ${co} practice` && state.assignmentTargets.some((t) => t.assignmentId === a.id && t.studentId === studentId) && assignmentIsRecent(a.releaseAt));
 
   async function draftAll() {
     const todo = spots.filter((w) => !drafts[w.studentId]);
@@ -69,15 +85,27 @@ export function RemediesSection({ course, state, onUpdateState }: { course: Cour
     }
   }
 
-  function send(studentId: string) {
+  function send(studentId: string, kind: RemedyKind) {
     const w = spots.find((x) => x.studentId === studentId);
     const d = drafts[studentId];
     if (!w || !d) return;
     const kept = { ...d, practice: d.practice.filter((_, i) => !off[`${studentId}:${i}`]) };
-    const made = remedialAssignment(course, w, kept, state);
-    if (!made) return setNote({ type: "err", text: "Keep at least one practice question." });
-    onUpdateState({ ...state, assignments: [...state.assignments, made.assignment], assignmentTargets: [...state.assignmentTargets, ...made.targets] });
-    setNote({ type: "ok", text: `Sent “${made.assignment.title}” to ${w.name}. It is open now and due in 7 days; you can change that under Assignments.` });
+    if (kind === "assignment") {
+      const made = remedialAssignment(course, w, kept, state);
+      if (!made) return setNote({ type: "err", text: "Keep at least one practice question." });
+      onUpdateState({ ...state, assignments: [...state.assignments, made.assignment], assignmentTargets: [...state.assignmentTargets, ...made.targets] });
+      return setNote({ type: "ok", text: `Sent “${made.assignment.title}” to ${w.name} as an assignment. It is open now and due in 7 days; you can change that under Assignments.` });
+    }
+    if (kind === "test") {
+      const test = remedialTest(course, w, kept);
+      if (!test) return setNote({ type: "err", text: "Keep at least one practice question." });
+      onUpdateState({ ...state, tests: [...state.tests, test] });
+      return setNote({ type: "ok", text: `Added “${test.name}” under Tests for ${w.name} only, dated ${test.date}. Enter the marks there after the test; it is left out of the class average.` });
+    }
+    const notes = remedialNotes(course, w, kept, state);
+    if (!notes) return setNote({ type: "err", text: "There is nothing to put in the notes yet." });
+    onUpdateState({ ...state, materials: [...state.materials, notes] });
+    setNote({ type: "ok", text: `“${notes.title}” is now visible to ${w.name} only, in Study materials.` });
   }
 
   return (
@@ -91,7 +119,7 @@ export function RemediesSection({ course, state, onUpdateState }: { course: Cour
         </button>
       </div>
       <p className="text-muted">
-        For each slow learner: their weakest CO and Bloom&apos;s level, the idea likely missed, practice questions at that level, and topics to revisit. Consistently slow students come first. Nothing is sent until you send it, and the AI never sees names.
+        For each slow learner: their weakest CO and Bloom&apos;s level, the idea likely missed, practice questions at that level, and topics to revisit. Consistently slow students come first. Send it as a practice assignment, as a retest, as study notes, or any mix. Nothing is sent until you send it, the student never sees the word remedial, and the AI never sees names.
       </p>
       {note && (
         <p role="status" className={`rounded-lg px-3 py-2 font-bold ${note.type === "ok" ? "bg-sage-tint text-deep-sage" : "bg-peach-tint text-rose"}`}>
@@ -99,7 +127,7 @@ export function RemediesSection({ course, state, onUpdateState }: { course: Cour
         </p>
       )}
       {spots.length === 0 ? (
-        <p>No slow learners yet. Students are classified once they have 2 published assignments (or 3 CA sessions).</p>
+        <p>No slow learners yet. Students are classified once they have 3 CA sessions, 2 tests or 2 published assignments.</p>
       ) : (
         <ul className="space-y-3">
           {spots.map((w) => {
@@ -130,13 +158,25 @@ export function RemediesSection({ course, state, onUpdateState }: { course: Cour
                       ))}
                     </ul>
                     {d.revisit.length > 0 && <p><strong>Revisit:</strong> {d.revisit.map((id) => topics.find((t) => t.id === id)?.title).filter(Boolean).join("; ")}</p>}
-                    {sentTo(w.studentId, w.coCode) ? (
-                      <p className="font-bold text-deep-sage">Already sent as a Remedial assignment.</p>
-                    ) : (
-                      <button type="button" onClick={() => send(w.studentId)} className="rounded-lg bg-sage px-3 py-1.5 font-bold text-white">
-                        Send as Remedial assignment to {w.name}
-                      </button>
-                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          ["assignment", "Send as assignment", "Sent as an assignment"],
+                          ["test", "Set as retest", "Retest set"],
+                          ["notes", "Send as study notes", "Notes sent"],
+                        ] as const
+                      ).map(([kind, label, done]) =>
+                        sent(w.studentId, w.coCode)[kind] ? (
+                          <span key={kind} className="rounded-lg bg-sage-tint px-3 py-1.5 font-bold text-deep-sage">
+                            {done}
+                          </span>
+                        ) : (
+                          <button key={kind} type="button" onClick={() => send(w.studentId, kind)} className="rounded-lg bg-sage px-3 py-1.5 font-bold text-white" aria-label={`${label} to ${w.name}`}>
+                            {label}
+                          </button>
+                        ),
+                      )}
+                    </div>
                   </div>
                 )}
               </li>
@@ -146,10 +186,4 @@ export function RemediesSection({ course, state, onUpdateState }: { course: Cour
       )}
     </section>
   );
-}
-
-/** A remedial assignment sent within the last 14 days counts as already sent. */
-function assignmentIsRecent(releaseAt: string): boolean {
-  const t = new Date(releaseAt).getTime();
-  return Number.isFinite(t) && Date.now() - t < 14 * 86400000;
 }

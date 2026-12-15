@@ -172,8 +172,9 @@ export function isVisibleNow(item: Pick<MaterialItem, "visibility" | "visibleFro
 }
 
 export function visibilityLabel(item: MaterialItem, now = new Date()): string {
+  const only = item.audience?.length ? ` to ${item.audience.length} student${item.audience.length === 1 ? "" : "s"}` : "";
   if (item.visibility === "hidden") return "Hidden";
-  if (item.visibility === "visible") return "Visible";
+  if (item.visibility === "visible") return `Visible${only}`;
   if (!item.visibleFrom) return "Scheduled, no date set";
   const d = new Date(item.visibleFrom);
   const when = d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

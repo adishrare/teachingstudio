@@ -87,6 +87,53 @@ await step("remedies are offered for the slow learner and fail kindly offline", 
   await sec.getByRole("button", { name: "Draft remedies with AI" }).click();
   await sec.getByText(/needs the online system/).waitFor();
 });
+await step("a drafted remedy can go as an assignment, a retest or study notes, none labelled remedial", async () => {
+  const slowId = await page.evaluate((name) => JSON.parse(localStorage.getItem("ts_workspace_state_v1")).students.find((x) => x.name === name).id, seeded.slow);
+  // The AI is offline in this demo, so a draft is put where the page keeps its drafts for the session.
+  await page.evaluate(([courseId, slowId]) => {
+    const topic = JSON.parse(localStorage.getItem("ts_workspace_state_v1")).topics.find((t) => t.courseId === courseId && t.kind !== "lab");
+    sessionStorage.setItem(`ts_remedy_drafts_${courseId}`, JSON.stringify({
+      [slowId]: { i: 0, idea: "Apply Kirchhoff voltage law before taking the Laplace transform", practice: [
+        { q: "Write the loop equation of a series RC circuit and transform it.", bl: 3, m: 4, a: "v = iR + (1/C) integral i dt" },
+        { q: "Find the pole of the RC low pass transfer function.", bl: 3, m: 3, a: "s = -1/RC" },
+      ], revisit: topic ? [topic.id] : [] },
+    }));
+  }, [seeded.courseId, slowId]);
+  await page.goto(`${BASE}/course/?id=${seeded.courseId}`);
+  await openSection(page, "Assignments");
+  await openResults();
+  const sec = page.getByRole("region", { name: "Remedies for slow learners" });
+  await sec.getByText("Apply Kirchhoff voltage law").waitFor();
+  await sec.getByRole("button", { name: `Send as assignment to ${seeded.slow}` }).click();
+  await sec.getByText("Sent as an assignment").waitFor();
+  await sec.getByRole("button", { name: `Set as retest to ${seeded.slow}` }).click();
+  await sec.getByText("Retest set").waitFor();
+  await sec.getByRole("button", { name: `Send as study notes to ${seeded.slow}` }).click();
+  await sec.getByText("Notes sent").waitFor();
+  await page.waitForTimeout(500);
+  const s = await page.evaluate(() => JSON.parse(localStorage.getItem("ts_workspace_state_v1")));
+  const a = s.assignments.find((x) => x.mode === "remedial");
+  assert.match(a.title, /^Practice: CO/);
+  assert.deepEqual(s.assignmentTargets.filter((t) => t.assignmentId === a.id).map((t) => t.studentId), [slowId]);
+  const t = s.tests.find((x) => x.forStudentIds?.length);
+  assert.match(t.name, /^Practice test: CO/);
+  assert.deepEqual(t.forStudentIds, [slowId]);
+  assert.equal(t.fullMarks, 7);
+  const n = s.materials.find((x) => x.audience?.length);
+  assert.match(n.title, /^Revision notes: CO/);
+  assert.deepEqual(n.audience, [slowId]);
+  assert.equal(n.visibility, "visible");
+  for (const text of [a.title, a.instructions, t.name, n.title, n.noteText]) assert.doesNotMatch(text, /remedial/i);
+});
+await step("the retest shows in Tests for that student only and the notes in Study materials", async () => {
+  await openSection(page, "Tests");
+  await page.getByRole("tab", { name: /Practice test: CO/ }).click();
+  await page.getByText(/retest for 1 student, not counted in the class average/).waitFor();
+  assert.match(await page.getByText(/Appeared:/).innerText(), /Appeared: 1/);
+  await openSection(page, "Study materials");
+  await page.getByText(/Revision notes: CO/).first().waitFor();
+  await page.getByText(/Visible to 1 student/).first().waitFor();
+});
 await step("a comment can be attached to highlighted text and is kept with the evaluation", async () => {
   await page.goto(`${BASE}/course/?id=${seeded.courseId}`);
   await openSection(page, "Assignments");

@@ -21,6 +21,7 @@ import {
   parseSyllabusText,
 } from "@/lib/syllabus-parser";
 import { courseTopicsOf } from "@/lib/lab-syllabus";
+import { posForCos } from "@/lib/co-coverage";
 import { mapCosWithAI, structureSyllabusWithAI, syllabusToDrafts, type CoDraft, type StructuredSyllabus, type TopicDraft } from "@/lib/ai-syllabus";
 
 /** The syllabus of a course: Theory and Laboratory, each added and mapped to COs the same way. */
@@ -740,6 +741,7 @@ function SyllabusEditor({
                 <th className="py-2 pr-3 font-semibold">{isLab ? "Experiment" : "Topic"}</th>
                 <th className="w-20 px-3 py-2 font-semibold">{isLab ? "Classes" : "Hours"}</th>
                 <th className="px-3 py-2 font-semibold">Course outcomes</th>
+                <th className="px-3 py-2 font-semibold">POs reached</th>
                 <th className="w-10 py-2 pl-3">
                   <span className="sr-only">Delete</span>
                 </th>
@@ -748,7 +750,7 @@ function SyllabusEditor({
             {modules.length === 0 ? (
               <tbody>
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-muted">
+                  <td colSpan={5} className="py-8 text-center text-muted">
                     {isLab ? "No experiments yet. Add the laboratory syllabus above, or add experiments one at a time below." : "No topics yet. Add the syllabus above, or add topics one at a time below."}
                   </td>
                 </tr>
@@ -757,7 +759,7 @@ function SyllabusEditor({
               modules.map((m) => (
                 <tbody key={m.name} className="border-b border-line last:border-b-0">
                   <tr>
-                    <th colSpan={4} scope="rowgroup" className="pb-1.5 pt-5 text-left font-semibold">
+                    <th colSpan={5} scope="rowgroup" className="pb-1.5 pt-5 text-left font-semibold">
                       {m.name}
                       <span className="ml-2 text-xs font-normal text-muted">{m.hours} {isLab ? "lab classes" : "hours"}</span>
                     </th>
@@ -799,6 +801,9 @@ function SyllabusEditor({
                             );
                           })}
                         </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <PoChips links={posForCos(state, course.id, t.coIds)} />
                       </td>
                       <td className="py-2 pl-3 text-right">
                         <button
@@ -887,6 +892,21 @@ function SyllabusEditor({
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The POs and PSOs a topic or experiment reaches through its COs, from the articulation matrix. */
+function PoChips({ links }: { links: ReturnType<typeof posForCos> }) {
+  if (!links.length) return <span className="text-xs text-muted" title="Map its COs here, and the COs to POs in Attainments → Course articulation matrix">–</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {links.map((l) => (
+        <span key={l.id} title={`${l.code} through ${l.via.join(", ")}`} className="rounded-md bg-lavender-tint px-1.5 py-0.5 text-[11px] font-bold text-ink">
+          {l.code}
+          <sup className="ml-0.5 text-[9px] font-semibold text-muted">{l.strength}</sup>
+        </span>
+      ))}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { coCoverage, untaughtCos } from "@/lib/co-coverage";
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Download, Plus, Trash2 } from "lucide-react";
@@ -278,7 +279,8 @@ function Matrix({ course, state, onUpdateState }: Props) {
         id: c.id,
         code: c.code,
         statement: c.statement,
-        topics: state.topics.filter((t) => t.courseId === course.id && t.coIds.includes(c.id)).map((t) => t.title),
+        // Lab experiments are told apart so the AI can map them to the practical outcomes.
+        topics: state.topics.filter((t) => t.courseId === course.id && t.coIds.includes(c.id)).map((t) => (t.kind === "lab" ? `${t.title} (lab experiment)` : t.title)),
       }));
       const proposal = await mapArticulationWithAI(withTopics, pos);
       if (proposal.size === 0) throw new Error("The AI returned no mapping. Try again, or fill the matrix by clicking.");
@@ -300,6 +302,8 @@ function Matrix({ course, state, onUpdateState }: Props) {
     setAiMsg(null);
   }
 
+  const coverage = coCoverage(state, course.id);
+  const untaught = untaughtCos(state, course.id);
   return (
     <section aria-labelledby="at-cam" className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -313,6 +317,11 @@ function Matrix({ course, state, onUpdateState }: Props) {
           {aiBusy ? "Asking the AI…" : "Suggest with AI"}
         </button>
       </div>
+      {untaught.length > 0 && (
+        <p className="rounded-lg bg-butter-tint px-3 py-2 text-xs">
+          {untaught.map((c) => c.code).join(", ")} {untaught.length === 1 ? "has" : "have"} no syllabus topic and no lab experiment mapped to {untaught.length === 1 ? "it" : "them"}. Map them in Syllabus (theory) or Syllabus → Laboratory syllabus so the POs they serve are taught somewhere.
+        </p>
+      )}
       {aiMsg && (
         <p role={aiMsg.ok ? "status" : "alert"} className={`flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-sm ${aiMsg.ok ? "bg-sage-tint text-deep-sage" : "bg-peach-tint text-rose"}`}>
           {aiMsg.text}
@@ -333,6 +342,12 @@ function Matrix({ course, state, onUpdateState }: Props) {
                   {p.code}
                 </th>
               ))}
+              <th className="px-3 py-2 text-center text-xs font-semibold text-muted" title="Syllabus topics mapped to this CO">
+                Theory topics
+              </th>
+              <th className="px-3 py-2 text-center text-xs font-semibold text-muted" title="Lab experiments mapped to this CO">
+                Lab experiments
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -361,6 +376,19 @@ function Matrix({ course, state, onUpdateState }: Props) {
                     </td>
                   );
                 })}
+                {(() => {
+                  const c = coverage.find((x) => x.co.id === co.id);
+                  return (
+                    <>
+                      <td className={`px-3 py-1.5 text-center text-xs tabular-nums ${c && !c.theory.length && !c.lab.length ? "font-bold text-rose" : "text-muted"}`} title={c?.theory.map((t) => t.title).join("; ")}>
+                        {c?.theory.length ?? 0}
+                      </td>
+                      <td className="px-3 py-1.5 text-center text-xs tabular-nums text-muted" title={c?.lab.map((t) => t.title).join("; ")}>
+                        {c?.lab.length ?? 0}
+                      </td>
+                    </>
+                  );
+                })()}
               </tr>
             ))}
             <tr>

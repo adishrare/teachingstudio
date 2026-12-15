@@ -281,6 +281,8 @@ export interface StudentSummary {
   caRolling: { mean: number | null; status: LearnerStatus };
   /** AS-37: mean of the last 3 assignments; needs 2. */
   assignmentRolling: { mean: number | null; status: LearnerStatus };
+  /** Mean of the last 3 tests the student took; needs 2. */
+  testRolling: { mean: number | null; status: LearnerStatus };
   testMean: number | null;
   internal: { obtained: number; full: number } | null;
   labels: string[];
@@ -319,6 +321,7 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
     const tests = testScores(state, course.id, student.id);
     const caRolling = classify(ca.slice(-5).map((x) => x.pct), 3);
     const assignmentRolling = classify(assignments.slice(-3).map((x) => x.pct), 2);
+    const testRolling = classify(tests.slice(-3).map((x) => x.pct), 2);
     const attendance = attendancePct(state, course.id, student.id);
     const mine = internalEv.filter((e) => e.studentId === student.id);
     const internal = hasRubrics
@@ -326,13 +329,20 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
       : null;
 
     const labels: string[] = [];
-    const slow = caRolling.status === "slow" || assignmentRolling.status === "slow";
-    if (caRolling.status === "slow" && assignmentRolling.status === "slow") labels.push("Consistently slow");
-    else if (caRolling.status === "slow") labels.push("Slow learner (CA)");
-    else if (assignmentRolling.status === "slow") labels.push("Slow learner (assignments)");
-    if (caRolling.status === "fast" && assignmentRolling.status === "fast") labels.push("Consistently fast");
-    else if (caRolling.status === "fast") labels.push("Fast learner (CA)");
-    else if (assignmentRolling.status === "fast") labels.push("Fast learner (assignments)");
+    // A learner is slow (or fast) when any of CA, tests or assignments says so, and consistently so
+    // when two or more of them agree.
+    const sources = [
+      ["CA", caRolling.status],
+      ["tests", testRolling.status],
+      ["assignments", assignmentRolling.status],
+    ] as const;
+    const slowIn = sources.filter(([, st]) => st === "slow").map(([n]) => n);
+    const fastIn = sources.filter(([, st]) => st === "fast").map(([n]) => n);
+    const slow = slowIn.length > 0;
+    if (slowIn.length >= 2) labels.push("Consistently slow");
+    else if (slowIn.length === 1) labels.push(`Slow learner (${slowIn[0]})`);
+    if (fastIn.length >= 2) labels.push("Consistently fast");
+    else if (fastIn.length === 1) labels.push(`Fast learner (${fastIn[0]})`);
     const lowAttendance = attendance !== null && attendance < ATTENDANCE_THRESHOLD;
     if (lowAttendance) labels.push("Low attendance");
     if (slow && lowAttendance) labels.push("At risk");
@@ -345,6 +355,7 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
       tests,
       caRolling,
       assignmentRolling,
+      testRolling,
       testMean: mean(tests.map((t) => t.pct)),
       internal,
       labels,

@@ -293,6 +293,8 @@ export interface TestRecord {
   fullMarks: number;
   tagged: boolean;
   items: TestItem[];
+  /** A retest set for these students only; it never counts toward the class's internal marks. */
+  forStudentIds?: string[];
 }
 
 export interface TestMark {
@@ -511,6 +513,8 @@ export interface MaterialItem {
   versions: MaterialVersion[];
   currentVersion: number;
   visibility: MaterialVisibility;
+  /** Shown only to these students (study notes for one learner); left out for the whole class. */
+  audience?: string[];
   /** Scheduled release, local date-time "YYYY-MM-DDTHH:mm" (SM-10). */
   visibleFrom?: string;
   allowDownload: boolean;
