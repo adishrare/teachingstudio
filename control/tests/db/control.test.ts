@@ -48,7 +48,7 @@ d("Wingfold Control", () => {
   afterAll(async () => { await drop?.(); });
 
   it("lets staff read but not write tables, and shows nothing to outsiders", async () => {
-    expect((await as(view, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(5);
+    expect((await as(view, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(6);
     expect((await as(stranger, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(0);
     await expect(as(owner, () => sql("insert into public.customers (kind, name) values ('person', 'x')"))).rejects.toThrow(/permission denied/);
     await expect(as(owner, () => sql("update public.plans set name = 'x'"))).rejects.toThrow(/permission denied/);
@@ -88,7 +88,7 @@ d("Wingfold Control", () => {
     const day = (n: number) => new Date(today.getTime() + n * 864e5).toISOString().slice(0, 10);
 
     // none yet
-    expect(await call(owner, "customer_entitlements", [cid])).toMatchObject({ entitled: false, status: "none" });
+    expect(await call(owner, "customer_entitlements", [cid])).toMatchObject({ entitled: true, status: "free", fallback: true });
 
     const created = await call(fin, "cmd_subscription_save", sub({ starts: day(-5), ends: day(25), lim: { students_max: 150 }, feat: { collaborations: true } }));
     const e1 = await call(view, "customer_entitlements", [cid]);
@@ -97,9 +97,9 @@ d("Wingfold Control", () => {
     // ended 3 days ago, 7 days of grace: still entitled, marked grace
     await call(fin, "cmd_subscription_save", [created.id, cid, pro, "active", "play_store", day(-40), day(-3), 7, {}, {}, null, false, "token-1", ""]);
     expect(await call(view, "customer_entitlements", [cid])).toMatchObject({ entitled: true, status: "grace" });
-    // ended 10 days ago: expired
+    // ended 10 days ago: expired, so the customer drops to the permanent Free plan on its own
     await call(fin, "cmd_subscription_save", [created.id, cid, pro, "active", "play_store", day(-40), day(-10), 7, {}, {}, null, false, "token-1", ""]);
-    expect(await call(view, "customer_entitlements", [cid])).toMatchObject({ entitled: false, status: "none" });
+    expect(await call(view, "customer_entitlements", [cid])).toMatchObject({ entitled: true, status: "free", fallback: true, plan: { code: "free" } });
     // renewed, but customer suspended: nothing allowed
     await call(fin, "cmd_subscription_save", [created.id, cid, pro, "active", "play_store", day(-1), day(30), 7, {}, {}, null, false, "token-1", ""]);
     await call(dev, "cmd_customer_save", person(cid, "Asha Rao", "asha@x.com", "suspended"));

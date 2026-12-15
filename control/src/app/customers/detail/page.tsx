@@ -124,7 +124,7 @@ function Subs({ data, role, onChanged }: { data: D; role: string; onChanged: () 
       </Card>
       {data.ent && (
         <Card title="What this customer can use right now">
-          {!data.ent.entitled ? <p className="text-sm text-muted">Nothing: {data.ent.status === "none" ? "there is no current subscription." : `the customer is ${data.ent.status}.`}</p> : (
+          {!data.ent.entitled ? <p className="text-sm text-muted">Nothing: {data.ent.status === "none" ? "there is no current subscription and no Free plan to fall back to." : `the customer is ${data.ent.status}.`}</p> : (
             <div className="grid gap-4 sm:grid-cols-2">
               <ul className="space-y-1 text-sm">
                 {data.keys.filter((k) => k.kind === "limit" && k.key in data.ent!.limits).map((k) => <li key={k.key} className="flex justify-between"><span>{k.label}</span><b>{data.ent!.limits[k.key] === null ? "Unlimited" : `${data.ent!.limits[k.key]} ${k.unit ?? ""}`}</b></li>)}
