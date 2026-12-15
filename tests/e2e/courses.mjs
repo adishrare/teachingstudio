@@ -38,6 +38,13 @@ await page.evaluate(() => {
 await page.goto(`${BASE}/dashboard/`);
 const card = (name) => page.locator("div.group", { hasText: name });
 
+await step("home: the Today panel is shown, and its lines link to a course screen", async () => {
+  const panel = page.getByTestId("today-panel");
+  await panel.waitFor();
+  const links = await panel.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  assert.ok(links.every((h) => /^\/course\/\?id=.+&section=/.test(h)));
+});
+
 await step("edit semester: the form opens filled in; new dates are saved and kept", async () => {
   await page.getByRole("button", { name: "Edit Odd semester" }).click();
   await page.getByText("Edit semester").waitFor();

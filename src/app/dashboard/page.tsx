@@ -1,5 +1,6 @@
 "use client";
 
+import { TodayPanel } from "@/components/dashboard/TodayPanel";
 import { getSupabaseClient } from "@/lib/supabase";
 import { myAdminAccess } from "@/lib/admin";
 import { authErrorQuery } from "@/lib/auth-errors";
@@ -411,6 +412,8 @@ export default function DashboardPage() {
           {error}
         </div>
       )}
+
+      <TodayPanel state={state} />
 
       <div className="mb-4 flex justify-end">
         <Link href="/forum/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky">
