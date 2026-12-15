@@ -633,6 +633,8 @@ export interface QuestionPaper {
   scope: "whole" | "partial";
   topicIds: string[];
   questions: QpQuestion[];
+  /** The tagged test made from this paper (QP-6), once there is one. */
+  testId?: string;
   createdAt: string;
 }
 

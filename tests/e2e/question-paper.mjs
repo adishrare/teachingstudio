@@ -129,6 +129,16 @@ await step("tags can be left off the paper", async () => {
   const xml = await (await JSZip.loadAsync(fs.readFileSync(await dl.path()))).file("word/document.xml").async("string");
   assert.doesNotMatch(xml, /\(CO\d, BL3\)/);
 });
+await step("the paper becomes a tagged test once, and the test is in Tests (QP-6)", async () => {
+  await page.getByRole("button", { name: "Use as a tagged test" }).click();
+  await page.getByText(/This paper is a tagged test under/).waitFor();
+  const t = await st();
+  const made = t.tests.filter((x) => x.id === t.questionPapers[0].testId);
+  assert.equal(made.length, 1);
+  assert.equal(made[0].tagged, true);
+  assert.equal(made[0].items.length, 1);
+  assert.equal(await page.getByRole("button", { name: "Use as a tagged test" }).count(), 0);
+});
 await step("without a connection AI replacement says so", async () => {
   await page.getByRole("button", { name: "Replace with AI" }).click();
   await page.getByText(/AI needs the online system/).waitFor();

@@ -5,7 +5,7 @@
  */
 import { DEFAULT_BAND_NORMS, DEFAULT_VERB_BANK, deriveBand, type BloomLevel, type CognitiveBand } from "./assessment-framework";
 import { theoryTopics } from "./lab-syllabus";
-import type { Course, CourseOutcome, QpGroup, QpKind, QpQuestion, QpTemplate, QuestionPaper, SyllabusTopic, WorkspaceState } from "./store";
+import type { Course, CourseOutcome, QpGroup, QpKind, QpQuestion, QpTemplate, QuestionPaper, SyllabusTopic, TestItem, TestRecord, WorkspaceState } from "./store";
 
 export const QP_KINDS: Record<QpKind, string> = { mcq: "Multiple choice", short: "Short answer", long: "Long answer", numerical: "Numerical", design: "Design / open-ended" };
 export const LOCQ_CAP = 40; // AF-4, AICTE Examination Reform Policy 2018
@@ -260,4 +260,57 @@ export function numbered(paper: QuestionPaper): { q: QpQuestion; no: number; gro
 /** The header lines with the course's own details filled in. */
 export function headerFor(t: QpTemplate, course: Course): string[] {
   return t.headerLines.map((l) => l.replace(/\{course\}/gi, course.name).replace(/\{code\}/gi, course.code).replace(/\{semester\}/gi, `Semester ${course.semesterNumber}`));
+}
+
+// ---- not repeating earlier papers (QP-3) --------------------------------------------------------
+const norm = (t: string) => t.toLowerCase().replace(/\$[^$]*\$/g, " ").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const START = 60;
+
+/** The opening words of the questions in the last n papers, newest first, for the AI to avoid (at most 60). */
+export function avoidFromPapers(papers: QuestionPaper[], n: number, exceptId?: string): string[] {
+  if (n <= 0) return [];
+  const last = [...papers].filter((p) => p.id !== exceptId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of last) for (const q of p.questions) {
+    const k = norm(q.text).slice(0, START);
+    if (k.length < 8 || seen.has(k)) continue;
+    seen.add(k);
+    out.push(q.text.replace(/\s+/g, " ").trim().slice(0, START));
+  }
+  return out.slice(0, 60);
+}
+
+/** Questions that open like one in the last n papers are dropped; the AI is asked not to repeat them, this checks it did not. */
+export function dropRepeats(questions: QpQuestion[], papers: QuestionPaper[], n: number, exceptId?: string): { questions: QpQuestion[]; dropped: number } {
+  if (n <= 0) return { questions, dropped: 0 };
+  const last = [...papers].filter((p) => p.id !== exceptId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n);
+  const used = new Set(last.flatMap((p) => p.questions.map((q) => norm(q.text).slice(0, START))).filter((k) => k.length >= 8));
+  const keep = questions.filter((q) => !used.has(norm(q.text).slice(0, START)));
+  return { questions: keep, dropped: questions.length - keep.length };
+}
+
+// ---- a paper as a tagged test (QP-6) ------------------------------------------------------------
+/**
+ * A tagged test with one item for every question, so marks entry and attainment follow. Where a group has internal choice
+ * ("answer any 3 of 5") there is one item for each answer a student gives, since a student's marks cannot exceed what they
+ * attempted; such an item takes the CO and Bloom's level of the question in that place.
+ */
+export function paperToTest(paper: QuestionPaper, testId: string, date: string): TestRecord {
+  const items: TestItem[] = [];
+  let no = 0;
+  for (const g of paper.template.groups) {
+    const qs = paper.questions.filter((q) => q.groupId === g.id);
+    if (g.attempt >= g.count) {
+      for (const q of qs) items.push({ id: `${testId}-${q.id}`, label: `Q${++no}`, coId: q.coId, bloomLevel: q.bloomLevel, verb: q.verb, marks: q.marks });
+    } else {
+      for (let i = 0; i < g.attempt; i++) {
+        const q = qs[i] ?? qs[qs.length - 1];
+        if (!q) continue;
+        items.push({ id: `${testId}-${g.id}-${i}`, label: `${g.title} answer ${i + 1}`, coId: q.coId, bloomLevel: q.bloomLevel, verb: q.verb, marks: g.marksEach });
+      }
+      no += g.count;
+    }
+  }
+  return { id: testId, courseId: paper.courseId, name: paper.name, date, fullMarks: items.reduce((n, i) => n + i.marks, 0), tagged: true, items };
 }

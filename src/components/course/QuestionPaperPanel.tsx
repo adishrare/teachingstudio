@@ -6,7 +6,7 @@
  * 4. Edit, check the rules, export.
  */
 import { useMemo, useState } from "react";
-import { assignModules, defaultTemplate, modulesOf, scopeTopics, templateTotal } from "@/lib/question-paper";
+import { assignModules, avoidFromPapers, defaultTemplate, dropRepeats, paperToTest, modulesOf, scopeTopics, templateTotal } from "@/lib/question-paper";
 import { draftQuestions } from "@/lib/question-paper-ai";
 import { createId, type Course, type QpTemplate, type QuestionPaper, type WorkspaceState } from "@/lib/store";
 import { theoryTopics } from "@/lib/lab-syllabus";
@@ -25,6 +25,7 @@ export function QuestionPaperPanel({ course, state, onUpdateState }: { course: C
   const [scope, setScope] = useState<"whole" | "partial">("whole");
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState("");
+  const [avoidN, setAvoidN] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -78,7 +79,9 @@ export function QuestionPaperPanel({ course, state, onUpdateState }: { course: C
         return;
       }
       if (!cos.length) throw new Error("Add the course's COs under COs and assessment framework first.");
-      const r = await draftQuestions({ courseId: course.id, template, topics: used, cos });
+      const r0 = await draftQuestions({ courseId: course.id, template, topics: used, cos, avoid: avoidFromPapers(papers, avoidN) });
+      const nr = dropRepeats(r0.questions, papers, avoidN);
+      const r = { ...r0, questions: nr.questions, shortBy: r0.shortBy + nr.dropped };
       if (!r.questions.length) throw new Error("The AI gave no usable questions. Try again, or start an empty paper and write them yourself.");
       const p = newPaper(r.questions, template);
       onUpdateState({ ...state, questionPapers: [...state.questionPapers, p] });
@@ -91,7 +94,15 @@ export function QuestionPaperPanel({ course, state, onUpdateState }: { course: C
     }
   }
 
-  if (open) return <QuestionPaperEditor paper={open} course={course} state={state} onChange={put} onClose={() => setOpenId(null)} />;
+  /** QP-6: the paper becomes a tagged test in Tests; the paper remembers it, so it is made only once. */
+  function makeTest(p: QuestionPaper) {
+    if (p.testId && state.tests.some((t) => t.id === p.testId)) return;
+    const id = createId();
+    const test = paperToTest(p, id, new Date().toISOString().slice(0, 10));
+    onUpdateState({ ...state, tests: [...state.tests, test], questionPapers: state.questionPapers.map((x) => (x.id === p.id ? { ...x, testId: id } : x)) });
+  }
+
+  if (open) return <QuestionPaperEditor paper={open} course={course} state={state} onChange={put} onMakeTest={makeTest} onClose={() => setOpenId(null)} />;
 
   const toggleTopic = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   const toggleModule = (m: string) => {
@@ -172,6 +183,13 @@ export function QuestionPaperPanel({ course, state, onUpdateState }: { course: C
               <input className={`${inputCls} mt-1 block w-72`} value={name} onChange={(e) => setName(e.target.value)} placeholder="End semester 2026" />
             </label>
             {format.groups.some((g) => g.basis === "module") && <p className="text-xs text-muted">Module-wise groups take the modules of the syllabus above, in order, unless the format names one.</p>}
+            <label className="block text-xs text-muted">
+              Avoid questions used in the last
+              <select className={`${inputCls} mx-1 inline-block w-20`} value={avoidN} onChange={(e) => setAvoidN(Number(e.target.value))} data-testid="qp-avoid">
+                {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n === 0 ? "none" : n}</option>)}
+              </select>
+              paper{avoidN === 1 ? "" : "s"} of this course
+            </label>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={primaryBtn} disabled={busy} onClick={() => void make(true)}>{busy ? "Drafting…" : "Draft the paper with AI"}</button>
               <button type="button" className={secondaryBtn} disabled={busy} onClick={() => void make(false)}>Start an empty paper</button>
