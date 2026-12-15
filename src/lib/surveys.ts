@@ -68,7 +68,7 @@ export async function submitPublic(token: string, ratings: Record<string, number
   const r = await rpc<{ ok: boolean; error?: string }>("survey_public_submit", { p_token: token, p_ratings: ratings, p_comments: comments });
   if (!r.ok) throw new Error(PUBLIC_ERR[r.error ?? ""] ?? "Your answers could not be saved.");
 }
-export const myOpenSurveys = () => rpc<SurveyForm[]>("survey_my_open").catch(() => [] as SurveyForm[]);
+export const myOpenSurveys = () => rpc<SurveyForm[] | null>("survey_my_open").then((r) => (Array.isArray(r) ? r : [])).catch(() => [] as SurveyForm[]);
 export async function submitExit(id: string, ratings: Record<string, number>, comments: Record<string, string>) {
   const r = await rpc<{ ok: boolean; error?: string }>("survey_submit_exit", { p_survey: id, p_ratings: ratings, p_comments: comments });
   if (!r.ok) throw new Error(r.error === "not_open" ? "This survey is not open for you, or you have already answered." : PUBLIC_ERR[r.error ?? ""] ?? "Your answers could not be saved.");
