@@ -535,9 +535,16 @@ export function busyText(retryAfterSeconds: number | undefined, daily: boolean, 
   return `${lead} Please try again in about ${mins} minute${mins === 1 ? "" : "s"}.`;
 }
 
+/** The message when the month's free AI capacity is used up. */
+export function freeBusyText(renewsAt: unknown): string {
+  const d = new Date(String(renewsAt ?? ""));
+  const when = Number.isNaN(d.getTime()) ? "the start of next month" : d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
+  return `The free AI is very busy right now because many people are using it. The free allowance renews on ${when} (India time). Please try again after that.`;
+}
+
 export type Gate =
   | { ok: true; steps: RouteStep[]; idem: string; email: string; task: string; tier: string; metered: boolean }
-  | { ok: false; error: "no_credits" | "not_entitled"; message: string; needed?: number; balance?: number };
+  | { ok: false; error: "no_credits" | "not_entitled" | "ai_busy"; message: string; needed?: number; balance?: number };
 
 const gateEnv = (k: string): string => (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env.get(k) ?? "";
 
@@ -589,6 +596,7 @@ export async function gateBegin(email: string, task: string, units: number): Pro
     return { ok: false, error: "no_credits", needed, balance: Number.isFinite(balance) ? balance : undefined,
       message: `You do not have enough AI credits for this${needed ? ` (it needs ${needed})` : ""}. Buy more credits, or wait for your monthly credits to renew.` };
   }
+  if (r.error === "free_busy") return { ok: false, error: "ai_busy", message: freeBusyText(r.renewsAt) };
   if (r.error === "not_entitled") return { ok: false, error: "not_entitled", message: "Your plan does not allow this right now. Please contact Wingfold Edu support." };
   return free;                                    // unknown task, unknown customer or no route: free AIs, no charge
 }

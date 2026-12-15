@@ -44,6 +44,7 @@ export const api = {
 export interface AiStep { provider: "gemini" | "groq" | "claude"; model?: string }
 export interface AiSpend {
   claude: { on: boolean; spentInr: number; capInr: number; ceilingInr: number; percent: number; revenueInr: number; blocked: boolean };
+  freePool: { capacity: number; used: number; reserved: number; available: number; renewsAt: string };
   byProvider: { provider: string; calls: number; inTokens: number; outTokens: number; costInr: number }[];
   byTask: { task: string; provider: string; calls: number; costInr: number }[];
 }
