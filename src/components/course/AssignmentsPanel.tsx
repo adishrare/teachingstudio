@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ExternalLink, Plus, Sparkles } from "lucide-react";
 import {
@@ -13,6 +13,8 @@ import {
 } from "@/lib/assessment-framework";
 import { computeAssignmentStats } from "@/lib/tests-assignments";
 import { parseCutoff, splitByCutoff } from "@/lib/assignment-access";
+import { assignmentPhase, PHASE_LABEL } from "@/lib/assignment-state";
+import { refreshSubmissions } from "@/lib/assignment-sync";
 import {
   cleanText,
   createId,
@@ -53,6 +55,25 @@ export function AssignmentsPanel({
   const [evalCell, setEvalCell] = useState<{ studentId: string; questionId: string } | null>(null);
   const [evalMarks, setEvalMarks] = useState(0);
   const [evalComment, setEvalComment] = useState("");
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const [refreshing, setRefreshing] = useState(false);
+  const courseAsgIds = state.assignments.filter((a) => a.courseId === course.id && a.state !== "draft").map((a) => a.id).join(",");
+  /** Closes assignments past their deadline and brings in the students' answers (AS-21, AS-24). */
+  async function refresh() {
+    const ids = courseAsgIds ? courseAsgIds.split(",") : [];
+    setRefreshing(true);
+    const fresh = await refreshSubmissions(ids);
+    setRefreshing(false);
+    if (!fresh) return;
+    const cur = stateRef.current;
+    onUpdateState({ ...cur, assignmentSubmissions: [...cur.assignmentSubmissions.filter((x) => !ids.includes(x.assignmentId)), ...fresh] });
+  }
+  useEffect(() => {
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [course.id, courseAsgIds]);
 
   const courseStudents = state.students.filter((s) => s.courseId === course.id);
   const courseCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
@@ -155,7 +176,29 @@ export function AssignmentsPanel({
     onUpdateState({ ...state, assignmentEvaluations: nextEvals });
   }
 
+  const FINAL = ["submitted", "late"];
+  function unmarkedCount(asg: AssignmentRecord) {
+    return state.assignmentSubmissions.filter(
+      (x) => x.assignmentId === asg.id && FINAL.includes(x.status) && !state.assignmentEvaluations.some((e) => e.submissionId === x.id && e.acceptedAt)
+    ).length;
+  }
+  function startEvaluating(asg: AssignmentRecord) {
+    if (assignmentPhase(asg) === "closed" && asg.state !== "under_evaluation") {
+      onUpdateState({ ...state, assignments: state.assignments.map((a) => (a.id === asg.id ? { ...a, state: "under_evaluation" } : a)) });
+    }
+    setActiveId(asg.id);
+    setEvalCell(null);
+    setView("evaluate");
+  }
+
   function handlePublishResults(asg: AssignmentRecord) {
+    // AS-31: results can be published only when every submitted answer has an accepted mark.
+    const left = unmarkedCount(asg);
+    if (left > 0) {
+      setBanner({ type: "err", text: `${left} submitted answer${left === 1 ? " still needs" : "s still need"} an accepted mark before results can be published.` });
+      return;
+    }
+    setBanner(null);
     onUpdateState({
       ...state,
       assignments: state.assignments.map((a) =>
@@ -194,6 +237,14 @@ export function AssignmentsPanel({
         )}
       </div>
 
+      {view === "list" && (
+        <p className="text-right text-[11px] text-muted">
+          <button type="button" onClick={() => void refresh()} disabled={refreshing} className="font-bold underline disabled:opacity-50">
+            {refreshing ? "Updating…" : "Update submissions"}
+          </button>
+        </p>
+      )}
+
       {banner && (
         <div
           className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${
@@ -209,17 +260,28 @@ export function AssignmentsPanel({
         <div className="grid gap-4 sm:grid-cols-2">
           {courseAssignments.map((a) => {
             const totalMarks = a.questions.reduce((acc, q) => acc + q.marks, 0);
+            const phase = assignmentPhase(a);
+            const submitters = new Set(
+              state.assignmentSubmissions.filter((x) => x.assignmentId === a.id && (x.status === "submitted" || x.status === "late")).map((x) => x.studentId)
+            );
+            const mean = a.state === "results_published" || a.state === "under_evaluation"
+              ? computeAssignmentStats(a, courseStudents, state.assignmentSubmissions, state.assignmentEvaluations)
+              : null;
             return (
               <div key={a.id} className="rounded-xl border border-mist bg-mist/30 p-4 dark:border-dark-bg dark:bg-dark-bg space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold">{a.title}</h2>
                     <p className="text-[11px] text-muted">
-                      Due: {a.dueAt.replace("T", " ")} · {a.questions.length} Qs · {totalMarks} marks
+                      Release: {a.releaseAt ? a.releaseAt.replace("T", " ") : "on saving"} · Due: {a.dueAt.replace("T", " ")} · {a.questions.length} Qs · {totalMarks} marks
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      Submissions: {submitters.size} of {courseStudents.length}
+                      {mean && mean.submittedStudentsCount > 0 ? ` · class mean ${mean.meanPct}%` : ""}
                     </p>
                   </div>
                   <span className="rounded-full bg-sky-tint px-2.5 py-0.5 text-[10px] font-bold uppercase text-slate">
-                    {a.state.replace("_", " ")}
+                    {PHASE_LABEL[phase]}
                   </span>
                 </div>
 
@@ -247,10 +309,7 @@ export function AssignmentsPanel({
                   </Link>
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveId(a.id);
-                      setView("evaluate");
-                    }}
+                    onClick={() => startEvaluating(a)}
                     className="rounded-lg bg-sage px-3 py-1.5 text-xs font-bold text-white"
                   >
                     Evaluate
@@ -362,7 +421,14 @@ export function AssignmentsPanel({
       {view === "evaluate" && activeAssignment && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold">Evaluation Grid — {activeAssignment.title}</h2>
+            <div>
+              <h2 className="text-base font-bold">Evaluation Grid — {activeAssignment.title}</h2>
+              {(() => {
+                const fin = state.assignmentSubmissions.filter((x) => x.assignmentId === activeAssignment.id && FINAL.includes(x.status));
+                const done = fin.filter((x) => state.assignmentEvaluations.some((e) => e.submissionId === x.id && e.acceptedAt)).length;
+                return <p className="text-[11px] text-muted">Marked {done} of {fin.length} submitted answers.</p>;
+              })()}
+            </div>
             <button
               type="button"
               onClick={() => handlePublishResults(activeAssignment)}
@@ -395,7 +461,7 @@ export function AssignmentsPanel({
                       const ev = sub ? state.assignmentEvaluations.find((e) => e.submissionId === sub.id) : undefined;
                       return (
                         <td key={q.id} className="px-3 py-2.5">
-                          {sub ? (
+                          {sub && FINAL.includes(sub.status) ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -412,7 +478,7 @@ export function AssignmentsPanel({
                               {ev?.acceptedAt ? `${ev.marks}/${q.marks}` : sub.status}
                             </button>
                           ) : (
-                            <span className="text-muted">Not submitted</span>
+                            <span className="text-muted">Not yet submitted</span>
                           )}
                         </td>
                       );
@@ -436,18 +502,7 @@ export function AssignmentsPanel({
               <div className="rounded-xl border border-slate bg-sky-tint/30 p-4 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <p className="font-bold">Student Answer (Paste attempts: {sub.pasteAttempts})</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const proposed = Math.round(q.marks * 0.8);
-                      setEvalMarks(proposed);
-                      setEvalComment("AI proposed: Key concepts addressed; verify boundary conditions.");
-                      handleSaveEvaluation(sub.id, proposed, "AI proposed: Key concepts addressed.", "ai", false);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-sage px-3 py-1 font-bold text-white"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" /> Propose Marks (AI)
-                  </button>
+
                 </div>
                 <div className="rounded-lg bg-white p-3 dark:bg-dark-card">{sub.answerText || "—"}</div>
                 <p className="text-muted">
@@ -480,6 +535,29 @@ export function AssignmentsPanel({
                   >
                     Accept Mark
                   </button>
+                </div>
+                <div className="flex flex-wrap gap-3 text-[11px] font-bold">
+                  {(() => {
+                    const qs = activeAssignment.questions;
+                    const hasAnswer = (stId: string, qId: string) => state.assignmentSubmissions.some((x) => x.assignmentId === activeAssignment.id && x.studentId === stId && x.questionId === qId && FINAL.includes(x.status));
+                    const go = (stId: string, qId: string) => {
+                      const sb2 = state.assignmentSubmissions.find((x) => x.assignmentId === activeAssignment.id && x.studentId === stId && x.questionId === qId);
+                      const ev2 = sb2 ? state.assignmentEvaluations.find((e) => e.submissionId === sb2.id) : undefined;
+                      setEvalCell({ studentId: stId, questionId: qId });
+                      setEvalMarks(ev2?.marks ?? 0);
+                      setEvalComment(ev2?.comment ?? "");
+                    };
+                    const si = courseStudents.findIndex((x) => x.id === evalCell.studentId);
+                    const qi = qs.findIndex((x) => x.id === evalCell.questionId);
+                    const nextStudent = courseStudents.slice(si + 1).find((x) => hasAnswer(x.id, evalCell.questionId));
+                    const nextQ = qs.slice(qi + 1).find((x) => hasAnswer(evalCell.studentId, x.id));
+                    return (
+                      <>
+                        <button type="button" disabled={!nextStudent} onClick={() => nextStudent && go(nextStudent.id, evalCell.questionId)} className="underline disabled:opacity-40">Next student, same question</button>
+                        <button type="button" disabled={!nextQ} onClick={() => nextQ && go(evalCell.studentId, nextQ.id)} className="underline disabled:opacity-40">Next question, same student</button>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             );
@@ -517,6 +595,77 @@ export function AssignmentsPanel({
                 <p className="mt-1 text-2xl font-black text-rose">{stats.nonSubmitters.length}</p>
               </div>
             </div>
+
+            <div className="grid gap-4 sm:grid-cols-4">
+              <div className="rounded-xl bg-mist/50 p-3 text-xs dark:bg-dark-bg"><p className="font-bold text-muted">25th percentile</p><p className="text-lg font-black">{stats.p25}%</p></div>
+              <div className="rounded-xl bg-mist/50 p-3 text-xs dark:bg-dark-bg"><p className="font-bold text-muted">75th percentile</p><p className="text-lg font-black">{stats.p75}%</p></div>
+              <div className="rounded-xl bg-mist/50 p-3 text-xs dark:bg-dark-bg"><p className="font-bold text-muted">Below the mean</p><p className="text-lg font-black">{stats.belowMeanCount}</p></div>
+              <div className="rounded-xl bg-mist/50 p-3 text-xs dark:bg-dark-bg"><p className="font-bold text-muted">At or above the mean</p><p className="text-lg font-black">{stats.atOrAboveMeanCount}</p></div>
+            </div>
+
+            <section aria-label="Distribution of scores" className="rounded-xl border border-mist p-4 dark:border-dark-bg">
+              <h3 className="text-sm font-bold">Distribution of scores</h3>
+              <div className="mt-3 flex h-28 items-end gap-1.5">
+                {stats.histogram.map((n, i) => (
+                  <div key={i} className="flex flex-1 flex-col items-center justify-end gap-1">
+                    <span className="text-[10px] font-bold">{n || ""}</span>
+                    <div className="w-full rounded-t bg-slate" style={{ height: `${Math.max(n ? 6 : 0, (n / Math.max(1, ...stats.histogram)) * 80)}px` }} />
+                    <span className="text-[9px] text-muted">{i * 10}{i === 9 ? "+" : ""}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-1 text-[10px] text-muted">Students per 10-percent band. Only students who submitted are counted.</p>
+            </section>
+
+            <details className="rounded-xl border border-mist p-4 text-xs dark:border-dark-bg">
+              <summary className="cursor-pointer text-sm font-bold">Details: who is below and who is at or above the mean</summary>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                {([["Below the mean", stats.scores.filter((x) => x.pct < stats.meanPct)], ["At or above the mean", stats.scores.filter((x) => x.pct >= stats.meanPct)]] as const).map(([label, rows]) => (
+                  <div key={label}>
+                    <p className="font-bold">{label} ({rows.length})</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {[...rows].sort((a, b) => a.pct - b.pct).map((r) => (
+                        <li key={r.student.id} className="flex justify-between gap-2"><span>{r.student.name}</span><span className="font-bold tabular-nums">{r.pct}%</span></li>
+                      ))}
+                      {rows.length === 0 && <li className="text-muted">None</li>}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </details>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <section aria-label="Achievement by outcome and level" className="rounded-xl border border-mist p-4 text-xs dark:border-dark-bg">
+                <h3 className="text-sm font-bold">Achievement by CO and by Bloom&apos;s level</h3>
+                <table className="mt-2 w-full text-left">
+                  <tbody>
+                    {Object.entries(stats.byCo).map(([coId, v]) => (
+                      <tr key={coId}><td className="py-0.5">{state.courseOutcomes.find((c) => c.id === coId)?.code ?? "CO"}</td><td className="py-0.5 text-right font-bold tabular-nums">{v.pct}%</td></tr>
+                    ))}
+                    {Object.entries(stats.byBloom).sort(([a], [b]) => Number(a) - Number(b)).map(([bl, v]) => (
+                      <tr key={bl}><td className="py-0.5">Bloom&apos;s level {bl}</td><td className="py-0.5 text-right font-bold tabular-nums">{v.pct}%</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+              <section aria-label="Facility of each question" className="rounded-xl border border-mist p-4 text-xs dark:border-dark-bg">
+                <h3 className="text-sm font-bold">Facility of each question</h3>
+                <p className="text-[10px] text-muted">Mean mark ÷ maximum mark. Low values mark the hard questions.</p>
+                <table className="mt-2 w-full text-left">
+                  <tbody>
+                    {activeAssignment.questions.map((q, i) => (
+                      <tr key={q.id}><td className="py-0.5">Q{i + 1} ({q.marks}m)</td><td className="py-0.5 text-right font-bold tabular-nums">{stats.facility[q.id] ?? 0}%</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            </div>
+
+            <section aria-label="Students who did not submit" className="rounded-xl border border-mist p-4 text-xs dark:border-dark-bg">
+              <h3 className="text-sm font-bold">Did not submit ({stats.nonSubmitters.length})</h3>
+              <p className="text-[10px] text-muted">Shown separately and left out of the statistics above.</p>
+              <p className="mt-1">{stats.nonSubmitters.length ? stats.nonSubmitters.map((x) => x.name).join(", ") : "Everyone submitted."}</p>
+            </section>
           </div>
         );
       })()}

@@ -31,6 +31,13 @@ await page.goto(`${BASE}/course/?id=${COURSE}`);
 await openSection(page, "Assignments");
 const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("ts_workspace_state_v1")).assignments[0]);
 
+await step("each assignment shows its release date, status and submissions received", async () => {
+  const text = await page.locator("body").innerText();
+  assert.match(text, /Release:/);
+  assert.match(text, /Submissions: \d+ of \d+/);
+  assert.match(text, /Open|Closed|Scheduled|Under evaluation|Results published/);
+  assert.doesNotMatch(text, /Propose Marks/);
+});
 await step("an assignment starts open to everyone", async () => {
   await page.getByText("Open to all enrolled students.").first().waitFor();
 });

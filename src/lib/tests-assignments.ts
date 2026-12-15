@@ -57,6 +57,12 @@ export interface AssignmentStats {
   atOrAboveMeanCount: number;
   byCo: Record<string, { obtained: number; max: number; pct: number }>;
   byBloom: Record<number, { obtained: number; max: number; pct: number }>;
+  /** Each student who submitted, with the percentage they scored (AS-34 Details). */
+  scores: { student: StudentRecord; pct: number }[];
+  /** Facility of each question: mean mark of the students who submitted ÷ maximum, in percent (AS-35). */
+  facility: Record<string, number>;
+  /** Students per 10-point band of percentage: 0–9, 10–19 … 90–100 (AS-33 chart). */
+  histogram: number[];
 }
 
 function percentile(sorted: number[], p: number): number {
@@ -88,6 +94,8 @@ export function computeAssignmentStats(
   const nonSubmitters = students.filter((st) => !submitterIds.has(st.id));
 
   const studentPcts: number[] = [];
+  const scores: { student: StudentRecord; pct: number }[] = [];
+  const qObtained: Record<string, number> = {};
   const byCo: Record<string, { obtained: number; max: number; pct: number }> = {};
   const byBloom: Record<number, { obtained: number; max: number; pct: number }> = {};
 
@@ -100,6 +108,7 @@ export function computeAssignmentStats(
       const ev = sub ? evaluations.find((e) => e.submissionId === sub.id && e.acceptedAt) : undefined;
       const marks = ev ? ev.marks : 0;
       obtainedTotal += marks;
+      qObtained[q.id] = (qObtained[q.id] ?? 0) + marks;
 
       if (!byCo[q.coId]) byCo[q.coId] = { obtained: 0, max: 0, pct: 0 };
       byCo[q.coId]!.obtained += marks;
@@ -112,6 +121,7 @@ export function computeAssignmentStats(
 
     const pct = totalFullMarks > 0 ? Math.round((obtainedTotal / totalFullMarks) * 1000) / 10 : 0;
     studentPcts.push(pct);
+    scores.push({ student: st, pct });
   }
 
   for (const co of Object.values(byCo)) {
@@ -143,5 +153,10 @@ export function computeAssignmentStats(
     atOrAboveMeanCount: sorted.filter((v) => v >= meanPct).length,
     byCo,
     byBloom,
+    scores,
+    facility: Object.fromEntries(
+      assignment.questions.map((q) => [q.id, sorted.length > 0 && q.marks > 0 ? Math.round((qObtained[q.id] ?? 0) / sorted.length / q.marks * 1000) / 10 : 0])
+    ),
+    histogram: Array.from({ length: 10 }, (_, i) => sorted.filter((v) => Math.min(9, Math.floor(v / 10)) === i).length),
   };
 }
