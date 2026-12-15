@@ -15,13 +15,10 @@ export const PHASE_LABEL: Record<AssignmentPhase, string> = {
 type Dates = Pick<AssignmentRecord, "state" | "releaseAt" | "dueAt" | "allowLate" | "lateUntil">;
 const at = (s?: string) => (s ? new Date(s).getTime() : NaN);
 
-/** The moment answers stop being accepted: the due date, or the late-submission date when late answers are allowed. */
+/** The moment answers stop being accepted: the due date. The deadline is final; late answers are not taken. */
 export function closesAt(a: Dates): number | null {
   const due = at(a.dueAt);
-  if (Number.isNaN(due)) return null;
-  if (!a.allowLate) return due;
-  const late = at(a.lateUntil);
-  return Number.isNaN(late) ? null : Math.max(due, late);
+  return Number.isNaN(due) ? null : due;
 }
 
 export function assignmentPhase(a: Dates, now: number = Date.now()): AssignmentPhase {

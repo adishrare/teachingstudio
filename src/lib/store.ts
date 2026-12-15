@@ -349,6 +349,16 @@ export interface AssignmentEvaluation {
   comment: string;
   proposedBy: "teacher" | "ai";
   acceptedAt?: string;
+  /** Why a mark was changed after results were published; the database logs it (AS-31). */
+  changeReason?: string;
+}
+
+/** Who gets an assignment. No rows for an assignment = every enrolled student; otherwise one row per student who gets it. */
+export interface AssignmentTarget {
+  assignmentId: string;
+  studentId: string;
+  /** The questions this student gets (shuffle, AS-11); undefined = all of them. */
+  questionIds?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -569,6 +579,7 @@ export interface WorkspaceState {
   assignments: AssignmentRecord[];
   assignmentSubmissions: AssignmentSubmission[];
   assignmentEvaluations: AssignmentEvaluation[];
+  assignmentTargets: AssignmentTarget[];
   programOutcomes: ProgramOutcome[];
   coPoMappings: CoPoMapping[];
   rubrics: Rubric[];
@@ -622,6 +633,7 @@ export function removeCourses(state: WorkspaceState, courseIds: Set<string>): Wo
     assignments: keep(state.assignments),
     assignmentSubmissions: state.assignmentSubmissions.filter((s) => !assignments.has(s.assignmentId)),
     assignmentEvaluations: state.assignmentEvaluations.filter((e) => !submissions.has(e.submissionId)),
+    assignmentTargets: state.assignmentTargets.filter((t) => !assignments.has(t.assignmentId)),
     programOutcomes: keep(state.programOutcomes),
     coPoMappings: keep(state.coPoMappings),
     rubrics: keep(state.rubrics),
@@ -888,6 +900,7 @@ export const INITIAL_STATE: WorkspaceState = {
   ],
   assignmentSubmissions: [],
   assignmentEvaluations: [],
+  assignmentTargets: [],
   programOutcomes: [],
   coPoMappings: [],
   rubrics: [],
@@ -997,6 +1010,7 @@ export function loadWorkspaceState(): WorkspaceState {
       assignments: parsed.assignments ?? INITIAL_STATE.assignments,
       assignmentSubmissions: parsed.assignmentSubmissions ?? INITIAL_STATE.assignmentSubmissions,
       assignmentEvaluations: parsed.assignmentEvaluations ?? INITIAL_STATE.assignmentEvaluations,
+      assignmentTargets: parsed.assignmentTargets ?? [],
       programOutcomes: parsed.programOutcomes ?? [],
       coPoMappings: parsed.coPoMappings ?? [],
       rubrics: parsed.rubrics ?? [],

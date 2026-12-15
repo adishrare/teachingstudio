@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ExternalLink, Plus, Sparkles } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Plus } from "lucide-react";
 import {
   BLOOM_LEVELS,
   computeBlueprint,
@@ -14,6 +14,10 @@ import {
 import { computeAssignmentStats } from "@/lib/tests-assignments";
 import { parseCutoff, splitByCutoff } from "@/lib/assignment-access";
 import { assignmentPhase, PHASE_LABEL } from "@/lib/assignment-state";
+import { buildTargets, checkTargetPlan, questionsFor } from "@/lib/assignment-targets";
+import { MathText } from "@/components/MathText";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import { getSupabaseClient } from "@/lib/supabase";
 import { refreshSubmissions } from "@/lib/assignment-sync";
 import {
   cleanText,
@@ -41,6 +45,15 @@ export function AssignmentsPanel({
   const [title, setTitle] = useState("Assignment 2");
   const [instructions, setInstructions] = useState("");
   const [dueAt, setDueAt] = useState("2026-09-10T23:59");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<AssignmentRecord | null>(null);
+  const [delivery, setDelivery] = useState<"all" | "selected">("all");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [shuffleOn, setShuffleOn] = useState(false);
+  const [shuffleK, setShuffleK] = useState("3");
+  const [evalReason, setEvalReason] = useState("");
+  const [logTick, setLogTick] = useState(0);
+  const [markLog, setMarkLog] = useState<{ submission_id: string; old_marks: number; new_marks: number; reason: string; at: string }[]>([]);
   const [cutoffOn, setCutoffOn] = useState(false);
   const [cutoff, setCutoff] = useState("75");
   const [draftQs, setDraftQs] = useState<AssignmentQuestion[]>([]);
@@ -70,12 +83,25 @@ export function AssignmentsPanel({
     const cur = stateRef.current;
     onUpdateState({ ...cur, assignmentSubmissions: [...cur.assignmentSubmissions.filter((x) => !ids.includes(x.assignmentId)), ...fresh] });
   }
+  // AS-31: marks changed after publishing, with their reasons (kept by the database).
+  useEffect(() => {
+    const sb = getSupabaseClient();
+    const a = state.assignments.find((x) => x.id === activeId);
+    if (!sb || view !== "evaluate" || !a || a.state !== "results_published") return setMarkLog([]);
+    const ids = stateRef.current.assignmentSubmissions.filter((x) => x.assignmentId === a.id).map((x) => x.id);
+    if (ids.length === 0) return setMarkLog([]);
+    void sb.from("assignment_mark_log").select("submission_id, old_marks, new_marks, reason, at").in("submission_id", ids).order("at", { ascending: false })
+      .then(({ data }) => setMarkLog((data ?? []) as typeof markLog));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, activeId, logTick]);
   useEffect(() => {
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [course.id, courseAsgIds]);
 
   const courseStudents = state.students.filter((s) => s.courseId === course.id);
+  /** Students who actually get this assignment (those left out by "selected students" are not counted anywhere). */
+  const givenTo = (a: AssignmentRecord) => courseStudents.filter((st) => questionsFor(a.id, st.id, a.questions, state.assignmentTargets).length > 0);
   const courseCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const courseAssignments = state.assignments.filter((a) => a.courseId === course.id);
   const activeAssignment = state.assignments.find((a) => a.id === activeId);
@@ -129,39 +155,129 @@ export function AssignmentsPanel({
     setQModelAns("");
   }
 
+  function resetForm() {
+    setEditingId(null);
+    setTitle("Assignment 2");
+    setInstructions("");
+    setDueAt("2026-09-10T23:59");
+    setCutoffOn(false);
+    setCutoff("75");
+    setDelivery("all");
+    setSelectedIds([]);
+    setShuffleOn(false);
+    setShuffleK("3");
+    setDraftQs([]);
+    setBanner(null);
+  }
+
+  /** Opens the form filled with an assignment so the teacher can change it. */
+  function openEdit(a: AssignmentRecord) {
+    const rows = state.assignmentTargets.filter((t) => t.assignmentId === a.id);
+    setEditingId(a.id);
+    setTitle(a.title);
+    setInstructions(a.instructions);
+    setDueAt(a.dueAt);
+    setCutoffOn(a.minAttendancePct !== undefined);
+    setCutoff(a.minAttendancePct !== undefined ? String(a.minAttendancePct) : "75");
+    setDelivery(rows.length > 0 && rows.length < courseStudents.length ? "selected" : "all");
+    setSelectedIds(rows.map((t) => t.studentId));
+    setShuffleOn(a.shuffleK !== undefined);
+    setShuffleK(a.shuffleK !== undefined ? String(a.shuffleK) : "3");
+    setDraftQs(a.questions);
+    setBanner(null);
+    setView("create");
+  }
+
+  /** AS-7, AS-8: every question must carry a CO, a Bloom's level and marks; BL4 to BL6 need a model answer. Names the first that fails. */
+  function questionProblem(qs: AssignmentQuestion[]): string | null {
+    for (let i = 0; i < qs.length; i++) {
+      const q = qs[i]!;
+      if (!q.coId || !courseCos.some((c) => c.id === q.coId)) return `Question ${i + 1} has no Course Outcome (CO). Every question needs a CO before release.`;
+      if (!q.bloomLevel) return `Question ${i + 1} has no Bloom's level.`;
+      if (!(q.marks > 0)) return `Question ${i + 1} has no marks.`;
+      if (q.bloomLevel >= 4 && !q.modelAnswer.trim()) return `Question ${i + 1} is at BL${q.bloomLevel} and needs a model answer or marking scheme.`;
+    }
+    return null;
+  }
+
   function handleCreateAssignment(e: React.FormEvent, releaseNow: boolean) {
     e.preventDefault();
     setBanner(null);
+    const existing = editingId ? state.assignments.find((x) => x.id === editingId) : undefined;
+    const hasAnswers = !!existing && state.assignmentSubmissions.some((x) => x.assignmentId === existing.id && ["submitted", "late"].includes(x.status));
     if (draftQs.length === 0) {
       setBanner({ type: "err", text: "Add at least one tagged question." });
       return;
     }
-    if (releaseNow && draftBlueprint.locqExceedsCap) {
-      setBanner({ type: "err", text: "AF-4 / AS-9 Blocked: LOCQ exceeds 40% of total marks." });
+    if (!cleanText(title)) {
+      setBanner({ type: "err", text: "Give the assignment a title." });
       return;
     }
-
+    if (releaseNow) {
+      const problem = questionProblem(draftQs);
+      if (problem) {
+        setBanner({ type: "err", text: problem });
+        return;
+      }
+      if (draftBlueprint.locqExceedsCap) {
+        setBanner({ type: "err", text: "AF-4 / AS-9 Blocked: LOCQ exceeds 40% of total marks." });
+        return;
+      }
+    }
+    const k = shuffleOn ? Math.round(Number(shuffleK)) : undefined;
+    const plan = { selectedIds: delivery === "selected" ? selectedIds : null, shuffleK: k };
+    const planProblem = checkTargetPlan(plan, draftQs.length);
+    if (planProblem) {
+      setBanner({ type: "err", text: planProblem });
+      return;
+    }
+    const cut = cutoffOn ? parseCutoff(cutoff) : undefined;
+    const id = existing?.id ?? createId();
     const rec: AssignmentRecord = {
-      id: createId(),
+      id,
       courseId: course.id,
       title: cleanText(title),
-      mode: "written",
+      mode: existing?.mode ?? "written",
       instructions: cleanText(instructions),
-      releaseAt: new Date().toISOString().slice(0, 16),
+      releaseAt: existing?.releaseAt || new Date().toISOString().slice(0, 16),
       dueAt,
       allowLate: false,
       latePenaltyPct: 0,
-      deliveryType: cutoffOn && parseCutoff(cutoff) !== undefined ? "attendance_min" : "all",
-      minAttendancePct: cutoffOn ? parseCutoff(cutoff) : undefined,
-      state: releaseNow ? "open" : "draft",
+      deliveryType: cut !== undefined ? "attendance_min" : delivery === "selected" ? "selected" : "all",
+      minAttendancePct: cut,
+      shuffleK: k,
+      // a draft released now opens; an assignment already open stays as it is
+      state: existing && existing.state !== "draft" ? existing.state : releaseNow ? "open" : "draft",
       questions: draftQs,
     };
-    onUpdateState({ ...state, assignments: [...state.assignments, rec] });
-    setDraftQs([]);
+    // Who gets it can change only until the first answer is in.
+    const others = state.assignmentTargets.filter((t) => t.assignmentId !== id);
+    const targets = hasAnswers
+      ? state.assignmentTargets.filter((t) => t.assignmentId === id)
+      : buildTargets({ assignmentId: id, students: courseStudents, questions: draftQs, plan, existing: state.assignmentTargets });
+    onUpdateState({
+      ...state,
+      assignments: existing ? state.assignments.map((x) => (x.id === id ? rec : x)) : [...state.assignments, rec],
+      assignmentTargets: [...others, ...targets],
+    });
+    resetForm();
     setView("list");
   }
 
-  function handleSaveEvaluation(submissionId: string, marks: number, comment: string, proposedBy: "teacher" | "ai", acceptNow: boolean) {
+  function handleDeleteAssignment(a: AssignmentRecord) {
+    const subIds = new Set(state.assignmentSubmissions.filter((x) => x.assignmentId === a.id).map((x) => x.id));
+    onUpdateState({
+      ...state,
+      assignments: state.assignments.filter((x) => x.id !== a.id),
+      assignmentSubmissions: state.assignmentSubmissions.filter((x) => x.assignmentId !== a.id),
+      assignmentEvaluations: state.assignmentEvaluations.filter((x) => !subIds.has(x.submissionId)),
+      assignmentTargets: state.assignmentTargets.filter((x) => x.assignmentId !== a.id),
+    });
+    setToDelete(null);
+    setBanner({ type: "ok", text: `"${a.title}" was deleted.` });
+  }
+
+  function handleSaveEvaluation(submissionId: string, marks: number, comment: string, proposedBy: "teacher" | "ai", acceptNow: boolean, changeReason?: string) {
     const existing = state.assignmentEvaluations.some((e) => e.submissionId === submissionId);
     const ev = {
       submissionId,
@@ -169,6 +285,7 @@ export function AssignmentsPanel({
       comment: cleanText(comment),
       proposedBy,
       acceptedAt: acceptNow ? new Date().toISOString() : undefined,
+      changeReason: changeReason?.trim() || undefined,
     };
     const nextEvals = existing
       ? state.assignmentEvaluations.map((e) => (e.submissionId === submissionId ? ev : e))
@@ -208,8 +325,34 @@ export function AssignmentsPanel({
     setView("results");
   }
 
+  const editing = editingId ? state.assignments.find((x) => x.id === editingId) : undefined;
+  const editLocked = !!editing && state.assignmentSubmissions.some((x) => x.assignmentId === editing.id && ["submitted", "late"].includes(x.status));
+  const deleteCounts = toDelete
+    ? {
+        students: new Set(state.assignmentSubmissions.filter((x) => x.assignmentId === toDelete.id && ["submitted", "late"].includes(x.status)).map((x) => x.studentId)).size,
+        marks: state.assignmentEvaluations.filter((e) => state.assignmentSubmissions.some((x) => x.id === e.submissionId && x.assignmentId === toDelete.id)).length,
+      }
+    : null;
+
   return (
     <div className="space-y-6">
+      {toDelete && deleteCounts && (
+        <ConfirmDeleteDialog
+          title="Delete this assignment?"
+          message={
+            <>
+              <strong>{toDelete.title}</strong> will be deleted for you and for every student.{" "}
+              {deleteCounts.students > 0
+                ? `The answers of ${deleteCounts.students} student${deleteCounts.students === 1 ? "" : "s"} and ${deleteCounts.marks} mark${deleteCounts.marks === 1 ? "" : "s"} will be lost, and it cannot be undone.`
+                : "No student has submitted anything yet."}
+            </>
+          }
+          code={toDelete.id.replace(/\W/g, "").slice(-4).toUpperCase().padStart(4, "7")}
+          confirmLabel="Delete assignment"
+          onConfirm={() => handleDeleteAssignment(toDelete)}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-black">Assignments</h1>
@@ -221,7 +364,10 @@ export function AssignmentsPanel({
         {view === "list" ? (
           <button
             type="button"
-            onClick={() => setView("create")}
+            onClick={() => {
+              resetForm();
+              setView("create");
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white"
           >
             <Plus className="h-4 w-4" /> Add Assignment
@@ -229,7 +375,10 @@ export function AssignmentsPanel({
         ) : (
           <button
             type="button"
-            onClick={() => setView("list")}
+            onClick={() => {
+              if (view === "create") resetForm();
+              setView("list");
+            }}
             className="rounded-xl border border-mist px-3 py-1.5 text-xs font-bold text-muted hover:bg-mist dark:border-dark-bg"
           >
             Back to Assignments
@@ -265,7 +414,7 @@ export function AssignmentsPanel({
               state.assignmentSubmissions.filter((x) => x.assignmentId === a.id && (x.status === "submitted" || x.status === "late")).map((x) => x.studentId)
             );
             const mean = a.state === "results_published" || a.state === "under_evaluation"
-              ? computeAssignmentStats(a, courseStudents, state.assignmentSubmissions, state.assignmentEvaluations)
+              ? computeAssignmentStats(a, givenTo(a), state.assignmentSubmissions, state.assignmentEvaluations, state.assignmentTargets)
               : null;
             return (
               <div key={a.id} className="rounded-xl border border-mist bg-mist/30 p-4 dark:border-dark-bg dark:bg-dark-bg space-y-3">
@@ -276,7 +425,7 @@ export function AssignmentsPanel({
                       Release: {a.releaseAt ? a.releaseAt.replace("T", " ") : "on saving"} · Due: {a.dueAt.replace("T", " ")} · {a.questions.length} Qs · {totalMarks} marks
                     </p>
                     <p className="text-[11px] text-muted">
-                      Submissions: {submitters.size} of {courseStudents.length}
+                      Submissions: {submitters.size} of {givenTo(a).length}
                       {mean && mean.submittedStudentsCount > 0 ? ` · class mean ${mean.meanPct}%` : ""}
                     </p>
                   </div>
@@ -324,6 +473,14 @@ export function AssignmentsPanel({
                   >
                     Results &amp; Stats
                   </button>
+                  {a.state !== "results_published" && (
+                    <button type="button" onClick={() => openEdit(a)} className="rounded-lg border border-mist bg-white px-3 py-1.5 text-xs font-bold dark:border-dark-bg dark:bg-dark-card">
+                      Edit
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setToDelete(a)} className="rounded-lg border border-rose px-3 py-1.5 text-xs font-bold text-rose">
+                    Delete
+                  </button>
                 </div>
               </div>
             );
@@ -341,6 +498,37 @@ export function AssignmentsPanel({
             <div>
               <label className="block text-xs font-bold mb-1">Due Date &amp; Time</label>
               <input type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="w-full rounded-lg border border-mist px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
+            </div>
+            {editing && (
+              <p className="sm:col-span-2 text-xs font-bold text-slate dark:text-sky">
+                Editing “{editing.title}”.
+                {editLocked && " Students have already submitted answers, so the questions and who gets it can no longer change; the title, instructions, due date and attendance cut-off still can."}
+              </p>
+            )}
+            <div className="sm:col-span-2 rounded-lg border border-mist p-3 dark:border-dark-bg space-y-2">
+              <p className="text-xs font-bold">Who gets it</p>
+              <fieldset disabled={editLocked} className="space-y-2 text-xs">
+                <label className="flex items-center gap-2"><input type="radio" name="asg-delivery" checked={delivery === "all"} onChange={() => setDelivery("all")} /> Every enrolled student</label>
+                <label className="flex items-center gap-2"><input type="radio" name="asg-delivery" checked={delivery === "selected"} onChange={() => setDelivery("selected")} /> Selected students only</label>
+                {delivery === "selected" && (
+                  <div className="max-h-40 overflow-y-auto rounded-lg border border-mist p-2 dark:border-dark-bg">
+                    {courseStudents.map((st) => (
+                      <label key={st.id} className="flex items-center gap-2 py-0.5">
+                        <input type="checkbox" checked={selectedIds.includes(st.id)} onChange={(e) => setSelectedIds((p) => (e.target.checked ? [...p, st.id] : p.filter((x) => x !== st.id)))} />
+                        {st.instituteRollNo} · {st.name}
+                      </label>
+                    ))}
+                    {courseStudents.length === 0 && <span className="text-muted">No students in this course yet.</span>}
+                  </div>
+                )}
+                <label className="flex flex-wrap items-center gap-2">
+                  <input type="checkbox" checked={shuffleOn} onChange={(e) => setShuffleOn(e.target.checked)} />
+                  Give each student only
+                  <input type="number" min={1} aria-label="Questions per student" value={shuffleK} onChange={(e) => setShuffleK(e.target.value)} disabled={!shuffleOn} className="w-16 rounded-lg border border-mist px-2 py-1 dark:border-dark-bg dark:bg-dark-bg" />
+                  of the {draftQs.length} questions, chosen at random
+                </label>
+                {shuffleOn && <p className="text-[10px] text-muted">Totals differ between students unless the questions carry equal marks. Each student&apos;s percentage uses their own questions.</p>}
+              </fieldset>
             </div>
             <div className="sm:col-span-2 rounded-lg border border-mist p-3 dark:border-dark-bg">
               <label className="flex items-center gap-2 text-xs font-bold">
@@ -367,7 +555,27 @@ export function AssignmentsPanel({
             </div>
           </div>
 
-          <div className="rounded-xl bg-mist/50 p-4 dark:bg-dark-bg space-y-3">
+          {draftQs.length > 0 && (
+            <ol aria-label="Questions in this assignment" className="space-y-1.5 text-xs">
+              {draftQs.map((q, i) => (
+                <li key={q.id} className="flex items-start justify-between gap-3 rounded-lg border border-mist px-3 py-2 dark:border-dark-bg">
+                  <span className="min-w-0">
+                    <strong>Q{i + 1}.</strong> {q.prompt}
+                    <span className="ml-2 text-muted">
+                      {courseCos.find((c) => c.id === q.coId)?.code ?? "no CO"} · BL{q.bloomLevel} · {q.marks}m
+                    </span>
+                  </span>
+                  {!editLocked && (
+                    <button type="button" onClick={() => setDraftQs((p) => p.filter((x) => x.id !== q.id))} className="shrink-0 font-bold text-rose underline">
+                      Remove
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <div className={`rounded-xl bg-mist/50 p-4 dark:bg-dark-bg space-y-3 ${editLocked ? "hidden" : ""}`}>
             <p className="text-xs font-bold">Add Question (LaTeX supported, BL4–BL6 require model answer)</p>
             <textarea rows={2} placeholder="Question prompt..." value={qPrompt} onChange={(e) => setQPrompt(e.target.value)} className="w-full rounded-lg bg-white p-2.5 text-xs dark:bg-dark-card" />
             <div className="grid gap-2 sm:grid-cols-4">
@@ -412,7 +620,7 @@ export function AssignmentsPanel({
               Save as Draft
             </button>
             <button type="submit" className="rounded-xl bg-slate px-4 py-2 text-xs font-bold text-white">
-              Release Assignment
+              {editing ? (editing.state === "draft" ? "Release Assignment" : "Save changes") : "Release Assignment"}
             </button>
           </div>
         </form>
@@ -451,10 +659,12 @@ export function AssignmentsPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-mist dark:divide-dark-bg">
-                {courseStudents.map((st) => (
+                {givenTo(activeAssignment).map((st) => (
                   <tr key={st.id}>
                     <td className="px-3 py-2.5 font-bold">{st.name}</td>
                     {activeAssignment.questions.map((q) => {
+                      if (!questionsFor(activeAssignment.id, st.id, activeAssignment.questions, state.assignmentTargets).some((x) => x.id === q.id))
+                        return <td key={q.id} className="px-3 py-2.5 text-muted" title="Not given to this student">—</td>;
                       const sub = state.assignmentSubmissions.find(
                         (s) => s.assignmentId === activeAssignment.id && s.questionId === q.id && s.studentId === st.id
                       );
@@ -489,6 +699,24 @@ export function AssignmentsPanel({
             </table>
           </div>
 
+          {markLog.length > 0 && (
+            <section aria-label="Marks changed after publishing" className="rounded-xl border border-mist p-4 text-xs dark:border-dark-bg">
+              <h3 className="text-sm font-bold">Marks changed after publishing</h3>
+              <ul className="mt-2 space-y-1">
+                {markLog.map((l, i) => {
+                  const sub = state.assignmentSubmissions.find((x) => x.id === l.submission_id);
+                  const st = state.students.find((x) => x.id === sub?.studentId);
+                  const qn = activeAssignment.questions.findIndex((q) => q.id === sub?.questionId) + 1;
+                  return (
+                    <li key={i}>
+                      {new Date(l.at).toLocaleString()} · {st?.name ?? "Student"} Q{qn}: {l.old_marks} → {l.new_marks}. <span className="text-muted">{l.reason}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
           {evalCell && (() => {
             const q = activeAssignment.questions.find((item) => item.id === evalCell.questionId);
             const sub = state.assignmentSubmissions.find(
@@ -504,7 +732,7 @@ export function AssignmentsPanel({
                   <p className="font-bold">Student Answer (Paste attempts: {sub.pasteAttempts})</p>
 
                 </div>
-                <div className="rounded-lg bg-white p-3 dark:bg-dark-card">{sub.answerText || "—"}</div>
+                <div className="rounded-lg bg-white p-3 dark:bg-dark-card">{sub.answerText ? <MathText text={sub.answerText} /> : "—"}</div>
                 <p className="text-muted">
                   <strong>Model Answer:</strong> {q.modelAnswer || "—"}
                 </p>
@@ -525,10 +753,28 @@ export function AssignmentsPanel({
                     onChange={(e) => setEvalComment(e.target.value)}
                     className="sm:col-span-2 rounded-lg bg-white px-3 py-1.5 dark:bg-dark-card"
                   />
+                  {activeAssignment.state === "results_published" && (
+                    <input
+                      type="text"
+                      placeholder="Why is this mark changed? (required)"
+                      aria-label="Reason for changing the mark"
+                      value={evalReason}
+                      onChange={(e) => setEvalReason(e.target.value)}
+                      className="sm:col-span-4 rounded-lg bg-white px-3 py-1.5 dark:bg-dark-card"
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={() => {
-                      handleSaveEvaluation(sub.id, evalMarks, evalComment, "teacher", true);
+                      const published = activeAssignment.state === "results_published";
+                      const before = state.assignmentEvaluations.find((e) => e.submissionId === sub.id);
+                      if (published && before?.acceptedAt && before.marks !== evalMarks && !evalReason.trim()) {
+                        setBanner({ type: "err", text: "Results are published: say why this mark is changed." });
+                        return;
+                      }
+                      handleSaveEvaluation(sub.id, evalMarks, evalComment, "teacher", true, published ? evalReason : undefined);
+                      if (published) setTimeout(() => setLogTick((n) => n + 1), 4000);
+                      setEvalReason("");
                       setEvalCell(null);
                     }}
                     className="rounded-lg bg-sage px-3 py-1.5 font-bold text-white"
@@ -568,9 +814,10 @@ export function AssignmentsPanel({
       {view === "results" && activeAssignment && (() => {
         const stats = computeAssignmentStats(
           activeAssignment,
-          courseStudents,
+          givenTo(activeAssignment),
           state.assignmentSubmissions,
-          state.assignmentEvaluations
+          state.assignmentEvaluations,
+          state.assignmentTargets
         );
         return (
           <div className="space-y-5">

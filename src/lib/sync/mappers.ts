@@ -7,6 +7,7 @@ import type {
   TrashItem,
   AcademicYear,
   AssignmentEvaluation,
+  AssignmentTarget,
   AssignmentRecord,
   AssignmentSubmission,
   AttainmentAction,
@@ -592,6 +593,20 @@ export const assignmentSubmissions: TableSpec<AssignmentSubmission> = {
   deleteMatch: (x) => ({ id: x.id }),
 };
 
+export const assignmentTargets: TableSpec<AssignmentTarget> = {
+  table: "assignment_targets",
+  collection: "assignmentTargets",
+  key: (x) => `${x.assignmentId}:${x.studentId}`,
+  onConflict: "assignment_id,student_id",
+  toRow: (x) => ({ assignment_id: x.assignmentId, student_id: x.studentId, question_ids: x.questionIds ?? null }),
+  fromRow: (r) => ({
+    assignmentId: str(r.assignment_id),
+    studentId: str(r.student_id),
+    questionIds: Array.isArray(r.question_ids) ? (r.question_ids as string[]) : undefined,
+  }),
+  deleteMatch: (x) => ({ assignment_id: x.assignmentId, student_id: x.studentId }),
+};
+
 export const assignmentEvaluations: TableSpec<AssignmentEvaluation> = {
   table: "assignment_evaluations",
   collection: "assignmentEvaluations",
@@ -604,6 +619,7 @@ export const assignmentEvaluations: TableSpec<AssignmentEvaluation> = {
     proposed_by: x.proposedBy,
     accepted_at: nul(x.acceptedAt),
     accepted_by: x.acceptedAt ? ctx.userId : null,
+    change_reason: x.changeReason ?? null,
   }),
   fromRow: (r) => ({
     submissionId: str(r.submission_id),
@@ -900,6 +916,7 @@ export const SPECS_IN_ORDER: TableSpec<any>[] = [
   assignments,
   assignmentSubmissions,
   assignmentEvaluations,
+  assignmentTargets,
   programOutcomes,
   coPoMappings,
   rubrics,

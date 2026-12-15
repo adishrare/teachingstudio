@@ -11,11 +11,10 @@ describe("assignment phase", () => {
     expect(assignmentPhase(base, t("2026-08-05T10:00"))).toBe("open");
     expect(assignmentPhase(base, t("2026-08-10T12:01"))).toBe("closed");
   });
-  it("stays open until the late date when late answers are allowed", () => {
+  it("takes no late answers: the due date is final even if a late date was once set", () => {
     const a = { ...base, allowLate: true, lateUntil: "2026-08-12T12:00" };
-    expect(closesAt(a)).toBe(t("2026-08-12T12:00"));
-    expect(assignmentPhase(a, t("2026-08-11T10:00"))).toBe("open");
-    expect(assignmentPhase(a, t("2026-08-12T12:01"))).toBe("closed");
+    expect(closesAt(a)).toBe(t("2026-08-10T12:00"));
+    expect(assignmentPhase(a, t("2026-08-11T10:00"))).toBe("closed");
   });
   it("keeps the states the teacher moves it to", () => {
     expect(assignmentPhase({ ...base, state: "draft" }, t("2026-08-05T10:00"))).toBe("draft");

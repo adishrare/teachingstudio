@@ -93,11 +93,10 @@ d("Assignments close at the deadline (migration 041)", () => {
     await expect(as(ben, () => sql("update public.assignment_submissions set answer_text='late' , status='draft' where assignment_id=$1 and student_id=$2 and question_id='q1'", [asg, sidBen]))).rejects.toThrow(/deadline has passed|already been submitted|not open/);
   });
 
-  it("keeps late answers open until the late date, then closes", async () => {
+  it("takes no late answers, even if an old late date was set", async () => {
     const a2 = (await sql(`insert into public.assignments (course_id, title, state, due_at, allow_late, late_until, questions_json)
       values ($1,'A2','open', now() - interval '1 hour', true, now() + interval '1 day', '[{"id":"q1","prompt":"p","marks":5}]') returning id`, [course])).rows[0].id;
-    expect(await rpc(anna, "finalize_assignment", [a2])).toMatchObject({ ok: true, closed: false });
-    await sql("update public.assignments set late_until = now() - interval '1 minute' where id = $1", [a2]);
     expect(await rpc(anna, "finalize_assignment", [a2])).toMatchObject({ ok: true, closed: true });
+    await expect(as(anna, () => sql("insert into public.assignment_submissions (assignment_id, question_id, student_id, answer_text, status) values ($1,'q1',$2,'x','draft')", [a2, sidAnna]))).rejects.toThrow(/deadline has passed|already|not_submitted|duplicate/);
   });
 });
