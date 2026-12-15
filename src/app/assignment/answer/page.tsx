@@ -91,7 +91,9 @@ function StudentAssignmentAnswerInner() {
         setLoadError(
           r.error === "not_enrolled"
             ? "You are not enrolled in this course."
-            : "This assignment was not found or is not released yet."
+            : r.error === "not_targeted"
+              ? "This assignment was not given to you."
+              : "This assignment was not found or is not released yet."
         );
         return;
       }

@@ -48,6 +48,7 @@ export const EMPTY_WORKSPACE: WorkspaceState = {
   assignments: [],
   assignmentSubmissions: [],
   assignmentEvaluations: [],
+  assignmentTargets: [],
   programOutcomes: [],
   coPoMappings: [],
   rubrics: [],

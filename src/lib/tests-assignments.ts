@@ -2,10 +2,12 @@ import type {
   AssignmentEvaluation,
   AssignmentRecord,
   AssignmentSubmission,
+  AssignmentTarget,
   StudentRecord,
   TestMark,
   TestRecord,
 } from "./store";
+import { questionsFor } from "./assignment-targets";
 
 export interface ScaledTestResult {
   studentId: string;
@@ -83,9 +85,9 @@ export function computeAssignmentStats(
   assignment: AssignmentRecord,
   students: StudentRecord[],
   submissions: AssignmentSubmission[],
-  evaluations: AssignmentEvaluation[]
+  evaluations: AssignmentEvaluation[],
+  targets: AssignmentTarget[] = []
 ): AssignmentStats {
-  const totalFullMarks = assignment.questions.reduce((acc, q) => acc + q.marks, 0);
   const assignSubs = submissions.filter(
     (s) => s.assignmentId === assignment.id && (s.status === "submitted" || s.status === "late")
   );
@@ -96,14 +98,19 @@ export function computeAssignmentStats(
   const studentPcts: number[] = [];
   const scores: { student: StudentRecord; pct: number }[] = [];
   const qObtained: Record<string, number> = {};
+  const qCount: Record<string, number> = {};
   const byCo: Record<string, { obtained: number; max: number; pct: number }> = {};
   const byBloom: Record<number, { obtained: number; max: number; pct: number }> = {};
 
   for (const st of students) {
     if (!submitterIds.has(st.id)) continue;
     let obtainedTotal = 0;
+    // With "k of the n questions" each student has their own set, so their full marks are their own.
+    const mine = questionsFor(assignment.id, st.id, assignment.questions, targets);
+    const totalFullMarks = mine.reduce((acc, q) => acc + q.marks, 0);
 
-    for (const q of assignment.questions) {
+    for (const q of mine) {
+      qCount[q.id] = (qCount[q.id] ?? 0) + 1;
       const sub = assignSubs.find((s) => s.studentId === st.id && s.questionId === q.id);
       const ev = sub ? evaluations.find((e) => e.submissionId === sub.id && e.acceptedAt) : undefined;
       const marks = ev ? ev.marks : 0;
@@ -155,7 +162,7 @@ export function computeAssignmentStats(
     byBloom,
     scores,
     facility: Object.fromEntries(
-      assignment.questions.map((q) => [q.id, sorted.length > 0 && q.marks > 0 ? Math.round((qObtained[q.id] ?? 0) / sorted.length / q.marks * 1000) / 10 : 0])
+      assignment.questions.map((q) => [q.id, (qCount[q.id] ?? 0) > 0 && q.marks > 0 ? Math.round((qObtained[q.id] ?? 0) / qCount[q.id]! / q.marks * 1000) / 10 : 0])
     ),
     histogram: Array.from({ length: 10 }, (_, i) => sorted.filter((v) => Math.min(9, Math.floor(v / 10)) === i).length),
   };
