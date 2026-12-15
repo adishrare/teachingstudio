@@ -58,6 +58,17 @@ export default function AiPage() {
           <div className="mt-3"><Table head={["AI", "Calls", "Tokens in", "Tokens out", "Cost"]}>{data.spend.byProvider.map((p) => <tr key={p.provider}><td className="font-bold capitalize">{p.provider}</td><td>{p.calls}</td><td>{p.inTokens.toLocaleString("en-IN")}</td><td>{p.outTokens.toLocaleString("en-IN")}</td><td>{rupees(p.costInr)}</td></tr>)}</Table></div>
         )}
       </Card>
+      <Card title="Free AI capacity this month">
+        <div className="grid gap-3 text-sm sm:grid-cols-4">
+          <div><p className="text-xs font-bold text-muted">Free AIs can serve</p><p className="text-xl font-black">{data.spend.freePool.capacity}</p></div>
+          <div><p className="text-xs font-bold text-muted">Already used</p><p className="text-xl font-black">{data.spend.freePool.used}</p></div>
+          <div><p className="text-xs font-bold text-muted">Kept for Promoted buyers</p><p className="text-xl font-black">{data.spend.freePool.reserved}</p></div>
+          <div><p className="text-xs font-bold text-muted">Left for Free users</p><p className="text-xl font-black">{data.spend.freePool.available}</p></div>
+        </div>
+        <p className="mt-3 text-xs text-muted">Credits are counted, not tokens. Enter how many credits the free Gemini and Groq allowances can serve in a month. Every credit a Promoted user has bought is kept back from this. When Free users use up the rest, they see the &quot;very busy&quot; message until the allowance renews on the 1st (India time).</p>
+        {owner && <div className="mt-3 max-w-xs"><Field label="Free AI capacity (credits a month)"><input type="number" min={0} className={inputCls} value={setting("ai_free_capacity")} onChange={(e) => setVals((v) => ({ ...v, ai_free_capacity: e.target.value }))} /></Field>
+          <button className={`${btn} mt-2`} disabled={busy} onClick={() => { const n = Number(setting("ai_free_capacity")); if (!Number.isFinite(n) || n < 0) return; save("ai_free_capacity", Math.round(n)); }}>Save capacity</button></div>}
+      </Card>
       <Card title="Limits">
         <div className="grid gap-3 sm:grid-cols-4">
           <Field label="Most Claude may cost in a month (₹)"><input type="number" min={0} className={inputCls} disabled={!owner} value={setting("ai_claude_cap_abs_inr")} onChange={(e) => setVals((v) => ({ ...v, ai_claude_cap_abs_inr: e.target.value }))} /></Field>

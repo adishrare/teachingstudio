@@ -46,7 +46,7 @@ export default function Promoted() {
   return (
     <>
       <h1 className="text-2xl font-black">Promoted users</h1>
-      <p className="text-sm text-muted">For your own institute. Everyone here gets every feature by default and 200 AI credits a month, served by the free AIs only (never Claude). Credits a person buys are reserved for them. While someone holds bought credits, their unused free credits are shared with the other Promoted users. You can change what one person may use on their customer page.</p>
+      <p className="text-sm text-muted">For your own institute. Everyone here gets every feature by default and 200 AI credits once, for all their use, served by the free AIs only (never Claude). When those are used up they must buy more. Every credit a person buys is kept back from the free AI capacity so it is ready for them. You can change what one person may use on their customer page.</p>
       {error && <Alert>{error}</Alert>}
       {edit && (
         <Card title="Add people">
@@ -77,7 +77,7 @@ export default function Promoted() {
             <tr key={p.customerId}>
               <td><Link className="font-bold underline" href={`/customers/detail/?id=${p.customerId}`}>{p.name}</Link><div className="text-xs text-muted">{p.email}</div></td>
               <td>{day(p.since)}</td>
-              <td>{p.credits.total} <span className="text-xs text-muted">({p.credits.monthly} of {p.credits.monthlyAllowance} this month)</span></td>
+              <td>{p.credits.total} <span className="text-xs text-muted">({p.credits.signup} included, {p.credits.purchased} bought)</span></td>
               <td>{p.status !== "active" ? <Badge tone="bad">{p.status}</Badge> : p.overrides ? <Badge tone="warn">changed</Badge> : <Badge tone="good">everything</Badge>}</td>
               <td className="text-right">{edit && <button className="font-bold underline" disabled={busy} onClick={() => { if (confirm(`Remove ${p.email} from Promoted? Their account stays and falls back to the Free plan.`)) void run(async () => { await api.promotedRemove(p.customerId); await reload(); }); }}>Remove</button>}</td>
             </tr>

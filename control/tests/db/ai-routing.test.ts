@@ -153,10 +153,11 @@ d("Control: AI routing, credits, cap and Promoted (migration 004)", () => {
     const c = (await j("select public.edu_check('anna.roy@inst.edu.in', null, false) r")).r;
     expect(c.entitled).toBe(true);
     expect(c.plan.code).toBe("promoted");
-    expect(c.credits.monthlyAllowance).toBe(200);
+    expect(c.credits.monthlyAllowance).toBe(0);
+    expect(c.credits.signup).toBe(200);          // 200 once, no monthly refill
     expect(Object.values(c.features).every((v) => v === true)).toBe(true);
     await sql("insert into public.credit_ledger (customer_id, bucket, delta, kind, reason) select id, 'purchased', 100, 'grant', 'x' from public.customers where email='anna.roy@inst.edu.in'");
-    await sql("insert into public.credit_ledger (customer_id, bucket, delta, kind, reason) select id, 'monthly', -200, 'spend', 'x' from public.customers where email='anna.roy@inst.edu.in'");
+    await sql("insert into public.credit_ledger (customer_id, bucket, delta, kind, reason) select id, 'signup', -200, 'spend', 'x' from public.customers where email='anna.roy@inst.edu.in'");
     const b = await begin("anna.roy@inst.edu.in", "qp_paper", "idem-promo-001");
     expect(b.ok).toBe(true);
     expect(providers(b)).toEqual(["gemini", "groq"]);    // bought credits do not switch Promoted users to Claude
@@ -179,32 +180,39 @@ d("Control: AI routing, credits, cap and Promoted (migration 004)", () => {
     expect((await asStaff(async () => (await j("select public.promoted_list() r")).r)).length).toBe(1);
   });
 
-  it("Promoted credit sharing: bought credits stay with the buyer; the buyer's free credits are shared with the others", async () => {
-    await asStaff(async () => { await sql("select public.cmd_promoted_add('buyer@inst.edu.in, other@inst.edu.in')"); });
-    await sql("insert into public.credit_ledger (customer_id, bucket, delta, kind, reason) select id, 'purchased', 100, 'grant', 'bought' from public.customers where email='buyer@inst.edu.in'");
-    const before = await balance("buyer@inst.edu.in");
-    expect(before.monthly).toBe(200);
-    // the other user uses their own 200 first, then the buyer's free credits
-    await begin("other@inst.edu.in", "qp_paper", "idem-pool-001", 16);        // 192 of own
-    const r = await begin("other@inst.edu.in", "qp_paper", "idem-pool-002");  // 12: 8 own + 4 shared
-    expect(r.ok).toBe(true);
-    expect(providers(r)).toEqual(["gemini", "groq"]);
-    expect((await balance("other@inst.edu.in")).monthly).toBe(0);
-    const mid = await balance("buyer@inst.edu.in");
-    expect(mid.monthly).toBe(196);
-    expect(mid.purchased).toBe(100);                                          // bought credits untouched
-    // a failed call returns the shared credits to the buyer
-    await end("other@inst.edu.in", "qp_paper", "idem-pool-002", false);
-    expect((await balance("buyer@inst.edu.in")).monthly).toBe(200);
-    // the buyer spends bought credits first and keeps the free ones for the others
-    await begin("buyer@inst.edu.in", "qp_paper", "idem-pool-003");
-    const after = await balance("buyer@inst.edu.in");
-    expect(after.purchased).toBe(88);
-    expect(after.monthly).toBe(200);
-    // more than the pool holds is refused
-    const big = await begin("other@inst.edu.in", "qp_paper", "idem-pool-004", 50);
-    expect(big.ok).toBe(false);
-    expect(big.error).toBe("insufficient");
+  it("free AI capacity: credits bought by Promoted users are kept back from the free users", async () => {
+    await sql("update public.control_settings set value = '1000'::jsonb where key = 'ai_free_capacity'");
+    await asStaff(async () => { await sql("select public.cmd_promoted_add('p1@inst.edu.in, p2@inst.edu.in')"); });
+    for (const e of ["p1@inst.edu.in", "p2@inst.edu.in"])
+      await sql("insert into public.credit_ledger (customer_id, bucket, delta, kind, reason) select id, 'purchased', 200, 'grant', 'bought' from public.customers where email=$1", [e]);
+    // anna still holds 88 bought credits from the test above: reserved = 400 + 88
+    const pool = (await j("select public.ai_free_pool_state() r")).r;
+    expect(pool.reserved).toBe(488);
+    expect(pool.available).toBe(1000 - 488 - pool.used);
+    // a Promoted user's 200 is for all their use: with nothing left they cannot use more without buying
+    await sql("insert into public.credit_ledger (customer_id, bucket, delta, kind, reason) select id, 'signup', -200, 'spend', 'x' from public.customers where email='bob@inst.edu.in'");
+    // free users may use the rest, then get the busy message
+    const room = (await j("select public.ai_free_pool_state() r")).r.available as number;
+    await sql("select public.edu_check($1, null, true)", ["f2@school.test"]);
+    const a1 = await begin("f1@school.test", "asg_generate", "idem-cap-0001");     // 5 credits, plenty of room
+    expect(a1.ok).toBe(true);
+    expect((await j("select public.ai_free_pool_state() r")).r.available).toBe(room - 5);
+    await sql("update public.control_settings set value = to_jsonb($1::int) where key = 'ai_free_capacity'", [488 + 6]);   // room is now 1 credit
+    const busy = await begin("f2@school.test", "asg_generate", "idem-cap-0002");
+    expect(busy.ok).toBe(false);
+    expect(busy.error).toBe("free_busy");
+    expect(busy.renewsAt).toBeTruthy();
+    expect((await balance("f2@school.test")).signup).toBe(100);                      // nothing was charged
+    // Promoted users are not blocked by the free users' limit: their bought credits are reserved
+    const ok = await begin("p1@inst.edu.in", "asg_generate", "idem-cap-0003");
+    expect(ok.ok).toBe(true);
+    expect(providers(ok)).toEqual(["gemini", "groq"]);
+    // a failed call gives the capacity back
+    await sql("update public.control_settings set value = '1000'::jsonb where key = 'ai_free_capacity'");
+    const u0 = (await j("select public.ai_free_pool_state() r")).r.used;
+    await begin("f2@school.test", "asg_generate", "idem-cap-0004");
+    await end("f2@school.test", "asg_generate", "idem-cap-0004", false);
+    expect((await j("select public.ai_free_pool_state() r")).r.used).toBe(u0);
   });
 
   it("only the service role may call what Edu calls; only staff may change routes", async () => {
