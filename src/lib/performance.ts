@@ -14,6 +14,34 @@ export const ATTENDANCE_THRESHOLD = 75; // 3.12
 export const SLOW_BELOW = 40; // CA-46, AS-37
 export const FAST_FROM = 80;
 
+/** The three cuts that split a class into zones. Settable per course (Course.learnerCuts). */
+export interface LearnerCuts {
+  /** Below this the zone is dark red. */
+  veryLow: number;
+  /** Below this the student is slow and is offered support. */
+  low: number;
+  /** From this the student is fast (dark green). */
+  high: number;
+}
+export const DEFAULT_CUTS: LearnerCuts = { veryLow: 30, low: SLOW_BELOW, high: FAST_FROM };
+
+/** The course's cuts, repaired so 0 < veryLow <= low < high <= 100 always holds. */
+export function cutsFor(course: Pick<Course, "learnerCuts">): LearnerCuts {
+  const c = course.learnerCuts;
+  if (!c) return DEFAULT_CUTS;
+  const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+  const high = Math.min(100, Math.max(2, num(c.high, DEFAULT_CUTS.high)));
+  const low = Math.min(high - 1, Math.max(1, num(c.low, DEFAULT_CUTS.low)));
+  const veryLow = Math.min(low, Math.max(0, num(c.veryLow, DEFAULT_CUTS.veryLow)));
+  return { veryLow, low, high };
+}
+
+export type Zone = "very-low" | "low" | "regular" | "high";
+
+export function zoneOf(avg: number, cuts: LearnerCuts): Zone {
+  return avg < cuts.veryLow ? "very-low" : avg < cuts.low ? "low" : avg >= cuts.high ? "high" : "regular";
+}
+
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -265,10 +293,46 @@ const mean = (v: number[]) => (v.length ? r1(v.reduce((a, b) => a + b, 0) / v.le
 
 export type LearnerStatus = "slow" | "fast" | "regular" | "not yet classified";
 
-function classify(values: number[], minCount: number): { mean: number | null; status: LearnerStatus } {
+function classify(values: number[], minCount: number, cuts: LearnerCuts = DEFAULT_CUTS): { mean: number | null; status: LearnerStatus } {
   if (values.length < minCount) return { mean: mean(values), status: "not yet classified" };
   const m = mean(values)!;
-  return { mean: m, status: m < SLOW_BELOW ? "slow" : m >= FAST_FROM ? "fast" : "regular" };
+  return { mean: m, status: m < cuts.low ? "slow" : m >= cuts.high ? "fast" : "regular" };
+}
+
+/** Mean of the per-source means (CA, tests, assignments), over the sources that have any score. */
+export function combinedAverage(sources: ScorePoint[][]): number | null {
+  const means = sources.filter((x) => x.length > 0).map((x) => x.reduce((n, p) => n + p.pct, 0) / x.length);
+  return means.length ? r1(means.reduce((a, b) => a + b, 0) / means.length) : null;
+}
+
+export interface ClassAverages {
+  /** Average of each student who has one. */
+  values: number[];
+  /** Students with no score yet. */
+  without: number;
+  mean: number | null;
+  sd: number;
+  /** Students per zone, and who they are. */
+  zones: Record<Zone, StudentRecord[]>;
+  cuts: LearnerCuts;
+}
+
+/** The class-average picture: every student's combined average and the zone each falls in. */
+export function classAverages(students: StudentSummary[], cuts: LearnerCuts): ClassAverages {
+  const zones: Record<Zone, StudentRecord[]> = { "very-low": [], low: [], regular: [], high: [] };
+  const values: number[] = [];
+  let without = 0;
+  for (const s of students) {
+    if (s.average === null) {
+      without += 1;
+      continue;
+    }
+    values.push(s.average);
+    zones[zoneOf(s.average, cuts)].push(s.student);
+  }
+  const m = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  const sd = values.length > 1 && m !== null ? Math.sqrt(values.reduce((n, v) => n + (v - m) ** 2, 0) / values.length) : 0;
+  return { values, without, mean: m === null ? null : r1(m), sd: r1(sd), zones, cuts };
 }
 
 export interface StudentSummary {
@@ -284,6 +348,8 @@ export interface StudentSummary {
   /** Mean of the last 3 tests the student took; needs 2. */
   testRolling: { mean: number | null; status: LearnerStatus };
   testMean: number | null;
+  /** Average over everything so far: the mean of the CA, test and assignment means that exist. */
+  average: number | null;
   internal: { obtained: number; full: number } | null;
   labels: string[];
   byCo: Record<string, number>;
@@ -312,6 +378,7 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
   const students = state.students.filter((s) => s.courseId === course.id);
   const hasRubrics = state.rubrics.some((r) => r.courseId === course.id);
   const settings = getSettings(state, course);
+  const cuts = cutsFor(course);
   const grids = hasRubrics ? tabsForCourse(course).map((t) => summaryGrid(state, course, t)) : [];
   const internalFull = tabsForCourse(course).reduce((n, t) => n + (settings.sectionFullMarks[sectionKey(t, "internal")] ?? 0), 0);
 
@@ -319,9 +386,9 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
     const ca = caScores(state, course.id, student.id);
     const assignments = assignmentScores(state, course.id, student.id);
     const tests = testScores(state, course.id, student.id);
-    const caRolling = classify(ca.slice(-5).map((x) => x.pct), 3);
-    const assignmentRolling = classify(assignments.slice(-3).map((x) => x.pct), 2);
-    const testRolling = classify(tests.slice(-3).map((x) => x.pct), 2);
+    const caRolling = classify(ca.slice(-5).map((x) => x.pct), 3, cuts);
+    const assignmentRolling = classify(assignments.slice(-3).map((x) => x.pct), 2, cuts);
+    const testRolling = classify(tests.slice(-3).map((x) => x.pct), 2, cuts);
     const attendance = attendancePct(state, course.id, student.id);
     const mine = internalEv.filter((e) => e.studentId === student.id);
     const internal = hasRubrics
@@ -357,6 +424,7 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
       assignmentRolling,
       testRolling,
       testMean: mean(tests.map((t) => t.pct)),
+      average: combinedAverage([ca, tests, assignments]),
       internal,
       labels,
       byCo: pctBy(mine, (e) => e.coId) as Record<string, number>,

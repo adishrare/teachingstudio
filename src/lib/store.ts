@@ -47,6 +47,8 @@ export interface Course {
   /** Credit points: theory for theory and integrated courses; lab (sessional) for sessional and integrated. */
   theoryCredits?: number;
   labCredits?: number;
+  /** Where the class-average zones split (see cutsFor in performance.ts). Unset means 30 / 40 / 80. */
+  learnerCuts?: { veryLow: number; low: number; high: number };
 }
 
 /** Which credits a course type has. */

@@ -49,6 +49,7 @@ import { MasteryPanel } from "@/components/course/MasteryPanel";
 import { FdpPanel } from "@/components/course/FdpPanel";
 import { StudentRoster } from "@/components/course/StudentRoster";
 import { CourseOverview } from "@/components/course/CourseOverview";
+import { HelpInbox } from "@/components/course/HelpInbox";
 import { ForumView } from "@/components/ForumView";
 import { TrashToast } from "@/components/TrashToast";
 import { restoreFromTrash } from "@/lib/trash";
@@ -115,6 +116,7 @@ const SIDE_TREE: SideNode[] = [
     ],
   },
   { id: "forum", label: "Forum discussion", ready: true },
+  { id: "help", label: "Help requests", ready: true },
 ];
 const isGroup = (n: SideNode): n is Extract<SideNode, { group: string }> => "group" in n;
 /** The group a section belongs to (undefined for top-level items). */
@@ -802,7 +804,7 @@ function CourseWorkspaceInner() {
 
           {activeSection === "mastery" && <MasteryPanel course={course} state={state} onApply={applyUpdate} />}
           {activeSection === "lectures" && <LectureNotesPanel course={course} state={state} onApply={applyUpdate} />}
-          {activeSection === "performance" && <PerformancePanel course={course} state={state} />}
+          {activeSection === "performance" && <PerformancePanel course={course} state={state} onUpdateState={updateState} />}
 
           {activeSection === "collaborators" && <CollaboratorsPanel course={course} />}
 
@@ -810,6 +812,7 @@ function CourseWorkspaceInner() {
           {activeSection === "fdp-speaker" && <FdpPanel kind="speaker" />}
           {activeSection === "fdp-organized" && <FdpPanel kind="organized" />}
 
+          {activeSection === "help" && <HelpInbox course={course} />}
           {activeSection === "forum" && (
             <ForumView
               ctx={{ channel: "COURSE", courseId: course.id }}

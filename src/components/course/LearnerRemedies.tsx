@@ -3,7 +3,7 @@
 /** Slow and fast learners from CA, tests and assignments (AS-37 to AS-39), and AI remedies for the slow ones (AS-40). */
 import { useEffect, useMemo, useState } from "react";
 import { HeartHandshake } from "lucide-react";
-import { studentSummaries } from "@/lib/performance";
+import { cutsFor, studentSummaries } from "@/lib/performance";
 import { remedialAssignment, remedialNotes, remedialTest, remediesSent, remedyRequest, weakSpots, type RemedyDraft, type RemedyKind } from "@/lib/remedies";
 import { AssignmentAiError, draftRemedies } from "@/lib/assignment-ai";
 import type { Course, WorkspaceState } from "@/lib/store";
@@ -26,7 +26,7 @@ export function LearnerLists({ course, state }: { course: Course; state: Workspa
     <section aria-label="Slow and fast learners" className="rounded-xl border border-mist p-4 text-xs space-y-2 dark:border-dark-bg">
       <h3 className="text-sm font-bold">Slow and fast learners</h3>
       <p className="text-muted">
-        Each student is read three ways: the last 5 CA sessions attended (needs 3), the last 3 tests taken (needs 2) and the last 3 published assignments (needs 2). Slow is a mean below 40%, fast is 80% or more. Slow in any one is a slow learner; slow in two or more is consistently slow. {unclassified} not yet classified in any of them.
+        Each student is read three ways: the last 5 CA sessions attended (needs 3), the last 3 tests taken (needs 2) and the last 3 published assignments (needs 2). Slow is a mean below {cutsFor(course).low}%, fast is {cutsFor(course).high}% or more (set under Performance tracking). Slow in any one is a slow learner; slow in two or more is consistently slow. {unclassified} not yet classified in any of them.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {lists.map((l) => (

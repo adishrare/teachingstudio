@@ -6,7 +6,7 @@
  */
 import { DistributionChart } from "@/components/charts";
 import { getSettings } from "@/lib/rubrics";
-import { ATTENDANCE_THRESHOLD, classView, teachingView } from "@/lib/performance";
+import { ATTENDANCE_THRESHOLD, classView, cutsFor, teachingView } from "@/lib/performance";
 import type { Course, WorkspaceState } from "@/lib/store";
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined || Number.isNaN(v) ? "–" : `${Math.round(v)}%`);
@@ -231,7 +231,7 @@ export function PerformanceReport({ id, course, state }: { id: string; course: C
         </tbody>
       </table>
       <p className="perf-note">
-        Slow below 40% and fast from 80% on the last 5 CA sessions (at least 3) and the last 3 assignments (at least 2). At risk: slow and below {ATTENDANCE_THRESHOLD}% attendance.
+        Slow below {cutsFor(course).low}% and fast from {cutsFor(course).high}% on the last 5 CA sessions (at least 3), the last 3 tests (at least 2) and the last 3 assignments (at least 2). At risk: slow and below {ATTENDANCE_THRESHOLD}% attendance.
       </p>
 
       <div className="perf-sign">

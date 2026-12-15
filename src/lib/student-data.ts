@@ -333,7 +333,7 @@ export function strengthWord(p: number): string {
 // ---- notifications -----------------------------------------------------------------------------
 
 export interface Notice {
-  kind: "assignment" | "result" | "ca" | "mastery";
+  kind: "assignment" | "result" | "ca" | "mastery" | "support";
   courseId: string;
   code: string;
   title: string;
