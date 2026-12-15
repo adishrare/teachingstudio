@@ -35,7 +35,7 @@ export interface AdminAccess {
   departments: string[];
   assignments: { role: "institute_admin" | "dept_admin" | "authorised_admin"; department: string | null; validTo: string | null }[];
 }
-export const ROLE_LABEL = { institute_admin: "Institute admin", dept_admin: "Head of department", authorised_admin: "Authorised admin" } as const;
+export const ROLE_LABEL = { institute_admin: "Institute admin", dept_admin: "Head of department", authorised_admin: "Authorised admin", nba_coordinator: "NBA/NAAC coordinator" } as const;
 
 export const myAdminAccess = () => rpc<AdminAccess>("adm_my_access");
 export const adminYears = (dept: string) => rpc<string[]>("adm_years", { p_dept: dept });
@@ -133,6 +133,28 @@ export async function deleteOffering(dept: string, id: string) {
   const r = await rpc<{ ok: boolean }>("adm_offering_delete", { p_dept: dept, p_id: id });
   if (!r.ok) throw new Error("That offering no longer exists.");
 }
+export interface ImportResult { ok: boolean; added: number; updated: number; refused: { row: number; reason: string }[] }
+export const REFUSED_REASON: Record<string, string> = { email: "not a valid email", department: "department missing", student_account: "this is a student account", range: "a value is too long", roll: "roll number missing", name: "name missing", other_department: "roll number belongs to another department" };
+/** Sends rows in batches and adds the results up; row numbers in `refused` count from the first row of the whole file. */
+async function importInBatches(fn: string, base: Record<string, unknown>, rows: unknown[], size: number): Promise<ImportResult> {
+  const out: ImportResult = { ok: true, added: 0, updated: 0, refused: [] };
+  for (let i = 0; i < rows.length; i += size) {
+    const r = await rpc<ImportResult & { error?: string }>(fn, { ...base, p_rows: rows.slice(i, i + size) });
+    if (!r.ok) throw new Error("That file is too large to import in one go.");
+    out.added += r.added; out.updated += r.updated;
+    out.refused.push(...r.refused.map((x) => ({ ...x, row: x.row + i })));
+  }
+  return out;
+}
+export const importFaculty = (rows: Record<string, string>[]) => importInBatches("adm_import_faculty", {}, rows, 500);
+export const importStudents = (dept: string, rows: Record<string, string>[]) => importInBatches("adm_import_students", { p_dept: dept }, rows, 1000);
+export const rosterSummary = (dept: string) => rpc<{ total: number; faculty: number; groups: { programme: string; semester: number | null; section: string; students: number }[] }>("adm_roster_summary", { p_dept: dept });
+export interface Coordinator { id: string; name: string; email: string; validTo: string | null; active: boolean; revokedAt: string | null }
+export const coordinators = () => rpc<Coordinator[]>("adm_coordinators");
+export async function appointCoordinator(email: string, validTo: string | null) {
+  const r = await rpc<{ ok: boolean; error?: string }>("adm_appoint_coordinator", { p_email: email, p_valid_to: validTo });
+  if (!r.ok) throw new Error(r.error === "no_account" ? "No teacher or staff account has this email. They need to sign up first." : r.error === "duplicate" ? "Already a coordinator." : "The end date must be in the future and within four years.");
+}
 export interface SelfRegistered { id: string; name: string; email: string; institution: string; country: string; designation: string; registeredAt: string; verifiedAt: string | null }
 export const selfRegisteredTeachers = () => rpc<SelfRegistered[]>("adm_self_registered");
 export async function verifyTeacher(id: string, verified: boolean) {
@@ -144,7 +166,7 @@ export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_d
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", import_faculty: "Imported faculty", import_students: "Imported students", appoint_coordinator: "Appointed a coordinator", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */
