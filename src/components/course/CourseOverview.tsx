@@ -8,6 +8,8 @@
 import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
 import { useMemo } from "react";
 import { DEFAULT_BAND_NORMS } from "@/lib/assessment-framework";
+import { courseLabGroups } from "@/lib/lab-groups";
+import { groupLabPlan, labProgress, labTopics } from "@/lib/lab-syllabus";
 import { lessonPlan, slotHours } from "@/lib/lesson-plan";
 import { studentSummaries } from "@/lib/performance";
 import type { Course, ScheduleSlot, WorkspaceState } from "@/lib/store";
@@ -46,8 +48,16 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
   const students = state.students.filter((s) => s.courseId === course.id);
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const sessions = state.attendanceSessions.filter((s) => s.courseId === course.id && !s.labGroupLabel);
-  const topics = state.topics.filter((t) => t.courseId === course.id);
+  const topics = state.topics.filter((t) => t.courseId === course.id && t.kind !== "lab");
   const plan = useMemo(() => lessonPlan(topics, sessions, course.weeklySchedule, semester?.commencementDate ?? ""), [topics, sessions, course.weeklySchedule, semester?.commencementDate]);
+  const lab = useMemo(() => {
+    const experiments = labTopics(state, course.id);
+    const groups = courseLabGroups(state, course.id);
+    if (!experiments.length || !groups.length) return null;
+    const labSessions = state.attendanceSessions.filter((s) => s.courseId === course.id && s.labGroupLabel);
+    const p = labProgress(groups.map((g) => groupLabPlan(g, experiments, labSessions, semester?.commencementDate ?? "")));
+    return { ...p, experiments: experiments.length, groups: groups.length };
+  }, [state, course.id, semester?.commencementDate]);
   const norm = DEFAULT_BAND_NORMS[course.yearOfStudy] ?? DEFAULT_BAND_NORMS[1]!;
 
   const planned = plan.reduce((n, p) => n + Math.max(1, p.topic.lectureHours), 0);
@@ -136,7 +146,15 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
         />
       </dl>
 
-      <dl className="grid gap-3 sm:grid-cols-2">
+      <dl className={`grid gap-3 sm:grid-cols-2 ${lab ? "lg:grid-cols-3" : ""}`}>
+        {lab && (
+          <Figure
+            label="Lab syllabus covered"
+            value={`${lab.planned ? Math.round((100 * lab.done) / lab.planned) : 0}%`}
+            note={`${lab.done} of ${lab.planned} lab classes · ${lab.experiments} experiments, ${lab.groups} groups`}
+            bar={lab.planned ? Math.round((100 * lab.done) / lab.planned) : 0}
+          />
+        )}
         <Figure label="Slow learners" value={String(slowCount)} note={`${consistent} consistently slow (assignments and CA)`} warn={slowCount > 0} />
         <Figure label="Fast learners" value={String(fastCount)} note="from assignments and CA" />
       </dl>

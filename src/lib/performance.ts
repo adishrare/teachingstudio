@@ -495,7 +495,7 @@ export function classesRemaining(state: WorkspaceState, course: Course, today = 
 }
 
 export function teachingView(state: WorkspaceState, course: Course, today = new Date()): TeachingView {
-  const topics = state.topics.filter((t) => t.courseId === course.id);
+  const topics = state.topics.filter((t) => t.courseId === course.id && t.kind !== "lab");
   const done = topics.filter((t) => t.actualDate);
   const hoursTotal = topics.reduce((n, t) => n + t.lectureHours, 0);
   const hoursDone = done.reduce((n, t) => n + t.lectureHours, 0);

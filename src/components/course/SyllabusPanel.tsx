@@ -2,13 +2,14 @@
 
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, FileUp, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Check, CheckCircle2, FileUp, FlaskConical, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BLOOM_LEVELS, deriveBand, type BloomLevel } from "@/lib/assessment-framework";
 import {
   cleanText,
   createId,
   type Course,
   type CourseOutcome,
+  type SyllabusKind,
   type SyllabusTopic,
   type WorkspaceState,
 } from "@/lib/store";
@@ -19,20 +20,48 @@ import {
   ocrSyllabusPdf,
   parseSyllabusText,
 } from "@/lib/syllabus-parser";
+import { courseTopicsOf } from "@/lib/lab-syllabus";
 import { mapCosWithAI, structureSyllabusWithAI, syllabusToDrafts, type CoDraft, type StructuredSyllabus, type TopicDraft } from "@/lib/ai-syllabus";
 
-export function SyllabusPanel({
+/** The syllabus of a course: Theory and Laboratory, each added and mapped to COs the same way. */
+export function SyllabusPanel({ course, state, onUpdateState }: { course: Course; state: WorkspaceState; onUpdateState: (next: WorkspaceState) => void }) {
+  const [kind, setKind] = useState<SyllabusKind>("theory");
+  return (
+    <div className="space-y-6">
+      <div role="tablist" aria-label="Syllabus" className="flex w-fit rounded-xl bg-mist p-1 text-xs font-bold dark:bg-dark-bg">
+        {([["theory", "Theory syllabus", BookOpen], ["lab", "Laboratory syllabus", FlaskConical]] as const).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={kind === id}
+            onClick={() => setKind(id)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${kind === id ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"}`}
+          >
+            <Icon className="h-3.5 w-3.5" /> {label}
+          </button>
+        ))}
+      </div>
+      <SyllabusEditor key={kind} kind={kind} course={course} state={state} onUpdateState={onUpdateState} />
+    </div>
+  );
+}
+
+function SyllabusEditor({
+  kind,
   course,
   state,
   onUpdateState,
 }: {
+  kind: SyllabusKind;
   course: Course;
   state: WorkspaceState;
   onUpdateState: (next: WorkspaceState) => void;
 }) {
+  const isLab = kind === "lab";
   const [pasteText, setPasteText] = useState("");
   // The import area is open while the course has no topics; afterwards it opens on request.
-  const [importOpen, setImportOpen] = useState(() => !state.topics.some((t) => t.courseId === course.id));
+  const [importOpen, setImportOpen] = useState(() => !state.topics.some((t) => t.courseId === course.id && (t.kind === "lab") === isLab));
   const [extracting, setExtracting] = useState(false);
   const [progressLabel, setProgressLabel] = useState("Extracting...");
   const [scannedWarning, setScannedWarning] = useState(false);
@@ -62,13 +91,13 @@ export function SyllabusPanel({
   const [mapUndo, setMapUndo] = useState<Map<string, string[]> | null>(null);
 
   // Manual topic form
-  const [newMod, setNewMod] = useState("Module 1");
+  const [newMod, setNewMod] = useState(isLab ? "Experiments" : "Module 1");
   const [newTitle, setNewTitle] = useState("");
-  const [newHours, setNewHours] = useState(2);
+  const [newHours, setNewHours] = useState(isLab ? 1 : 2);
 
-  const courseTopics = state.topics
-    .filter((t) => t.courseId === course.id)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const courseTopics = courseTopicsOf(state, course.id, kind);
+  /** Fields every new topic of this syllabus carries: lab experiments are marked "lab". */
+  const kindField = isLab ? { kind: "lab" as const } : {};
   const courseCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -209,9 +238,11 @@ export function SyllabusPanel({
     const newTopics: SyllabusTopic[] = aiPreview.topics.map((t, idx) => ({
       id: createId(),
       courseId: course.id,
+      ...kindField,
       moduleName: cleanText(t.moduleName),
       title: cleanText(t.title),
-      lectureHours: Math.max(1, t.lectureHours),
+      // A lab experiment is one lab class unless the teacher says otherwise.
+      lectureHours: isLab ? 1 : Math.max(1, t.lectureHours),
       sortOrder: startOrder + idx,
       coIds: [],
     }));
@@ -224,6 +255,7 @@ export function SyllabusPanel({
         {
           id: createId(),
           courseId: course.id,
+          ...kindField,
           fileName: source?.fileName ?? "Pasted Syllabus",
           fileType: source?.fileType ?? "text",
           isScannedWarning: source?.scanned ?? false,
@@ -237,8 +269,12 @@ export function SyllabusPanel({
     setStatusMsg({
       type: "ok",
       text: `Added ${newTopics.length} topic(s) in syllabus order and ${addedCos.length} Course Outcome(s)${
-        estimated ? `; ${estimated} topic(s) had no hours in the syllabus and were set to 2 — adjust below` : ""
-      }. Map each topic to its COs in the table.`,
+        isLab
+          ? "; each experiment is set to 1 lab class — change the Classes column where an experiment takes more"
+          : estimated
+            ? `; ${estimated} topic(s) had no hours in the syllabus and were set to 2 — adjust below`
+            : ""
+      }. Map each ${isLab ? "experiment" : "topic"} to its COs in the table.`,
     });
   }
 
@@ -246,12 +282,12 @@ export function SyllabusPanel({
     if (courseTopics.length === 0) return;
     const { state: next, item } = moveToTrash(state, {
       kind: "all_topics",
-      label: `All ${courseTopics.length} syllabus topics`,
+      label: `All ${courseTopics.length} ${isLab ? "lab experiments" : "syllabus topics"}`,
       courseId: course.id,
-      take: { topics: (t: SyllabusTopic) => t.courseId === course.id },
+      take: { topics: (t: SyllabusTopic) => t.courseId === course.id && (t.kind === "lab") === isLab },
     });
     onUpdateState(next);
-    setStatusMsg({ type: "ok", text: "All topics of this course were moved to the Trash. Course Outcomes are kept." });
+    setStatusMsg({ type: "ok", text: `All ${isLab ? "lab experiments" : "topics"} of this course were moved to the Trash. Course Outcomes are kept.` });
     announceTrashed(item);
   }
 
@@ -292,9 +328,10 @@ export function SyllabusPanel({
     const newTopics: SyllabusTopic[] = parsed.topics.map((t, idx) => ({
       id: createId(),
       courseId: course.id,
+      ...kindField,
       moduleName: t.moduleName,
       title: t.title,
-      lectureHours: t.lectureHours,
+      lectureHours: isLab ? 1 : t.lectureHours,
       sortOrder: startOrder + idx,
       coIds: allCourseCos[0] ? [allCourseCos[0].id] : [],
     }));
@@ -308,6 +345,7 @@ export function SyllabusPanel({
         {
           id: createId(),
           courseId: course.id,
+          ...kindField,
           fileName,
           fileType,
           isScannedWarning: isScanned,
@@ -320,7 +358,7 @@ export function SyllabusPanel({
     setStatusMsg({
       type: "ok",
       text: `Extracted ${newTopics.length} topic(s) and ${addedCos.length} Course Outcome(s)${
-        parsed.hasMissingHours ? " (defaulted missing lecture hours to 2 — adjust below if needed)" : ""
+        isLab ? "; each experiment is set to 1 lab class — change the Classes column where needed" : parsed.hasMissingHours ? " (defaulted missing lecture hours to 2 — adjust below if needed)" : ""
       }.`,
     });
   }
@@ -331,6 +369,7 @@ export function SyllabusPanel({
     const topic: SyllabusTopic = {
       id: createId(),
       courseId: course.id,
+      ...kindField,
       moduleName: cleanText(newMod),
       title: cleanText(newTitle),
       lectureHours: Math.max(1, Number(newHours) || 1),
@@ -420,16 +459,20 @@ export function SyllabusPanel({
     <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold">Syllabus</h1>
+          <h1 className="text-2xl font-extrabold">{isLab ? "Laboratory syllabus" : "Syllabus"}</h1>
           <p className="mt-1 text-sm text-muted">
             {courseTopics.length > 0
-              ? `${courseTopics.length} topics in ${modules.length} module${modules.length === 1 ? "" : "s"}, ${totalHours} lecture hours`
-              : "Add the syllabus once. Its topics feed the lesson plan and CO mapping."}
+              ? isLab
+                ? `${courseTopics.length} experiments in ${modules.length} group${modules.length === 1 ? "" : "s"}, ${totalHours} lab classes`
+                : `${courseTopics.length} topics in ${modules.length} module${modules.length === 1 ? "" : "s"}, ${totalHours} lecture hours`
+              : isLab
+                ? "Add the laboratory syllabus once. Its experiments feed the lab lesson plan, lab attendance and CO mapping."
+                : "Add the syllabus once. Its topics feed the lesson plan and CO mapping."}
           </p>
         </div>
         {!importOpen && (
           <button type="button" onClick={() => setImportOpen(true)} className={secondaryBtn}>
-            <FileUp className="h-4 w-4" /> Add from a syllabus file
+            <FileUp className="h-4 w-4" /> Add from a {isLab ? "lab syllabus" : "syllabus"} file
           </button>
         )}
       </header>
@@ -450,9 +493,9 @@ export function SyllabusPanel({
         <section aria-labelledby="syl-import" className="space-y-4 rounded-xl border border-line p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 id="syl-import" className="text-base font-bold">Add the syllabus</h2>
+              <h2 id="syl-import" className="text-base font-bold">{isLab ? "Add the laboratory syllabus" : "Add the syllabus"}</h2>
               <p className="mt-0.5 text-sm text-muted">
-                Upload the PDF or Word file, or paste the text. Check it, then let AI arrange the modules, topics and COs.
+                Upload the PDF or Word file, or paste the text. Check it, then let AI arrange the {isLab ? "experiments" : "modules, topics"} and COs.
               </p>
             </div>
             {courseTopics.length > 0 && (
@@ -541,14 +584,18 @@ export function SyllabusPanel({
 
           <div>
             <label htmlFor="syl-text" className="text-sm font-semibold">
-              Syllabus text
+              {isLab ? "Laboratory syllabus text" : "Syllabus text"}
             </label>
             <textarea
               id="syl-text"
               rows={5}
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
-              placeholder={`Module 1: Signals & Systems (6 hours)\nSampling theorem; Z-transform and ROC\nCO1: Apply Z-transform methods to analyse discrete systems.`}
+              placeholder={
+                isLab
+                  ? `Experiments\nExperiment 1: Study of the Z-transform using MATLAB\nExperiment 2: Design of an FIR low-pass filter\nCO1: Apply Z-transform methods to analyse discrete systems.`
+                  : `Module 1: Signals & Systems (6 hours)\nSampling theorem; Z-transform and ROC\nCO1: Apply Z-transform methods to analyse discrete systems.`
+              }
               className={`${inputCls} mt-1.5 w-full font-mono text-[13px] leading-6`}
             />
           </div>
@@ -643,7 +690,7 @@ export function SyllabusPanel({
       {/* Topics, grouped by module, with CO mapping */}
       <section aria-labelledby="syl-topics">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="syl-topics" className="text-base font-bold">Topics</h2>
+          <h2 id="syl-topics" className="text-base font-bold">{isLab ? "Experiments" : "Topics"}</h2>
           {courseTopics.length > 0 && courseCos.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               {mapUndo && (
@@ -690,8 +737,8 @@ export function SyllabusPanel({
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-xs text-muted">
               <tr>
-                <th className="py-2 pr-3 font-semibold">Topic</th>
-                <th className="w-20 px-3 py-2 font-semibold">Hours</th>
+                <th className="py-2 pr-3 font-semibold">{isLab ? "Experiment" : "Topic"}</th>
+                <th className="w-20 px-3 py-2 font-semibold">{isLab ? "Classes" : "Hours"}</th>
                 <th className="px-3 py-2 font-semibold">Course outcomes</th>
                 <th className="w-10 py-2 pl-3">
                   <span className="sr-only">Delete</span>
@@ -702,7 +749,7 @@ export function SyllabusPanel({
               <tbody>
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-muted">
-                    No topics yet. Add the syllabus above, or add topics one at a time below.
+                    {isLab ? "No experiments yet. Add the laboratory syllabus above, or add experiments one at a time below." : "No topics yet. Add the syllabus above, or add topics one at a time below."}
                   </td>
                 </tr>
               </tbody>
@@ -712,7 +759,7 @@ export function SyllabusPanel({
                   <tr>
                     <th colSpan={4} scope="rowgroup" className="pb-1.5 pt-5 text-left font-semibold">
                       {m.name}
-                      <span className="ml-2 text-xs font-normal text-muted">{m.hours} hours</span>
+                      <span className="ml-2 text-xs font-normal text-muted">{m.hours} {isLab ? "lab classes" : "hours"}</span>
                     </th>
                   </tr>
                   {m.topics.map((t) => (
@@ -724,7 +771,7 @@ export function SyllabusPanel({
                           min={1}
                           max={40}
                           value={t.lectureHours}
-                          aria-label={`Lecture hours for ${t.title}`}
+                          aria-label={`${isLab ? "Lab classes" : "Lecture hours"} for ${t.title}`}
                           onChange={(e) => handleUpdateTopicHours(t.id, Number(e.target.value))}
                           className="w-14 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm hover:border-line focus:border-clay focus:outline-none"
                         />
@@ -775,14 +822,14 @@ export function SyllabusPanel({
         <form onSubmit={handleAddManualTopic} className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
           <input
             type="text"
-            list="syl-modules"
+            list={`syl-modules-${kind}`}
             value={newMod}
             onChange={(e) => setNewMod(e.target.value)}
             placeholder="Module"
             aria-label="Module"
             className={`${inputCls} w-full sm:w-48`}
           />
-          <datalist id="syl-modules">
+          <datalist id={`syl-modules-${kind}`}>
             {modules.map((m) => (
               <option key={m.name} value={m.name} />
             ))}
@@ -792,8 +839,8 @@ export function SyllabusPanel({
             required
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
-            placeholder="New topic"
-            aria-label="Topic"
+            placeholder={isLab ? "New experiment" : "New topic"}
+            aria-label={isLab ? "Experiment" : "Topic"}
             className={`${inputCls} min-w-0 basis-full sm:basis-auto sm:flex-1`}
           />
           <input
@@ -802,11 +849,11 @@ export function SyllabusPanel({
             max={40}
             value={newHours}
             onChange={(e) => setNewHours(Number(e.target.value))}
-            aria-label="Lecture hours"
+            aria-label={isLab ? "Lab classes" : "Lecture hours"}
             className={`${inputCls} w-20 flex-1 sm:flex-none`}
           />
           <button type="submit" className={secondaryBtn}>
-            <Plus className="h-4 w-4" /> Add topic
+            <Plus className="h-4 w-4" /> {isLab ? "Add experiment" : "Add topic"}
           </button>
         </form>
       </section>
@@ -836,7 +883,7 @@ export function SyllabusPanel({
             onClick={handleClearAllTopics}
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-peach-tint hover:text-rose"
           >
-            <Trash2 className="h-3.5 w-3.5" /> Clear all topics
+            <Trash2 className="h-3.5 w-3.5" /> {isLab ? "Clear all experiments" : "Clear all topics"}
           </button>
         </div>
       )}

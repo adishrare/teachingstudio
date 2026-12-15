@@ -191,7 +191,7 @@ export interface TopicNode {
 /** SM-1: module → topic tree from the syllabus, then extra topics, then Unsorted. */
 export function topicTree(state: WorkspaceState, courseId: string): { module: string; topics: TopicNode[] }[] {
   const syl = state.topics
-    .filter((t) => t.courseId === courseId)
+    .filter((t) => t.courseId === courseId && t.kind !== "lab")
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const groups: { module: string; topics: TopicNode[] }[] = [];
   for (const t of syl) {
@@ -212,7 +212,7 @@ export function topicTree(state: WorkspaceState, courseId: string): { module: st
 /** Items of a topic (or Unsorted), in their order. Items whose topics were all deleted count as Unsorted. */
 export function itemsForTopic(state: WorkspaceState, courseId: string, topicId: string): MaterialItem[] {
   const known = new Set([
-    ...state.topics.filter((t) => t.courseId === courseId).map((t) => t.id),
+    ...state.topics.filter((t) => t.courseId === courseId && t.kind !== "lab").map((t) => t.id),
     ...state.materialTopics.filter((t) => t.courseId === courseId).map((t) => t.id),
   ]);
   return state.materials
@@ -296,8 +296,8 @@ export function copyMaterials(
   now = new Date().toISOString(),
 ): { state: WorkspaceState; files: { from: string; to: string }[] } {
   const norm = (s: string) => s.trim().toLowerCase();
-  const fromSyl = new Map(state.topics.filter((t) => t.courseId === fromCourseId).map((t) => [t.id, t]));
-  const toSyl = state.topics.filter((t) => t.courseId === toCourseId);
+  const fromSyl = new Map(state.topics.filter((t) => t.courseId === fromCourseId && t.kind !== "lab").map((t) => [t.id, t]));
+  const toSyl = state.topics.filter((t) => t.courseId === toCourseId && t.kind !== "lab");
   const fromExtra = new Map(state.materialTopics.filter((t) => t.courseId === fromCourseId).map((t) => [t.id, t]));
   const toExtra = [...state.materialTopics.filter((t) => t.courseId === toCourseId)];
   const newTopics: MaterialTopic[] = [];

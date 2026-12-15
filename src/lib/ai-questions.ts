@@ -32,7 +32,7 @@ export interface TopicChoice {
  */
 export function topicChoices(state: WorkspaceState, courseId: string): TopicChoice[] {
   const out: TopicChoice[] = [];
-  const syllabusIds = new Set(state.topics.filter((t) => t.courseId === courseId).map((t) => t.id));
+  const syllabusIds = new Set(state.topics.filter((t) => t.courseId === courseId && t.kind !== "lab").map((t) => t.id));
   for (const g of topicTree(state, courseId)) {
     for (const t of g.topics) {
       if (t.id === UNSORTED) continue;
