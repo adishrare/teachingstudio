@@ -7,7 +7,7 @@
 import { questionsFor } from "./assignment-targets";
 import { BLOOM_LEVELS, DEFAULT_BAND_NORMS, deriveBand, type BloomLevel, type CognitiveBand } from "./assessment-framework";
 import { collectEvidence, levelFromShare, type Evidence } from "./attainment";
-import { getSettings, summaryGrid, tabsForCourse, sectionKey } from "./rubrics";
+import { courseRubrics, getSettings, rubricMarkFor, summaryGrid, tabsForCourse, sectionKey } from "./rubrics";
 import type { CAResponse, CASession, Course, StudentRecord, WorkspaceState } from "./store";
 
 export const ATTENDANCE_THRESHOLD = 75; // 3.12
@@ -305,6 +305,31 @@ export function combinedAverage(sources: ScorePoint[][]): number | null {
   return means.length ? r1(means.reduce((a, b) => a + b, 0) / means.length) : null;
 }
 
+/**
+ * Average with the course's own weights (Attainment settings): CA, tests, assignments and, for courses with a
+ * laboratory, the laboratory rubric marks only (theory rubrics are left out). A source the student has no
+ * score in is left out and the remaining weights are rescaled.
+ */
+export function weightedAverage(parts: { pct: number | null; weight: number }[]): number | null {
+  const used = parts.filter((p): p is { pct: number; weight: number } => p.pct !== null && p.weight > 0);
+  const total = used.reduce((n, p) => n + p.weight, 0);
+  return total > 0 ? r1(used.reduce((n, p) => n + p.pct * p.weight, 0) / total) : null;
+}
+
+/** A student's laboratory rubric marks as a percentage: all internal lab rubrics with marks, obtained over full. */
+export function labRubricPct(state: WorkspaceState, course: Course, studentId: string): number | null {
+  if (!tabsForCourse(course).includes("lab")) return null;
+  let got = 0;
+  let full = 0;
+  for (const r of courseRubrics(state, course.id, "lab", "internal")) {
+    const m = rubricMarkFor(state, r, studentId);
+    if (m === null || r.fullMarks <= 0) continue;
+    got += m;
+    full += r.fullMarks;
+  }
+  return full > 0 ? r1((got / full) * 100) : null;
+}
+
 export interface ClassAverages {
   /** Average of each student who has one. */
   values: number[];
@@ -318,17 +343,18 @@ export interface ClassAverages {
 }
 
 /** The class-average picture: every student's combined average and the zone each falls in. */
-export function classAverages(students: StudentSummary[], cuts: LearnerCuts): ClassAverages {
+export function classAverages(students: StudentSummary[], cuts: LearnerCuts, which: "average" | "weighted" = "average"): ClassAverages {
   const zones: Record<Zone, StudentRecord[]> = { "very-low": [], low: [], regular: [], high: [] };
   const values: number[] = [];
   let without = 0;
   for (const s of students) {
-    if (s.average === null) {
+    const v = s[which];
+    if (v === null) {
       without += 1;
       continue;
     }
-    values.push(s.average);
-    zones[zoneOf(s.average, cuts)].push(s.student);
+    values.push(v);
+    zones[zoneOf(v, cuts)].push(s.student);
   }
   const m = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   const sd = values.length > 1 && m !== null ? Math.sqrt(values.reduce((n, v) => n + (v - m) ** 2, 0) / values.length) : 0;
@@ -350,6 +376,9 @@ export interface StudentSummary {
   testMean: number | null;
   /** Average over everything so far: the mean of the CA, test and assignment means that exist. */
   average: number | null;
+  /** Average with the course's weights; laboratory rubrics included, theory rubrics not. */
+  weighted: number | null;
+  labRubric: number | null;
   internal: { obtained: number; full: number } | null;
   labels: string[];
   byCo: Record<string, number>;
@@ -382,6 +411,7 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
   const grids = hasRubrics ? tabsForCourse(course).map((t) => summaryGrid(state, course, t)) : [];
   const internalFull = tabsForCourse(course).reduce((n, t) => n + (settings.sectionFullMarks[sectionKey(t, "internal")] ?? 0), 0);
 
+  const labPct = (id: string) => labRubricPct(state, course, id);
   return students.map((student) => {
     const ca = caScores(state, course.id, student.id);
     const assignments = assignmentScores(state, course.id, student.id);
@@ -425,6 +455,13 @@ export function studentSummaries(state: WorkspaceState, course: Course): Student
       testRolling,
       testMean: mean(tests.map((t) => t.pct)),
       average: combinedAverage([ca, tests, assignments]),
+      weighted: weightedAverage([
+        { pct: mean(ca.map((x) => x.pct)), weight: settings.weights.ca },
+        { pct: mean(tests.map((x) => x.pct)), weight: settings.weights.tests },
+        { pct: mean(assignments.map((x) => x.pct)), weight: settings.weights.assignments },
+        { pct: labPct(student.id), weight: settings.weights.rubrics },
+      ]),
+      labRubric: labPct(student.id),
       internal,
       labels,
       byCo: pctBy(mine, (e) => e.coId) as Record<string, number>,

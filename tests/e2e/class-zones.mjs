@@ -54,6 +54,21 @@ await step("the class tab draws the average curve with zone counts", async () =>
   assert.match(label, /4 students: 1 below 30%, 1 from 30% to below 40%, 1 from 40% to below 80%, 1 at 80% or more/);
   assert.equal(await chart().locator("path[data-zone]").count(), 4);
 });
+await step("a second curve follows the course's own weights", async () => {
+  const w = page.getByTestId("class-average-chart-weighted");
+  assert.match(await w.getAttribute("aria-label"), /^Weighted average marks, 4 students/);
+  await page.getByText("tests 40%").waitFor();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
+    const c = s.courses[0];
+    s.attainmentSettings = (s.attainmentSettings ?? []).filter((x) => x.courseId !== c.id);
+    s.attainmentSettings.push({ courseId: c.id, sectionFullMarks: {}, publishedTabs: [], thresholdPct: 60, levelCutsPct: [60, 70, 80], weights: { ca: 25, tests: 15, assignments: 25, rubrics: 10 }, directWeightPct: 90, exitSurvey: {} });
+    localStorage.setItem("ts_workspace_state_v1", JSON.stringify(s));
+  });
+  await page.reload();
+  await openSection(page, "Performance tracking");
+  await page.getByText("tests 15%").waitFor();
+});
 await step("the zones are settable for this course and saved", async () => {
   const f = page.getByRole("group", { name: "Zones for this course" });
   await f.getByLabel("Below under (%)", { exact: true }).fill("60");

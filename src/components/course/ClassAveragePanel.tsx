@@ -6,14 +6,20 @@
  */
 import { useMemo, useState } from "react";
 import { ClassAverageChart } from "@/components/charts";
-import { classAverages, cutsFor, DEFAULT_CUTS, studentSummaries } from "@/lib/performance";
+import { classAverages, cutsFor, DEFAULT_CUTS, studentSummaries, zoneOf } from "@/lib/performance";
+import { getSettings } from "@/lib/rubrics";
 import type { Course, WorkspaceState } from "@/lib/store";
 import { sendSupportNotes, supportCandidates, supportHeadline, SUPPORT_REPEAT_DAYS } from "@/lib/support";
 import { inputCls, primaryBtn, secondaryBtn, sectionTitle } from "./ui";
 
 export function ClassAveragePanel({ course, state, onUpdateState }: { course: Course; state: WorkspaceState; onUpdateState?: (next: WorkspaceState) => void }) {
   const cuts = cutsFor(course);
-  const data = useMemo(() => classAverages(studentSummaries(state, course), cuts), [state, course, cuts.veryLow, cuts.low, cuts.high]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => studentSummaries(state, course), [state, course]);
+  const data = useMemo(() => classAverages(rows, cuts), [rows, cuts.veryLow, cuts.low, cuts.high]); // eslint-disable-line react-hooks/exhaustive-deps
+  const weighted = useMemo(() => classAverages(rows, cuts, "weighted"), [rows, cuts.veryLow, cuts.low, cuts.high]); // eslint-disable-line react-hooks/exhaustive-deps
+  const w = getSettings(state, course).weights;
+  const hasLab = course.courseType !== "theory";
+  const moved = rows.filter((s) => s.average !== null && s.weighted !== null && zoneOf(s.average, cuts) !== zoneOf(s.weighted, cuts)).length;
   const candidates = useMemo(() => supportCandidates(state, course), [state, course]);
   const [draft, setDraft] = useState({ veryLow: String(cuts.veryLow), low: String(cuts.low), high: String(cuts.high) });
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -56,7 +62,23 @@ export function ClassAveragePanel({ course, state, onUpdateState }: { course: Co
         Each student&apos;s average over all their CA, test and assignment scores so far (the three are weighted equally). {data.without > 0 ? `${data.without} student${data.without === 1 ? " has" : "s have"} no score yet and ${data.without === 1 ? "is" : "are"} left out. ` : ""}
         {data.mean !== null && `Class mean ${data.mean}%, SD ${data.sd}.`}
       </p>
-      <ClassAverageChart data={data} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div>
+          <p className="text-sm font-semibold">Equal weights</p>
+          <p className="mb-1 text-xs text-muted">CA, tests and assignments count the same.</p>
+          <ClassAverageChart data={data} />
+        </div>
+        <div>
+          <p className="text-sm font-semibold">With your weights</p>
+          <p className="mb-1 text-xs text-muted">
+            CA {w.ca}%, tests {w.tests}%, assignments {w.assignments}%{hasLab ? `, laboratory rubrics ${w.rubrics}%` : ""}. Set under Attainment; this curve follows any change. Theory rubrics are left out
+            {hasLab ? "" : " (this course has no laboratory)"}.
+            {weighted.mean !== null && ` Mean ${weighted.mean}%, SD ${weighted.sd}.`}
+          </p>
+          <ClassAverageChart data={weighted} name="Weighted average marks" testId="class-average-chart-weighted" />
+          <p className="mt-1 text-xs text-muted">{moved === 0 ? "No student changes zone between the two." : `${moved} student${moved === 1 ? " is" : "s are"} in a different zone from the equal-weight curve.`}</p>
+        </div>
+      </div>
 
       <fieldset className="grid max-w-xl gap-2 rounded-xl border border-line p-3 sm:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Zones for this course</legend>
