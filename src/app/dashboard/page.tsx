@@ -1,5 +1,6 @@
 "use client";
 
+import { CourseCopyDialog } from "@/components/dashboard/CourseCopyDialog";
 import { TodayPanel } from "@/components/dashboard/TodayPanel";
 import { getSupabaseClient } from "@/lib/supabase";
 import { myAdminAccess } from "@/lib/admin";
@@ -7,7 +8,7 @@ import { authErrorQuery } from "@/lib/auth-errors";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Calendar, Lock, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { BookOpen, Calendar, Copy, Lock, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, takeNextPath, useWorkspaceHolder } from "@/lib/workspace";
@@ -64,6 +65,7 @@ export default function DashboardPage() {
   const [courseSemNo, setCourseSemNo] = useState(5);
   const [courseSection, setCourseSection] = useState("A");
   const [courseOffering, setCourseOffering] = useState("");
+  const [copyingId, setCopyingId] = useState<string | null>(null);
   const [offerings, setOfferings] = useState<{ id: string; academicYear: string; semester: number; code: string; name: string; section: string; programme: string | null }[]>([]);
   const [courseType, setCourseType] = useState<"theory" | "sessional" | "integrated">("theory");
   const [internalMarks, setInternalMarks] = useState("30");
@@ -1016,6 +1018,14 @@ export default function DashboardPage() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => setCopyingId(c.id)}
+                        aria-label={`Copy ${c.code} ${c.name} to another semester`}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-muted hover:bg-mist hover:text-ink"
+                      >
+                        <Copy className="h-3 w-3" /> Copy
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Delete ${c.code} ${c.name}`}
                         onClick={() => {
                           const token = `DEL-${c.code.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -1040,6 +1050,8 @@ export default function DashboardPage() {
           </div>
         </section>
       </div>
+
+      {copyingId && <CourseCopyDialog state={state} courseId={copyingId} onApply={updateState} onClose={() => setCopyingId(null)} />}
 
       {semActionModal && (
         <div

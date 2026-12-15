@@ -83,3 +83,44 @@ d("Course offerings (migration 056)", () => {
     expect((await sql("select count(*)::int n from public.courses where code = 'EC501' and offering_id is null")).rows[0].n).toBe(1);
   });
 });
+
+d("Offering rollover (migration 058)", () => {
+  let IA: string, HOD: string, T: string;
+  beforeAll(async () => {
+    const f = await freshDatabase();
+    db = f.db;
+    dropDb = f.drop;
+    await sql("create table if not exists auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null, status text not null)");
+    IA = await signUp("ia@i.edu"); HOD = await signUp("hod@i.edu"); T = await signUp("t@i.edu");
+    await sql("update public.profiles set department = 'ECE' where id in ($1, $2)", [HOD, T]);
+    await sql("select public.adm_provision('ia@i.edu', 'institute_admin')");
+    await sql("select public.adm_provision('hod@i.edu', 'dept_admin', 'ECE')");
+    for (const [code, sec] of [["EC501", "A"], ["EC501", "B"], ["EC502", ""]] as const) await rpc(HOD, "adm_offering_save", [null, "ECE", null, "2026-2027", 5, code, "", sec]);
+    await rpc(HOD, "adm_offering_save", [null, "ECE", null, "2027-2028", 5, "EC501", "", "A"]);   // one already exists next year
+  });
+  afterAll(async () => {
+    await db?.end();
+    await dropDb?.();
+  });
+
+  it("previews, applies, and undoes; undo keeps offerings that a course already uses", async () => {
+    expect(await rpc(HOD, "adm_rollover_preview", ["ECE", "2027-2028", "2026-2027"])).toMatchObject({ ok: false, error: "years" });
+    const p = (await rpc(HOD, "adm_rollover_preview", ["ECE", "2026-2027", "2027-2028"])) as { create: { code: string; section: string }[]; existing: number };
+    expect(p.create.map((x) => `${x.code}${x.section}`)).toEqual(["EC501B", "EC502"]);
+    expect(p.existing).toBe(1);
+    expect(await rpc(T, "adm_rollover_apply", ["ECE", "2026-2027", "2027-2028"])).toMatchObject({ denied: expect.any(String) });
+    const a = (await rpc(HOD, "adm_rollover_apply", ["ECE", "2026-2027", "2027-2028"])) as { ok: boolean; batch: string; created: number };
+    expect(a).toMatchObject({ ok: true, created: 2 });
+    expect(((await rpc(HOD, "adm_rollover_apply", ["ECE", "2026-2027", "2027-2028"])) as { created: number }).created).toBe(0);   // nothing left to copy
+    // a teacher links a course to one of the new offerings, so undo must keep it
+    const o = (await sql("select id from public.course_offerings where rollover_batch = $1 and course_code = 'EC502'", [a.batch])).rows[0].id;
+    const ay = (await sql("insert into public.academic_years (teacher_id, label) values ($1, '2027-2028') returning id", [T])).rows[0].id;
+    const sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, $2, 'Odd', '2027-07-15') returning id", [ay, T])).rows[0].id;
+    await sql("insert into public.courses (semester_id, teacher_id, name, code, semester_number, year_of_study, offering_id) values ($1, $2, 'DSP', 'EC502', 5, 3, $3)", [sem, T, o]);
+    expect(await rpc(T, "adm_rollover_undo", ["ECE", a.batch])).toMatchObject({ denied: expect.any(String) });
+    expect(await rpc(HOD, "adm_rollover_undo", ["ECE", a.batch])).toEqual({ ok: true, removed: 1, kept: 1 });
+    expect(await rpc(HOD, "adm_rollover_undo", ["ECE", crypto.randomUUID()])).toMatchObject({ ok: false, error: "unknown" });
+    await sql("update public.course_offerings set created_at = now() - interval '8 days' where rollover_batch = $1", [a.batch]);
+    expect(await rpc(HOD, "adm_rollover_undo", ["ECE", a.batch])).toMatchObject({ ok: false, error: "expired" });
+  });
+});

@@ -155,6 +155,22 @@ export async function appointCoordinator(email: string, validTo: string | null) 
   const r = await rpc<{ ok: boolean; error?: string }>("adm_appoint_coordinator", { p_email: email, p_valid_to: validTo });
   if (!r.ok) throw new Error(r.error === "no_account" ? "No teacher or staff account has this email. They need to sign up first." : r.error === "duplicate" ? "Already a coordinator." : "The end date must be in the future and within four years.");
 }
+export interface RolloverPreview { create: { code: string; name: string; section: string; semester: number }[]; existing: number }
+export async function rolloverPreview(dept: string, from: string, to: string) {
+  const r = await rpc<RolloverPreview & { ok: boolean }>("adm_rollover_preview", { p_dept: dept, p_from: from, p_to: to });
+  if (!r.ok) throw new Error("The new year must come after the old one, written like 2027-2028.");
+  return r;
+}
+export async function rolloverApply(dept: string, from: string, to: string) {
+  const r = await rpc<{ ok: boolean; batch: string; created: number }>("adm_rollover_apply", { p_dept: dept, p_from: from, p_to: to });
+  if (!r.ok) throw new Error("The new year must come after the old one, written like 2027-2028.");
+  return r;
+}
+export async function rolloverUndo(dept: string, batch: string) {
+  const r = await rpc<{ ok: boolean; removed: number; kept: number; error?: string }>("adm_rollover_undo", { p_dept: dept, p_batch: batch });
+  if (!r.ok) throw new Error(r.error === "expired" ? "The undo window of 7 days has passed." : "That rollover no longer exists.");
+  return r;
+}
 export interface SelfRegistered { id: string; name: string; email: string; institution: string; country: string; designation: string; registeredAt: string; verifiedAt: string | null }
 export const selfRegisteredTeachers = () => rpc<SelfRegistered[]>("adm_self_registered");
 export async function verifyTeacher(id: string, verified: boolean) {
@@ -166,7 +182,7 @@ export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_d
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", import_faculty: "Imported faculty", import_students: "Imported students", appoint_coordinator: "Appointed a coordinator", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", import_faculty: "Imported faculty", import_students: "Imported students", appoint_coordinator: "Appointed a coordinator", rollover: "Rolled offerings over to a new year", rollover_undo: "Undid a rollover", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */
