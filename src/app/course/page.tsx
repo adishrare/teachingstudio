@@ -51,6 +51,7 @@ import { FdpPanel } from "@/components/course/FdpPanel";
 import { StudentRoster } from "@/components/course/StudentRoster";
 import { CourseOverview } from "@/components/course/CourseOverview";
 import { HelpInbox } from "@/components/course/HelpInbox";
+import { StudentRequests } from "@/components/course/StudentRequests";
 import { ForumView } from "@/components/ForumView";
 import { TrashToast } from "@/components/TrashToast";
 import { restoreFromTrash } from "@/lib/trash";
@@ -816,7 +817,7 @@ function CourseWorkspaceInner() {
           {activeSection === "fdp-speaker" && <FdpPanel kind="speaker" />}
           {activeSection === "fdp-organized" && <FdpPanel kind="organized" />}
 
-          {activeSection === "help" && <HelpInbox course={course} />}
+          {activeSection === "help" && <><StudentRequests course={course} /><HelpInbox course={course} /></>}
           {activeSection === "forum" && (
             <ForumView
               ctx={{ channel: "COURSE", courseId: course.id }}

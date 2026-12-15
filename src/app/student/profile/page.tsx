@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { StudentShell } from "@/components/student/StudentShell";
+import { buildMyDataZip } from "@/lib/student-export";
+import { KIND_LABEL, myRequests, sendRequest, type MyRequest, type RequestKind } from "@/lib/student-requests";
 import { loadStudentProfile, saveStudentProfile, validEmailOrEmpty, validPhone, type StudentProfile } from "@/lib/student-data";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
@@ -20,6 +22,12 @@ export default function StudentProfilePage() {
   const [parent, setParent] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [requests, setRequests] = useState<MyRequest[]>([]);
+  const [asking, setAsking] = useState<RequestKind | null>(null);
+  const [note, setNote] = useState("");
+  const [dataMsg, setDataMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [dataBusy, setDataBusy] = useState(false);
+  const loadRequests = () => void myRequests().then(setRequests).catch(() => undefined);
 
   useEffect(() => {
     void (async () => {
@@ -27,6 +35,7 @@ export default function StudentProfilePage() {
       if (!u) return router.push("/login/");
       if (canTeach(u)) return router.push("/profile/");
       setUser(u);
+      loadRequests();
       try {
         const p = await loadStudentProfile(u.id, u.email, u.fullName);
         setProfile(p);
@@ -55,6 +64,36 @@ export default function StudentProfilePage() {
     setBusy(false);
   }
 
+  async function download() {
+    setDataBusy(true);
+    setDataMsg(null);
+    try {
+      const blob = await buildMyDataZip(profile!);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "my-data.zip";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      setDataMsg({ ok: true, text: "Your file is ready." });
+    } catch (err) {
+      setDataMsg({ ok: false, text: err instanceof Error ? err.message : "Could not prepare the file." });
+    }
+    setDataBusy(false);
+  }
+  async function ask(e: React.FormEvent) {
+    e.preventDefault();
+    if (!asking) return;
+    try {
+      await sendRequest(asking, note);
+      setDataMsg({ ok: true, text: "Sent. You will see the answer here." });
+      setAsking(null);
+      setNote("");
+      loadRequests();
+    } catch (err) {
+      setDataMsg({ ok: false, text: err instanceof Error ? err.message : "Could not send." });
+    }
+  }
+
   const row = (label: string, value: string) => (
     <div className="flex flex-wrap justify-between gap-2 border-b border-line py-2.5 text-sm last:border-0">
       <dt className="text-muted">{label}</dt>
@@ -81,6 +120,42 @@ export default function StudentProfilePage() {
               </div>
             ))}
           </dl>
+        </section>
+        <section className="space-y-4 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card" aria-label="Your data and requests" data-testid="data-rights">
+          <h2 className="text-base font-black">Your data and requests</h2>
+          <div>
+            <button type="button" disabled={dataBusy} onClick={() => void download()} className="rounded-lg border border-line px-4 py-2 text-sm font-bold disabled:opacity-60">
+              {dataBusy ? "Preparing…" : "Download my data (ZIP)"}
+            </button>
+            <p className="mt-1 text-xs text-muted">Your profile, marks, answers and attendance. Nothing about other students.</p>
+            {dataMsg && <p role={dataMsg.ok ? "status" : "alert"} className={`mt-2 text-sm ${dataMsg.ok ? "text-deep-sage" : "text-rose"}`}>{dataMsg.text}</p>}
+          </div>
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(KIND_LABEL) as RequestKind[]).map((k) => (
+                <button key={k} type="button" onClick={() => { setAsking(asking === k ? null : k); setNote(""); }} className="rounded-lg border border-line px-3 py-1.5 text-sm font-bold">{KIND_LABEL[k]}</button>
+              ))}
+            </div>
+            {asking && (
+              <form onSubmit={(e) => void ask(e)} className="space-y-2">
+                <p className="text-xs text-muted">
+                  {asking === "phone_change" ? "Your teacher approves the change. Your next selfie check-in then registers your new phone." : asking === "correction" ? "Say what is wrong and what it should be. Your teacher or the institute checks and updates it." : "Deletion follows your institute's record-retention policy. Your teacher or the institute will reply to say what can be deleted and when."}
+                </p>
+                <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={600} className={field} placeholder={asking === "phone_change" ? "Why are you changing phones? (optional)" : "Tell us what you need"} aria-label="Your message" />
+                <button type="submit" className="rounded-lg bg-ink px-4 py-2 text-sm font-bold text-white">Send request</button>
+              </form>
+            )}
+            {requests.length > 0 && (
+              <ul className="space-y-1 text-sm">
+                {requests.slice(0, 8).map((r) => (
+                  <li key={r.id} className="rounded-lg bg-mist px-3 py-2 dark:bg-dark-bg">
+                    <b>{KIND_LABEL[r.kind]}</b>: {r.status === "open" ? "waiting for an answer" : r.status === "approved" ? "approved" : "not approved"}
+                    {r.response && <span className="block text-xs text-muted">{r.response}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
         <form onSubmit={save} className="space-y-4 rounded-2xl border border-line bg-white p-6 dark:bg-dark-card">
           <h2 className="text-base font-black">Contact details</h2>
