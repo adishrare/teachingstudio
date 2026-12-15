@@ -7,6 +7,10 @@
 //   task "model_answer"  a drafted model answer / marking scheme for one question (AS-8)
 //   task "remedy"        for slow learners: the idea missed, practice questions at their weak level, topics to
 //                        revisit (AS-40); sent as numbered students with no names
+//   task "qp_template"  reads the text of a sample question paper and describes its format: header lines, time, full
+//                        marks, instructions and how the groups are divided (module-wise or otherwise) (QP-1)
+//   task "qp_paper"     the questions of a paper in a given format, from the chosen part of the syllabus, each with
+//                        one CO, a Bloom's level, a verb, marks and a marking scheme (QP-2, QP-3)
 //   task "propose_marks" marks and a one-line comment for a batch of students' answers to ONE question,
 //                        judged against the model answer (AS-27, AS-28)
 //
@@ -186,6 +190,114 @@ export function parseList(text: string): unknown[] {
     return [v];
   }
   throw new Error("The AI reply was not a JSON list.");
+}
+
+
+// ---- Question paper (DPR 3.24.1) -------------------------------------------------------------------------
+export const QP_TEMPLATE_RULES = `You read the text of a sample question paper from an Indian engineering institute and describe its FORMAT, so that a new paper can be made in the same format. Do not copy its questions.
+The text may be messy from PDF or Word extraction; give your best reading.
+Output one minified JSON object with these keys:
+name: a short name for the format
+headerLines: the lines printed at the top, in order (institute, examination, course). Write {course} for the course name, {code} for the course code, {semester} for the semester. Leave out dates, roll number, seat number and student name lines.
+durationText: the time allowed, for example "3 hours"
+fullMarks: the full marks, a number
+instructions: the general instructions, one item each
+groups: the groups (sections) in printed order, each with
+  title: as printed, for example "Group A" or "Module 1"
+  basis: "module" if groups are divided by syllabus module or unit, "type" if by kind of question, otherwise "other"
+  moduleName: only when the group is explicitly for one named module or unit, as printed
+  instruction: as printed, for example "Answer any five questions"
+  kind: mcq | short | long | numerical | design
+  count: questions set in the group
+  attempt: questions to attempt (equal to count when all are compulsory)
+  marksEach: marks of one question (if a question has sub-parts, the marks of the whole question)`;
+
+export const QP_PAPER_RULES = `You set the questions of a university written examination paper for engineering students, in a format given to you.
+Use ONLY the TOPICS listed (and the MATERIAL when given); never add outside syllabus. Each question must be self-contained and answerable in writing.
+Every question has exactly ONE CO from the COs list, and a Bloom's level not above that CO's max level and as close as you can to the level asked in SLOTS.
+Bloom levels: 1 recall; 2 explain/interpret; 3 apply a method to a new case (usually numerical); 4 analyse/compare/derive; 5 evaluate/justify; 6 design/create.
+The verb that opens the question comes from its level: 1 define,state,list,identify | 2 explain,describe,interpret,classify | 3 calculate,determine,apply,solve | 4 analyse,compare,differentiate,derive | 5 evaluate,justify,assess,critique | 6 design,develop,create,formulate
+Multiple choice (mcq): the question stem and four options written as (A) (B) (C) (D) on separate lines; the answer key gives the right option and why.
+Spread the questions over the TOPICS and over the COs; questions of one group must differ. A module-wise group uses only its module's topics.
+Questions at level 4-6 give a scenario, data or constraint. Marks are fixed by the group; do not change them.
+Answer key a: the steps, or key points with the marks each earns (adding up to the question's marks), then the final result; for mcq the right option. Use LaTeX between $ signs for mathematics.
+Output: minified JSON array only, no other text. Item keys:
+group group number (from 0) | q question | co CO code | bl level 1-6 | v verb | a answer key | t topic id`;
+
+export interface QpSlotGroup {
+  title: string;
+  basis: string;
+  moduleName: string;
+  kind: string;
+  count: number;
+  marksEach: number;
+}
+export interface QpTopic {
+  id: string;
+  module: string;
+  title: string;
+  cos: string[];
+}
+
+/** Bloom's levels wanted for the questions of one kind, in turn. Keeps lower-order marks near 30%, under the 40% cap. */
+const LEVEL_CYCLE: Record<string, number[]> = {
+  mcq: [1, 2, 2, 3, 1, 3, 2, 4],
+  short: [2, 3, 3, 4, 2, 3],
+  long: [3, 4, 4, 5, 3, 4],
+  numerical: [3, 3, 4, 3],
+  design: [5, 6, 4, 5],
+};
+
+/** One wanted level for each question to set, group by group. */
+export function levelPlan(groups: QpSlotGroup[], counts?: number[]): number[][] {
+  return groups.map((g, gi) => {
+    const cycle = LEVEL_CYCLE[g.kind] ?? LEVEL_CYCLE.short!;
+    const n = counts ? counts[gi] ?? 0 : g.count;
+    return Array.from({ length: n }, (_, i) => cycle[(i + gi) % cycle.length]!);
+  });
+}
+
+export function qpSlotsBlock(groups: QpSlotGroup[], plan: number[][]): string {
+  return `FORMAT AND SLOTS:\n${groups
+    .map((g, i) => (plan[i]!.length ? `group ${i}: "${oneLine(g.title, 60)}" ${g.kind}, ${plan[i]!.length} question${plan[i]!.length === 1 ? "" : "s"}, ${g.marksEach} marks each${g.moduleName ? `, module: ${oneLine(g.moduleName, 100)}` : ""}; wanted levels in order: ${plan[i]!.join(",")}` : ""))
+    .filter(Boolean)
+    .join("\n")}`;
+}
+
+export function qpTopicsBlock(topics: QpTopic[]): string {
+  return `TOPICS (id | module | title | COs):\n${topics.map((t) => `${t.id} | ${oneLine(t.module, 100)} | ${oneLine(t.title, 140)} | ${t.cos.join(",")}`).join("\n")}`;
+}
+
+export interface QpItem {
+  group: number;
+  q: string;
+  co: string;
+  bl: Bl;
+  v: string;
+  a: string;
+  t?: string;
+}
+
+/** The app's own checks of one question of a paper. A problem the model can fix is sent back once. */
+export function checkQpItem(raw: unknown, cos: Map<string, number>, groups: QpSlotGroup[], room: number[], topicIds: Set<string>): { item: QpItem } | { reason: string; repairable: boolean } {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const gi = Math.round(Number(r.group));
+  if (!Number.isInteger(gi) || gi < 0 || gi >= groups.length) return { reason: `group must be a number from 0 to ${groups.length - 1}`, repairable: true };
+  if ((room[gi] ?? 0) <= 0) return { reason: `group ${gi} already has all its questions`, repairable: false };
+  const q = clean(r.q, 1500);
+  if (q.length < 8) return { reason: "the question is missing or too short", repairable: true };
+  const co = oneLine(r.co, 10).replace(/\s+/g, "").toUpperCase();
+  const coMax = cos.get(co);
+  if (coMax === undefined) return { reason: `co must be one of ${[...cos.keys()].join(", ")}`, repairable: true };
+  const bl = Number(r.bl);
+  if (!Number.isInteger(bl) || bl < 1 || bl > 6) return { reason: "bl must be a whole number from 1 to 6", repairable: true };
+  if (bl > coMax) return { reason: `${co} allows level ${coMax} at most (AF-3)`, repairable: true };
+  const a = clean(r.a, 2000);
+  if (bl >= 4 && a.length < 15) return { reason: "level 4-6 needs an answer key (AF-8)", repairable: true };
+  if (groups[gi]!.kind === "mcq" && !/\(?A[).]/.test(q)) return { reason: "a multiple choice question needs options (A) to (D)", repairable: true };
+  const v = oneLine(r.v, 30).toLowerCase();
+  const t = oneLine(r.t, 64);
+  return { item: { group: gi, q, co, bl: bl as Bl, v: v || VERBS[bl as Bl][0]!, a, ...(topicIds.has(t) ? { t } : {}) } };
 }
 
 export const MARKS_BATCH = 12;
@@ -542,6 +654,72 @@ async function proposeMarksRun(c: Ctx, b: Record<string, unknown>) {
 }
 
 
+async function qpTemplateRun(c: Ctx, b: Record<string, unknown>) {
+  const sample = clean(b.text, 22000);
+  if (sample.length < 80) return { ok: false as const, error: "text_too_short" };
+  const reply = await ask(c, "qp_template", { system: QP_TEMPLATE_RULES, parts: [`SAMPLE PAPER TEXT:\n${sample}`], json: true });
+  const v = parseJson(reply);
+  const t = (Array.isArray(v) ? v[0] : v) as Record<string, unknown> | undefined;
+  if (!t || typeof t !== "object" || !Array.isArray(t.groups) || !t.groups.length) return { ok: false as const, error: "ai_failed" };
+  return { ok: true as const, template: t };
+}
+
+async function qpPaperRun(c: Ctx, b: Record<string, unknown>) {
+  const groups: QpSlotGroup[] = (Array.isArray(b.groups) ? b.groups : []).slice(0, 12).map((g) => {
+    const o = (g ?? {}) as Record<string, unknown>;
+    return { title: oneLine(o.title, 60), basis: oneLine(o.basis, 10), moduleName: oneLine(o.moduleName, 100), kind: oneLine(o.kind, 12), count: Math.max(0, Math.min(40, Math.round(Number(o.count) || 0))), marksEach: Math.max(0.5, Math.min(50, Number(o.marksEach) || 1)) };
+  });
+  const topics: QpTopic[] = (Array.isArray(b.topics) ? b.topics : []).slice(0, 120).map((t) => {
+    const o = (t ?? {}) as Record<string, unknown>;
+    return { id: oneLine(o.id, 64), module: oneLine(o.module, 100), title: oneLine(o.title, 140), cos: (Array.isArray(o.cos) ? o.cos : []).map((x) => oneLine(x, 10).toUpperCase()).slice(0, 6) };
+  }).filter((t) => t.id && t.title);
+  if (!groups.length || !topics.length) return { ok: false as const, error: "bad_request" };
+  const counts = Array.isArray(b.counts) ? (b.counts as unknown[]).map((n) => Math.max(0, Math.min(40, Math.round(Number(n) || 0)))) : undefined;
+  const want = groups.map((g, i) => (counts ? Math.min(g.count, counts[i] ?? 0) : g.count));
+  if (want.every((n) => n === 0)) return { ok: false as const, error: "bad_request" };
+  const { block, cos } = await courseInfo(c);
+  if (!cos.size) return { ok: false as const, error: "no_outcomes" };
+  const plan = levelPlan(groups, want).map((lv, gi) => lv.map((x) => Math.min(x, 6)));
+  const target = (b.target ?? {}) as { co?: unknown; bl?: unknown };
+  if (counts && target.bl) {
+    const gi = want.findIndex((n) => n > 0);
+    if (gi >= 0) plan[gi] = plan[gi]!.map(() => Math.max(1, Math.min(6, Math.round(Number(target.bl)))));
+  }
+  const material = await materialText(c, topics.map((t) => t.id), "").catch(() => "");
+  const avoid = (Array.isArray(b.avoid) ? b.avoid : []).map((x) => oneLine(x, 120)).filter(Boolean).slice(0, 60);
+  const fixed = [block, qpTopicsBlock(topics), material.length > 40 ? material.slice(0, 16000) : ""].filter(Boolean);
+  const task = [qpSlotsBlock(groups, plan), target.co ? `This question must use CO ${oneLine(target.co, 10).toUpperCase()}.` : "", avoid.length ? `Do not repeat questions that start like: ${avoid.map((a) => `"${a}"`).join("; ")}` : ""].filter(Boolean).join("\n");
+  const room = [...want];
+  const topicIds = new Set(topics.map((t) => t.id));
+  const good: QpItem[] = [];
+  const failed: string[] = [];
+  const take = (raws: unknown[]) => {
+    const bad: { raw: unknown; reason: string }[] = [];
+    for (const raw of raws) {
+      const r = checkQpItem(raw, cos, groups, room, topicIds);
+      if ("item" in r) {
+        good.push(r.item);
+        room[r.item.group]! -= 1;
+      } else if (r.repairable) bad.push({ raw, reason: r.reason });
+      else failed.push(r.reason);
+    }
+    return bad;
+  };
+  let pending = take(parseList(await ask(c, "qp_paper", { system: QP_PAPER_RULES, parts: [...fixed, task], json: true })));
+  for (const p of pending.slice(0, 6)) {
+    try {
+      const fix = await ask(c, "qp_paper", { system: QP_PAPER_RULES, parts: [...fixed, task, `Fix this question; problem: ${p.reason}\n${JSON.stringify(p.raw).slice(0, 1800)}`], json: true });
+      pending = pending.filter((x) => x !== p);
+      take(parseList(fix).slice(0, 1));
+    } catch {
+      failed.push(p.reason);
+    }
+  }
+  for (const p of pending) failed.push(p.reason);
+  const short = room.reduce((n, x) => n + Math.max(0, x), 0);
+  return { ok: true as const, items: good, shortBy: short, failed: failed.slice(0, 10) };
+}
+
 async function remedyRun(c: Ctx, b: Record<string, unknown>) {
   const students: RemedyStudent[] = (Array.isArray(b.students) ? b.students : []).slice(0, 40).map((x) => {
     const o = (x ?? {}) as Record<string, unknown>;
@@ -602,6 +780,8 @@ async function handler(req: Request): Promise<Response> {
       : body.task === "model_answer" ? await modelAnswerRun(c, body)
       : body.task === "propose_marks" ? await proposeMarksRun(c, body)
       : body.task === "remedy" ? await remedyRun(c, body)
+      : body.task === "qp_template" ? await qpTemplateRun(c, body)
+      : body.task === "qp_paper" ? await qpPaperRun(c, body)
       : { ok: false as const, error: "bad_request" };
     return json({ ...r, usage: summarise(c.usage) }, r.ok ? 200 : r.error === "bad_request" ? 400 : 422);
   } catch (e) {

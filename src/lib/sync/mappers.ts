@@ -13,6 +13,8 @@ import type {
   AssignmentSubmission,
   AttainmentAction,
   AttainmentSettings,
+  QpTemplate,
+  QuestionPaper,
   AttendanceEntry,
   AttendanceSession,
   CAParticipant,
@@ -913,6 +915,31 @@ export const trashItems: TableSpec<TrashItem> = {
   deleteMatch: (x) => ({ id: x.id }),
 };
 
+/** Question paper formats and generated papers keep their body as one JSON document. */
+export const qpTemplates: TableSpec<QpTemplate> = {
+  table: "qp_templates",
+  collection: "qpTemplates",
+  key: (x) => x.id,
+  toRow: (x) => {
+    const { id, courseId, ...data } = x;
+    return { id, course_id: courseId, data };
+  },
+  fromRow: (r) => ({ ...((r.data as Omit<QpTemplate, "id" | "courseId">) ?? {}), id: str(r.id), courseId: str(r.course_id) }) as QpTemplate,
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
+export const questionPapers: TableSpec<QuestionPaper> = {
+  table: "question_papers",
+  collection: "questionPapers",
+  key: (x) => x.id,
+  toRow: (x) => {
+    const { id, courseId, ...data } = x;
+    return { id, course_id: courseId, data };
+  },
+  fromRow: (r) => ({ ...((r.data as Omit<QuestionPaper, "id" | "courseId">) ?? {}), id: str(r.id), courseId: str(r.course_id) }) as QuestionPaper,
+  deleteMatch: (x) => ({ id: x.id }),
+};
+
 export const SPECS_IN_ORDER: TableSpec<any>[] = [
   academicYears,
   semesters,
@@ -940,6 +967,8 @@ export const SPECS_IN_ORDER: TableSpec<any>[] = [
   rubricMarks,
   attainmentSettings,
   attainmentActions,
+  qpTemplates,
+  questionPapers,
   materialTopics,
   materials,
   materialTexts,

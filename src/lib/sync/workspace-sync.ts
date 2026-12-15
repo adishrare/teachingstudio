@@ -55,6 +55,8 @@ export const EMPTY_WORKSPACE: WorkspaceState = {
   rubricMarks: [],
   attainmentSettings: [],
   attainmentActions: [],
+  qpTemplates: [],
+  questionPapers: [],
   materialTopics: [],
   materials: [],
   materialTexts: [],

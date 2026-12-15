@@ -18,6 +18,7 @@ export const AI_MESSAGES: Record<string, string> = {
   function_unreachable: 'Could not reach the AI function. In Supabase → Edge Functions, check that "assignment-ai" is deployed.',
   offline: "The AI needs the online system (Supabase). In this demo, do it by hand.",
   bad_request: "The AI could not use that request.",
+  text_too_short: "There is too little text in that file to read a format from. For a scanned paper, run OCR first or choose a text-based PDF or a Word file.",
 };
 
 export class AssignmentAiError extends Error {
@@ -26,7 +27,7 @@ export class AssignmentAiError extends Error {
   }
 }
 
-async function call<T>(body: Record<string, unknown>): Promise<T> {
+export async function call<T>(body: Record<string, unknown>): Promise<T> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new AssignmentAiError("offline");
   const { data, error } = await supabase.functions.invoke("assignment-ai", { body });

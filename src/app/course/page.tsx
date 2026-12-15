@@ -40,6 +40,7 @@ import { CollaboratorsPanel } from "@/components/course/CollaboratorsPanel";
 import { ContinuousAssessmentPanel } from "@/components/course/ContinuousAssessmentPanel";
 import { TestsPanel } from "@/components/course/TestsPanel";
 import { AssignmentsPanel } from "@/components/course/AssignmentsPanel";
+import { QuestionPaperPanel } from "@/components/course/QuestionPaperPanel";
 import { RubricsPanel } from "@/components/course/RubricsPanel";
 import { AttainmentsPanel } from "@/components/course/AttainmentsPanel";
 import { MaterialsPanel } from "@/components/course/MaterialsPanel";
@@ -85,6 +86,7 @@ const SIDE_TREE: SideNode[] = [
       { id: "ca", label: "Continuous assessment", ready: true },
       { id: "tests", label: "Tests", ready: true },
       { id: "assignments", label: "Assignments", ready: true },
+      { id: "question-paper", label: "Question paper", ready: true },
       { id: "mastery", label: "Mastery check", ready: true },
     ],
   },
@@ -789,6 +791,8 @@ function CourseWorkspaceInner() {
           {activeSection === "tests" && (
             <TestsPanel course={course} state={state} onUpdateState={updateState} />
           )}
+
+          {activeSection === "question-paper" && <QuestionPaperPanel course={course} state={state} onUpdateState={updateState} />}
 
           {activeSection === "assignments" && (
             <AssignmentsPanel course={course} state={state} onUpdateState={updateState} />
