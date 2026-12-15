@@ -23,7 +23,7 @@ function Rules({ dept, s, onSaved }: { dept: string; s: MatrixSettings; onSaved:
     <details className={`${card} text-sm`}>
       <summary className="cursor-pointer font-semibold">Rules for weak coverage and rounding</summary>
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        {num("minCourses", "Fewest courses")}{num("minMean", "Lowest mean", 0.1)}{num("lowBloomMax", "Low Bloom level up to")}{num("decimals", "Decimals in cells")}
+        {num("minCourses", "Fewest courses")}{num("minMean", "Lowest mean", 0.1)}{num("lowBloomMax", "Low Bloom level up to")}{num("decimals", "Decimals in cells")}{num("lowResponse", "Low response below")}
         <button type="button" className={btn} onClick={async () => { try { await saveMatrixSettings(dept, f); setMsg({ ok: true, text: "Saved." }); onSaved(); } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); } }}>Save rules</button>
         {msg && <span role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-deep-sage" : "text-rose"}>{msg.text}</span>}
       </div>
