@@ -253,7 +253,7 @@ export function testScores(state: WorkspaceState, courseId: string, studentId: s
 }
 
 export function attendancePct(state: WorkspaceState, courseId: string, studentId: string): number | null {
-  const sessions = state.attendanceSessions.filter((s) => s.courseId === courseId).map((s) => s.id);
+  const sessions = state.attendanceSessions.filter((s) => s.courseId === courseId && !s.labGroupLabel).map((s) => s.id);
   const entries = state.attendanceEntries.filter((e) => sessions.includes(e.sessionId) && e.studentId === studentId);
   if (entries.length === 0) return null;
   return r1((entries.filter((e) => e.present).length / entries.length) * 100);

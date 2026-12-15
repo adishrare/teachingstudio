@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BarChart3, BookOpen, CheckSquare, Plus, Printer, ScanFace, Trash2 } from "lucide-react";
+import { BarChart3, BookOpen, CheckSquare, FlaskConical, Plus, Printer, ScanFace, Settings, Trash2 } from "lucide-react";
+import { LabGroupsManager } from "@/components/course/LabGroupsManager";
+import { courseLabGroups, groupStudents } from "@/lib/lab-groups";
 import { SelfieAttendancePanel } from "@/components/course/SelfieAttendancePanel";
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { coveredDates } from "@/lib/lesson-plan";
@@ -27,10 +29,13 @@ export function AttendancePanel({
   state: WorkspaceState;
   onUpdateState: (next: WorkspaceState) => void;
 }) {
-  const [tab, setTab] = useState<"attendance" | "selfie" | "reports">("attendance");
+  // Two pages: Attendance (theory, lab, selfie, reports) and Settings (lab groups).
+  const [page, setPage] = useState<"attendance" | "settings">("attendance");
+  const [tab, setTab] = useState<"theory" | "lab" | "selfie" | "reports">("theory");
   const [rollMode, setRollMode] = useState<"institute" | "university">("institute");
   const [reportView, setReportView] = useState<"visual" | "numeral">("visual");
-  const [labGroup, setLabGroup] = useState<string>("All");
+  const [labGroupId, setLabGroupId] = useState("");
+  const [reportScope, setReportScope] = useState("theory");
 
   // New attendance column inputs
   const today = new Date().toLocaleDateString("en-CA");
@@ -48,9 +53,15 @@ export function AttendancePanel({
   );
   const topicTitle = (id: string) => state.topics.find((t) => t.id === id)?.title ?? "a removed topic";
 
-  const courseStudents = state.students.filter((s) => s.courseId === course.id);
+  const allStudents = state.students.filter((s) => s.courseId === course.id);
+  const labGroups = courseLabGroups(state, course.id);
+  // What the grid and the reports show: theory classes for everyone, or one lab group's sessions for its students.
+  const scopeId = tab === "lab" ? labGroupId || labGroups[0]?.id || "" : tab === "reports" && reportScope !== "theory" ? reportScope : "";
+  const scopeGroup = labGroups.find((g) => g.id === scopeId);
+  const isLab = tab === "lab" || (tab === "reports" && reportScope !== "theory");
+  const courseStudents = isLab ? groupStudents(state, scopeGroup) : allStudents;
   const sessions = state.attendanceSessions
-    .filter((s) => s.courseId === course.id && (labGroup === "All" || s.labGroupLabel === labGroup))
+    .filter((s) => s.courseId === course.id && (isLab ? Boolean(scopeGroup) && s.labGroupLabel === scopeGroup!.name : !s.labGroupLabel))
     .sort((a, b) => `${a.sessionDate} ${a.sessionTime}`.localeCompare(`${b.sessionDate} ${b.sessionTime}`));
 
   function getEntry(sessionId: string, studentId: string): AttendanceEntry | undefined {
@@ -71,12 +82,13 @@ export function AttendancePanel({
   }
 
   function handleAddSession() {
+    if (isLab && !scopeGroup) return;
     const newSess: AttendanceSession = {
       id: createId(),
       courseId: course.id,
       sessionDate: newDate || today,
       sessionTime: newTime || nowTime,
-      labGroupLabel: labGroup === "All" ? undefined : labGroup,
+      labGroupLabel: isLab ? scopeGroup?.name : undefined,
       ...(newTopics.length ? { topicIds: newTopics } : {}),
     };
     const newEntries: AttendanceEntry[] = courseStudents.map((st) => ({
@@ -184,46 +196,64 @@ export function AttendancePanel({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black">Attendance Records</h1>
+          <h1 className="text-xl font-black">{page === "settings" ? "Attendance Settings" : "Attendance Records"}</h1>
           <p className="text-xs text-muted">
             Mark daily or multi-session attendance, record student remarks, and export attendance reports.
           </p>
         </div>
 
-        <div className="flex rounded-xl bg-mist p-1 text-xs font-bold dark:bg-dark-bg">
-          <button
-            type="button"
-            onClick={() => setTab("attendance")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
-              tab === "attendance" ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"
-            }`}
-          >
-            <CheckSquare className="h-3.5 w-3.5" /> Attendance
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("selfie")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
-              tab === "selfie" ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"
-            }`}
-          >
-            <ScanFace className="h-3.5 w-3.5" /> Selfie
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("reports")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
-              tab === "reports" ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"
-            }`}
-          >
-            <BarChart3 className="h-3.5 w-3.5" /> Reports
-          </button>
+        <div role="tablist" aria-label="Attendance pages" className="flex rounded-xl bg-mist p-1 text-xs font-bold dark:bg-dark-bg">
+          {([["attendance", "Attendance", CheckSquare], ["settings", "Settings", Settings]] as const).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={page === id}
+              onClick={() => setPage(id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${page === id ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"}`}
+            >
+              <Icon className="h-3.5 w-3.5" /> {label}
+            </button>
+          ))}
         </div>
+      </div>
+
+      {page === "settings" ? (
+        <div className="space-y-3">
+          <p className="text-xs text-muted">
+            Divide the students into lab groups here. Lab Attendance, Continuous Assessment and every other place that needs the groups use these.
+          </p>
+          <LabGroupsManager course={course} state={state} onUpdateState={onUpdateState} />
+        </div>
+      ) : (
+        <>
+      <div role="tablist" aria-label="Kinds of attendance" className="flex w-fit flex-wrap rounded-xl bg-mist p-1 text-xs font-bold dark:bg-dark-bg">
+        {([["theory", "Theory Attendance", CheckSquare], ["lab", "Lab Attendance", FlaskConical], ["selfie", "Selfie", ScanFace], ["reports", "Reports", BarChart3]] as const).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${tab === id ? "bg-white text-ink shadow-2xs dark:bg-dark-card dark:text-dark-text" : "text-muted"}`}
+          >
+            <Icon className="h-3.5 w-3.5" /> {label}
+          </button>
+        ))}
       </div>
 
       {tab === "selfie" ? (
         <SelfieAttendancePanel course={course} state={state} onUpdateState={onUpdateState} />
-      ) : tab === "attendance" ? (
+      ) : tab === "theory" || tab === "lab" ? (
+        tab === "lab" && !scopeGroup ? (
+          <div className="rounded-xl border border-dashed border-mist p-6 text-center text-xs text-muted">
+            <p className="font-bold text-ink dark:text-dark-text">No lab groups yet.</p>
+            <p className="mt-1">Divide the students into groups in Settings; lab attendance is taken for one group at a time.</p>
+            <button type="button" onClick={() => setPage("settings")} className="mt-3 rounded-lg bg-slate px-3 py-1.5 font-bold text-white">
+              Go to Settings
+            </button>
+          </div>
+        ) : (
         <div className="space-y-4">
           {/* Controls bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/60 p-3 dark:bg-dark-bg">
@@ -236,15 +266,13 @@ export function AttendancePanel({
                 Showing: {rollMode === "institute" ? "Institute Roll No" : "University Roll No"}
               </button>
 
-              {course.courseType !== "theory" && (
-                <select
-                  value={labGroup}
-                  onChange={(e) => setLabGroup(e.target.value)}
-                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold dark:bg-dark-card"
-                >
-                  <option value="All">All Lab Groups</option>
-                  <option value="Group A">Lab Group A</option>
-                  <option value="Group B">Lab Group B</option>
+              {tab === "lab" && labGroups.length > 0 && (
+                <select aria-label="Lab group" value={scopeId} onChange={(e) => setLabGroupId(e.target.value)} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold dark:bg-dark-card">
+                  {labGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({g.studentIds.length} students{g.labDay ? ` · ${g.labDay} ${g.labTime ?? ""}` : ""})
+                    </option>
+                  ))}
                 </select>
               )}
             </div>
@@ -399,12 +427,23 @@ export function AttendancePanel({
             </table>
           </div>
         </div>
+        )
       ) : (
         <div id="attendance-report" className="space-y-6">
           {/* Class Report */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-bold">Class &amp; Individual Attendance Reports</h2>
+            <h2 className="text-base font-bold">Class &amp; Individual Attendance Reports{scopeGroup ? ` — ${scopeGroup.name}` : " — Theory"}</h2>
             <div className="flex items-center gap-2" data-print-hide>
+              {labGroups.length > 0 && (
+                <select aria-label="Report for" value={reportScope} onChange={(e) => setReportScope(e.target.value)} className="rounded-xl bg-mist px-3 py-1.5 text-xs font-bold dark:bg-dark-bg">
+                  <option value="theory">Theory attendance</option>
+                  {labGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      Lab: {g.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => setReportView((v) => (v === "visual" ? "numeral" : "visual"))}
@@ -492,6 +531,8 @@ export function AttendancePanel({
             </table>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

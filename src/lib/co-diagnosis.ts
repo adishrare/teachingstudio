@@ -196,7 +196,7 @@ export function diagnose(state: WorkspaceState, course: Course): Diagnosis {
   const mappings = state.coPoMappings.filter((m) => m.courseId === course.id);
 
   // Attendance per student, 0 to 100.
-  const sessions = state.attendanceSessions.filter((s) => s.courseId === course.id);
+  const sessions = state.attendanceSessions.filter((s) => s.courseId === course.id && !s.labGroupLabel);
   const sessionIds = new Set(sessions.map((s) => s.id));
   const attendance = new Map<string, number>();
   if (sessions.length > 0) {

@@ -38,6 +38,7 @@ import {
   shuffleQuestionOptions,
 } from "@/lib/continuous-assessment";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import { LabGroupsManager } from "./LabGroupsManager";
 import { CaQuestionReview } from "./ca/CaQuestionReview";
 import { CaSetupForm } from "./ca/CaSetupForm";
 import { sanitizeCsvCell } from "@/lib/sanitize";
@@ -89,16 +90,6 @@ export function ContinuousAssessmentPanel({
   const [deleting, setDeleting] = useState<{ session: CASession; code: string } | null>(null);
 
   // Laboratory group form (LG-3, LG-4)
-  const [showGroupForm, setShowGroupForm] = useState(false);
-  const [grpName, setGrpName] = useState("Batch A");
-  const [grpDay, setGrpDay] = useState("Fri");
-  const [grpTime, setGrpTime] = useState("14:00");
-  const [grpRoom, setGrpRoom] = useState("Lab-2");
-  const [grpMethod, setGrpMethod] = useState<"checkbox" | "range" | "list">("checkbox");
-  const [grpSelectedIds, setGrpSelectedIds] = useState<string[]>([]);
-  const [rangeStart, setRangeStart] = useState("");
-  const [rangeEnd, setRangeEnd] = useState("");
-  const [rollListText, setRollListText] = useState("");
 
   // Live projector timer & rotating QR token (CA-25, CA-28)
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -268,50 +259,6 @@ export function ContinuousAssessmentPanel({
       void supabase.removeChannel(channel);
     };
   }, [activeId, activeLive, hasRemote]);
-
-  function handleCreateGroup(e: React.FormEvent) {
-    e.preventDefault();
-    setBanner(null);
-    let ids = [...grpSelectedIds];
-    if (grpMethod === "range") {
-      ids = matchStudentsByRollRange(courseStudents, rangeStart, rangeEnd, "institute").map((s) => s.id);
-    } else if (grpMethod === "list") {
-      const res = matchStudentsByRollList(courseStudents, rollListText, "institute");
-      if (res.notFound.length > 0) {
-        setBanner({ type: "err", text: `Roll numbers not found: ${res.notFound.join(", ")}` });
-        return;
-      }
-      ids = res.matched.map((s) => s.id);
-    }
-
-    const newGroup: StudentGroup = {
-      id: createId(),
-      courseId: course.id,
-      name: cleanText(grpName),
-      kind: "lab",
-      studentIds: ids,
-      labDay: grpDay,
-      labTime: grpTime,
-      room: cleanText(grpRoom),
-      archived: false,
-    };
-
-    // LG-5: Student belongs to only one lab group -> remove from other groups if moved
-    const updatedGroups = state.studentGroups.map((g) =>
-      g.courseId === course.id
-        ? { ...g, studentIds: g.studentIds.filter((id) => !ids.includes(id)) }
-        : g
-    );
-
-    onUpdateState({
-      ...state,
-      studentGroups: [...updatedGroups, newGroup],
-    });
-    setSelectedGroupId(newGroup.id);
-    setShowGroupForm(false);
-    setGrpSelectedIds([]);
-    setBanner({ type: "ok", text: `Created lab group "${newGroup.name}" with ${ids.length} student(s).` });
-  }
 
   function handleApproveSession(sess: CASession) {
     if (sess.questionIds.length === 0) {
@@ -530,154 +477,13 @@ export function ContinuousAssessmentPanel({
         </div>
       )}
 
-      {/* Laboratory Groups bar (LG-2 to LG-6) */}
+      {/* Laboratory groups come from Attendance → Settings (LG-2 to LG-6) */}
       {modeTab === "lab" && viewMode === "list" && (
-        <div className="rounded-xl border border-mist bg-mist/40 p-4 dark:border-dark-bg dark:bg-dark-bg space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold flex items-center gap-2">
-              <Users className="h-4 w-4 text-slate" /> Laboratory Groups
-            </h2>
-            <button
-              type="button"
-              onClick={() => setShowGroupForm((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add Group
-            </button>
-          </div>
-
-          {showGroupForm && (
-            <form onSubmit={handleCreateGroup} className="rounded-xl bg-white p-4 dark:bg-dark-card space-y-3">
-              <div className="grid gap-2 sm:grid-cols-4">
-                <input
-                  type="text"
-                  required
-                  placeholder="Group Name (e.g. Batch A)"
-                  value={grpName}
-                  onChange={(e) => setGrpName(e.target.value)}
-                  className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                />
-                <input
-                  type="text"
-                  placeholder="Day (e.g. Fri)"
-                  value={grpDay}
-                  onChange={(e) => setGrpDay(e.target.value)}
-                  className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                />
-                <input
-                  type="time"
-                  value={grpTime}
-                  onChange={(e) => setGrpTime(e.target.value)}
-                  className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                />
-                <input
-                  type="text"
-                  placeholder="Room"
-                  value={grpRoom}
-                  onChange={(e) => setGrpRoom(e.target.value)}
-                  className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2 text-xs font-bold">
-                {(["checkbox", "range", "list"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setGrpMethod(m)}
-                    className={`rounded-lg px-3 py-1 ${
-                      grpMethod === m ? "bg-slate text-white" : "bg-mist text-muted dark:bg-dark-bg"
-                    }`}
-                  >
-                    {m === "checkbox" ? "Select Roll Numbers" : m === "range" ? "Roll-Number Range" : "Paste Roll List"}
-                  </button>
-                ))}
-              </div>
-
-              {grpMethod === "checkbox" && (
-                <div className="max-h-36 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
-                  {courseStudents.map((st) => (
-                    <label key={st.id} className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={grpSelectedIds.includes(st.id)}
-                        onChange={(e) =>
-                          setGrpSelectedIds((prev) =>
-                            e.target.checked ? [...prev, st.id] : prev.filter((id) => id !== st.id)
-                          )
-                        }
-                      />
-                      <span>
-                        {st.instituteRollNo} — {st.name}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
-
-              {grpMethod === "range" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Start Institute Roll"
-                    value={rangeStart}
-                    onChange={(e) => setRangeStart(e.target.value)}
-                    className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                  />
-                  <input
-                    type="text"
-                    placeholder="End Institute Roll"
-                    value={rangeEnd}
-                    onChange={(e) => setRangeEnd(e.target.value)}
-                    className="rounded-lg border border-mist px-3 py-1.5 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                  />
-                </div>
-              )}
-
-              {grpMethod === "list" && (
-                <textarea
-                  rows={2}
-                  placeholder="Paste roll numbers separated by commas, spaces, or newlines..."
-                  value={rollListText}
-                  onChange={(e) => setRollListText(e.target.value)}
-                  className="w-full rounded-lg border border-mist p-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
-                />
-              )}
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowGroupForm(false)}
-                  className="rounded-lg px-3 py-1.5 text-xs font-bold text-muted"
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="rounded-lg bg-sage px-4 py-1.5 text-xs font-bold text-white">
-                  Save Group
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            {courseGroups.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => setSelectedGroupId(g.id === selectedGroupId ? "" : g.id)}
-                className={`rounded-xl border px-3 py-2 text-left text-xs ${
-                  selectedGroupId === g.id
-                    ? "border-slate bg-sky-tint font-bold text-ink"
-                    : "border-mist bg-white text-muted dark:border-dark-card dark:bg-dark-card"
-                }`}
-              >
-                <span className="block font-bold text-ink dark:text-dark-text">{g.name}</span>
-                <span className="text-[11px]">
-                  {g.studentIds.length} students · {g.labDay} {g.labTime}
-                </span>
-              </button>
-            ))}
-          </div>
+        <div className="space-y-2">
+          <LabGroupsManager course={course} state={state} onUpdateState={onUpdateState} selectedId={selectedGroupId} onSelect={setSelectedGroupId} readOnly />
+          <p className="text-[11px] text-muted">
+            Groups are made and changed in <Link href={`/course/?id=${course.id}&section=attendance`} className="font-bold underline">Attendance → Settings</Link>.
+          </p>
         </div>
       )}
 
