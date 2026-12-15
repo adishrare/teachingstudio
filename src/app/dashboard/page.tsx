@@ -63,6 +63,8 @@ export default function DashboardPage() {
   const [courseCode, setCourseCode] = useState("");
   const [courseSemNo, setCourseSemNo] = useState(5);
   const [courseSection, setCourseSection] = useState("A");
+  const [courseOffering, setCourseOffering] = useState("");
+  const [offerings, setOfferings] = useState<{ id: string; academicYear: string; semester: number; code: string; name: string; section: string; programme: string | null }[]>([]);
   const [courseType, setCourseType] = useState<"theory" | "sessional" | "integrated">("theory");
   const [internalMarks, setInternalMarks] = useState("30");
   const [theoryCredit, setTheoryCredit] = useState("");
@@ -109,6 +111,7 @@ export default function DashboardPage() {
           return;
         }
       }
+      void getSupabaseClient()?.rpc("offerings_for_me").then((r) => { if (!r.error && Array.isArray(r.data)) setOfferings(r.data); });
       setState(loaded);
       setSelectedYearId(loaded.academicYears[0]?.id ?? "");
       const firstSem = loaded.semesters.find((s) => s.academicYearId === loaded.academicYears[0]?.id);
@@ -311,6 +314,7 @@ export default function DashboardPage() {
     setCourseCode("");
     setCourseSemNo(5);
     setCourseSection("A");
+    setCourseOffering("");
     setCourseType("theory");
     setTheoryCredit("");
     setLabCredit("");
@@ -327,6 +331,7 @@ export default function DashboardPage() {
     setCourseCode(c.code);
     setCourseSemNo(c.semesterNumber);
     setCourseSection(c.section ?? "");
+    setCourseOffering(c.offeringId ?? "");
     setCourseType(c.courseType);
     setTheoryCredit(c.theoryCredits !== undefined ? String(c.theoryCredits) : "");
     setLabCredit(c.labCredits !== undefined ? String(c.labCredits) : "");
@@ -396,6 +401,8 @@ export default function DashboardPage() {
       externalFullMarks: parsed.data.externalFullMarks,
       theoryCredits: parsed.data.theoryCredits,
       labCredits: parsed.data.labCredits,
+      // Linked to a department offering (DA-7). Cleared only if it was linked before.
+      offeringId: courseOffering || (editing?.offeringId ? null : undefined),
     };
 
     updateState({
@@ -743,6 +750,23 @@ export default function DashboardPage() {
                   className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
                 />
               </div>
+              {offerings.length > 0 && (
+                <div className="sm:col-span-2" data-testid="offering-pick">
+                  <label className="block text-[11px] font-bold mb-1">Department course offering</label>
+                  <select
+                    value={courseOffering}
+                    onChange={(e) => {
+                      const o = offerings.find((x) => x.id === e.target.value);
+                      setCourseOffering(e.target.value);
+                      if (o) { setCourseCode(o.code); if (o.name) setCourseName(o.name); setCourseSemNo(o.semester); setCourseSection(o.section); }
+                    }}
+                    className="w-full rounded-lg bg-white px-3 py-1.5 text-xs dark:bg-dark-card"
+                  >
+                    <option value="">Not linked</option>
+                    {offerings.map((o) => <option key={o.id} value={o.id}>{o.code} {o.name} · semester {o.semester}{o.section ? ` · section ${o.section}` : ""} · {o.academicYear}</option>)}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-[11px] font-bold mb-1">Course Type *</label>
                 <select

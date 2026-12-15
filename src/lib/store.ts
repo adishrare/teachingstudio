@@ -49,6 +49,8 @@ export interface Course {
   labCredits?: number;
   /** Where the class-average zones split (see cutsFor in performance.ts). Unset means 30 / 40 / 80. */
   learnerCuts?: { veryLow: number; low: number; high: number };
+  /** The department course offering this course is linked to (DA-7). Null clears an earlier link; undefined means no link. */
+  offeringId?: string | null;
 }
 
 /** Which credits a course type has. */
