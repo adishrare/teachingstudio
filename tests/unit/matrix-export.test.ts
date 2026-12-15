@@ -5,7 +5,7 @@ import type { Matrix } from "../../src/lib/admin";
 
 const m: Matrix = {
   ok: true, programme: { id: "p", code: "BTECE", name: "B.Tech ECE", department: "ECE", regulation: "R22" }, year: null,
-  settings: { minCourses: 3, minMean: 1.5, lowBloomMax: 2, decimals: 1 },
+  settings: { minCourses: 3, minMean: 1.5, lowBloomMax: 2, decimals: 1, lowResponse: 10 },
   outcomes: [{ code: "PO1", kind: "PO", statement: "Engineering knowledge" }, { code: "PSO1", kind: "PSO", statement: "Design" }],
   rows: [{ id: "c1", code: "EC501", name: "=cmd|calc", section: "A", semester: 5, year: "2026-2027", teacher: "T", cos: 3, cells: { PO1: 2.5 } }],
   coverage: [{ code: "PO1", kind: "PO", courses: 1, mean: 2.5, strong: 0, blooms: [3], weak: true, reasons: ["few_courses"] }, { code: "PSO1", kind: "PSO", courses: 0, mean: null, strong: 0, blooms: [], weak: true, reasons: ["none"] }],

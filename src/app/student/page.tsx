@@ -9,6 +9,7 @@ import Link from "next/link";
 import { MasteryLeaderboard } from "@/components/mastery/MasteryLeaderboard";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BookOpen, ClipboardList, QrCode, Target } from "lucide-react";
+import { ExitSurveyCard } from "@/components/student/ExitSurveyCard";
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { myMasteryNotices, type MasteryNotice } from "@/lib/mastery";
@@ -83,6 +84,7 @@ export default function StudentHomePage() {
 
   return (
     <StudentShell title="Home" userName={user.fullName || user.email}>
+      <ExitSurveyCard />
       {live.length > 0 && (
         <section aria-label="Live assessment" className="mb-6 space-y-2">
           {live.map((l) => (

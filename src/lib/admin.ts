@@ -171,7 +171,7 @@ export async function rolloverUndo(dept: string, batch: string) {
   if (!r.ok) throw new Error(r.error === "expired" ? "The undo window of 7 days has passed." : "That rollover no longer exists.");
   return r;
 }
-export interface MatrixSettings { minCourses: number; minMean: number; lowBloomMax: number; decimals: number }
+export interface MatrixSettings { minCourses: number; minMean: number; lowBloomMax: number; decimals: number; lowResponse: number }
 export interface MatrixRow { id: string; code: string; name: string; section: string; semester: number | null; year: string; teacher: string | null; cos: number; cells: Record<string, number> }
 export interface MatrixCoverage { code: string; kind: "PO" | "PSO"; courses: number; mean: number | null; strong: number; blooms: number[]; weak: boolean; reasons: ("none" | "few_courses" | "low_mean" | "low_bloom")[] }
 export interface MatrixDoubt { courseId: string; code: string; name: string; reason: "no_cos" | "no_mapping" | "co_unmapped" | "all_3"; count?: number }
@@ -190,8 +190,8 @@ export async function saveMatrixVersion(programme: string, regulation: string, y
 }
 export const matrixSettings = (dept: string) => rpc<MatrixSettings>("adm_gap_settings", { p_dept: dept });
 export async function saveMatrixSettings(dept: string, s: MatrixSettings) {
-  const r = await rpc<{ ok: boolean }>("adm_gap_settings_save", { p_dept: dept, p_min_courses: s.minCourses, p_min_mean: s.minMean, p_low_bloom: s.lowBloomMax, p_decimals: s.decimals });
-  if (!r.ok) throw new Error("Courses must be 1 to 20, the mean 0 to 3, the Bloom level 1 to 6 and decimals 0 to 3.");
+  const r = await rpc<{ ok: boolean }>("adm_gap_settings_save", { p_dept: dept, p_min_courses: s.minCourses, p_min_mean: s.minMean, p_low_bloom: s.lowBloomMax, p_decimals: s.decimals, p_low_response: s.lowResponse });
+  if (!r.ok) throw new Error("Courses must be 1 to 20, the mean 0 to 3, the Bloom level 1 to 6, decimals 0 to 3 and the low-response limit 1 to 200.");
 }
 export interface SelfRegistered { id: string; name: string; email: string; institution: string; country: string; designation: string; registeredAt: string; verifiedAt: string | null }
 export const selfRegisteredTeachers = () => rpc<SelfRegistered[]>("adm_self_registered");
@@ -204,7 +204,7 @@ export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_d
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", import_faculty: "Imported faculty", import_students: "Imported students", appoint_coordinator: "Appointed a coordinator", rollover: "Rolled offerings over to a new year", rollover_undo: "Undid a rollover", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", matrix_version: "Saved a version of the articulation matrix", gap_settings: "Changed the gap-analysis rules", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", import_faculty: "Imported faculty", import_students: "Imported students", appoint_coordinator: "Appointed a coordinator", rollover: "Rolled offerings over to a new year", rollover_undo: "Undid a rollover", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", survey: "Created a survey", survey_status: "Opened or closed a survey", survey_delete: "Removed a survey", survey_purge: "Wiped the contact details of a survey", feedback: "Recorded curriculum feedback", feedback_delete: "Removed curriculum feedback", matrix_version: "Saved a version of the articulation matrix", gap_settings: "Changed the gap-analysis rules", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */
