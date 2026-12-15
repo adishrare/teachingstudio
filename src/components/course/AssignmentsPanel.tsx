@@ -6,7 +6,7 @@ import { AlertTriangle, CheckCircle2, ExternalLink, Plus } from "lucide-react";
 import {
   BLOOM_LEVELS,
   computeBlueprint,
-  DEFAULT_VERB_BANK,
+  VERB_BANK,
   deriveBand,
   validateAssessableItem,
   type BloomLevel,
@@ -757,7 +757,7 @@ export function AssignmentsPanel({
                 onChange={(e) => {
                   const bl = Number(e.target.value) as BloomLevel;
                   setQBl(bl);
-                  setQVerb(DEFAULT_VERB_BANK[bl][0] ?? "");
+                  setQVerb(VERB_BANK[bl][0] ?? "");
                 }}
                 className="rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
               >

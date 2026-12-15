@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, MonitorPlay, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
-import { BLOOM_LEVELS, DEFAULT_VERB_BANK, deriveBand, validateAssessableItem, type BloomLevel } from "@/lib/assessment-framework";
+import { BLOOM_LEVELS, VERB_BANK, deriveBand, validateAssessableItem, type BloomLevel } from "@/lib/assessment-framework";
 import {
   MESSAGES,
   bloomMix,
@@ -123,7 +123,7 @@ function QuestionEditor({
           aria-label="Bloom's level"
           onChange={(e) => {
             const bl = Number(e.target.value) as BloomLevel;
-            set({ bloomLevel: bl, verb: DEFAULT_VERB_BANK[bl].includes(d.verb) ? d.verb : (DEFAULT_VERB_BANK[bl][0] ?? "") });
+            set({ bloomLevel: bl, verb: VERB_BANK[bl].includes(d.verb) ? d.verb : (VERB_BANK[bl][0] ?? "") });
           }}
         >
           {([1, 2, 3, 4] as BloomLevel[]).map((l) => (
@@ -339,7 +339,7 @@ export function CaQuestionReview({
         <ol className="space-y-2" aria-label="Questions">
           {questions.map((q, idx) => {
             const co = cos.find((c) => c.id === q.coId);
-            const verbWarn = !DEFAULT_VERB_BANK[q.bloomLevel]?.includes(q.verb.toLowerCase());
+            const verbWarn = !VERB_BANK[q.bloomLevel]?.includes(q.verb.toLowerCase());
             const busy = busyId === q.id;
             return (
               <li key={q.id} className="rounded-xl border border-line p-4 text-sm" aria-label={`Question ${idx + 1}`}>

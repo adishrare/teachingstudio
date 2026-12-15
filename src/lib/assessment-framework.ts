@@ -57,6 +57,29 @@ export const DEFAULT_BAND_NORMS: Record<number, BandNorm> = {
   5: { yearOfStudy: 5, locq: [20, 25], iocq: [45, 50], hocq: [25, 30] },
 };
 
+/**
+ * The verb bank and band norms in force: the department's own where it has set them (3.23, IA-5), otherwise the defaults.
+ * These objects are changed in place by applyDepartmentFramework, so every screen that reads them sees the department's values.
+ */
+export const VERB_BANK: Record<BloomLevel, string[]> = JSON.parse(JSON.stringify(DEFAULT_VERB_BANK));
+export const BAND_NORMS: Record<number, BandNorm> = JSON.parse(JSON.stringify(DEFAULT_BAND_NORMS));
+
+const pair = (v: unknown): [number, number] | null => (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && n >= 0 && n <= 100) && v[0] <= v[1] ? [v[0], v[1]] : null);
+
+/** Sets the verb bank and band norms from the department's settings; anything missing or malformed keeps the default. */
+export function applyDepartmentFramework(f: { verbBank?: unknown; bandNorms?: unknown } | null): void {
+  for (const l of [1, 2, 3, 4, 5, 6] as BloomLevel[]) {
+    const v = (f?.verbBank as Record<string, unknown> | null | undefined)?.[String(l)];
+    const ok = Array.isArray(v) && v.length >= 3 && v.every((x) => typeof x === "string" && /^[a-z][a-z -]{1,29}$/.test(x));
+    VERB_BANK[l] = ok ? (v as string[]).slice() : DEFAULT_VERB_BANK[l].slice();
+  }
+  for (const y of [1, 2, 3, 4, 5]) {
+    const n = (f?.bandNorms as Record<string, Record<string, unknown>> | null | undefined)?.[String(y)];
+    const locq = pair(n?.locq), iocq = pair(n?.iocq), hocq = pair(n?.hocq);
+    BAND_NORMS[y] = locq && iocq && hocq ? { yearOfStudy: y, locq, iocq, hocq } : { ...DEFAULT_BAND_NORMS[y]! };
+  }
+}
+
 // 3.13.1 Band is always derived from Bloom's level, never entered manually
 export function deriveBand(bloomLevel: BloomLevel): CognitiveBand {
   if (bloomLevel <= 2) return "LOCQ";
@@ -93,7 +116,7 @@ export interface ValidationIssue {
  */
 export function validateAssessableItem(
   item: AssessableItemInput,
-  verbBank: Record<BloomLevel, string[]> = DEFAULT_VERB_BANK
+  verbBank: Record<BloomLevel, string[]> = VERB_BANK
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 

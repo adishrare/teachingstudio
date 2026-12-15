@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { MathText } from "@/components/MathText";
 import { printReport } from "@/components/reports/print";
-import { DEFAULT_VERB_BANK, deriveBand, type BloomLevel } from "@/lib/assessment-framework";
+import { VERB_BANK, deriveBand, type BloomLevel } from "@/lib/assessment-framework";
 import { blueprint, checkPaper, exportBlockers, headerFor, numbered, type PaperIssue } from "@/lib/question-paper";
 import { draftQuestions } from "@/lib/question-paper-ai";
 import { keyDocx, paperDocx, safeName, saveBlob, tagText } from "@/lib/question-paper-export";
@@ -145,7 +145,7 @@ export function QuestionPaperEditor({ paper, course, state, onChange, onMakeTest
                           </label>
                           <label className="text-xs text-muted">Verb
                             <select className={`${smallInputCls} mt-1 block`} value={q.verb} onChange={(e) => setQ(q.id, { verb: e.target.value })}>
-                              {[...new Set([q.verb, ...DEFAULT_VERB_BANK[q.bloomLevel]])].map((v) => <option key={v}>{v}</option>)}
+                              {[...new Set([q.verb, ...VERB_BANK[q.bloomLevel]])].map((v) => <option key={v}>{v}</option>)}
                             </select>
                           </label>
                           <label className="text-xs text-muted">Marks

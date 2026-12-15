@@ -3,7 +3,7 @@
  * questions each tagged with one CO and one Bloom's level. This file holds the rules and the arithmetic; the AI
  * only proposes (see assignment-ai tasks qp_template and qp_paper) and the teacher edits.
  */
-import { DEFAULT_BAND_NORMS, DEFAULT_VERB_BANK, deriveBand, type BloomLevel, type CognitiveBand } from "./assessment-framework";
+import { BAND_NORMS, VERB_BANK, deriveBand, type BloomLevel, type CognitiveBand } from "./assessment-framework";
 import { theoryTopics } from "./lab-syllabus";
 import type { Course, CourseOutcome, QpGroup, QpKind, QpQuestion, QpTemplate, QuestionPaper, SyllabusTopic, TestItem, TestRecord, WorkspaceState } from "./store";
 
@@ -184,12 +184,12 @@ export function checkPaper(paper: QuestionPaper, cos: CourseOutcome[], yearOfStu
       continue;
     }
     if (q.bloomLevel > co.bloomLevel) issues.push({ level: "block", rule: "AF-3", text: `${label}: ${co.code} allows Bloom level ${co.bloomLevel} at most; this question is at ${q.bloomLevel}.`, questionId: q.id });
-    if (!DEFAULT_VERB_BANK[q.bloomLevel].includes(q.verb.toLowerCase())) issues.push({ level: "warn", rule: "AF-2", text: `${label}: "${q.verb}" is not a level ${q.bloomLevel} verb.`, questionId: q.id });
+    if (!VERB_BANK[q.bloomLevel].includes(q.verb.toLowerCase())) issues.push({ level: "warn", rule: "AF-2", text: `${label}: "${q.verb}" is not a level ${q.bloomLevel} verb.`, questionId: q.id });
     if (q.bloomLevel >= 4 && q.answer.trim().length < 15) issues.push({ level: "warn", rule: "AF-8", text: `${label}: a level ${q.bloomLevel} question needs a marking scheme.`, questionId: q.id });
   }
   const bp = blueprint(paper, cos);
   if (bp.share.LOCQ > LOCQ_CAP) issues.push({ level: "block", rule: "AF-4", text: `Lower-order questions carry ${bp.share.LOCQ}% of the marks; the limit is ${LOCQ_CAP}%.` });
-  const norm = DEFAULT_BAND_NORMS[Math.min(5, Math.max(1, yearOfStudy))];
+  const norm = BAND_NORMS[Math.min(5, Math.max(1, yearOfStudy))];
   if (norm && bp.total > 0) {
     const range = { LOCQ: norm.locq, IOCQ: norm.iocq, HOCQ: norm.hocq };
     const out = (["LOCQ", "IOCQ", "HOCQ"] as const).filter((b) => bp.share[b] < range[b][0] - 0.5 || bp.share[b] > range[b][1] + 0.5);
@@ -239,7 +239,7 @@ export function questionsFromAi(raw: AiQuestion[], template: QpTemplate, cos: Co
       marks: g.marksEach,
       coId: co.id,
       bloomLevel: bl as BloomLevel,
-      verb: text(r.v, 30).toLowerCase() || DEFAULT_VERB_BANK[bl as BloomLevel][0]!,
+      verb: text(r.v, 30).toLowerCase() || VERB_BANK[bl as BloomLevel][0]!,
       ...(r.t && topicIds.has(String(r.t)) ? { topicId: String(r.t) } : {}),
       answer: text(r.a, 2000),
     });

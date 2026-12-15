@@ -5,7 +5,7 @@
  * nothing is decided by AI (RT-10). Wording follows PD-8: learning profile, strengths, areas to work on.
  */
 import { questionsFor } from "./assignment-targets";
-import { BLOOM_LEVELS, DEFAULT_BAND_NORMS, deriveBand, type BloomLevel, type CognitiveBand } from "./assessment-framework";
+import { BLOOM_LEVELS, BAND_NORMS, deriveBand, type BloomLevel, type CognitiveBand } from "./assessment-framework";
 import { collectEvidence, levelFromShare, type Evidence } from "./attainment";
 import { courseRubrics, getSettings, rubricMarkFor, summaryGrid, tabsForCourse, sectionKey } from "./rubrics";
 import type { CAResponse, CASession, Course, StudentRecord, WorkspaceState } from "./store";
@@ -642,7 +642,7 @@ export function teachingView(state: WorkspaceState, course: Course, today = new 
     if (it.bloomLevel) byBand[deriveBand(it.bloomLevel)] += it.max;
     byCo.set(it.coId, (byCo.get(it.coId) ?? 0) + it.max);
   }
-  const norm = DEFAULT_BAND_NORMS[Math.min(5, Math.max(1, course.yearOfStudy))] ?? DEFAULT_BAND_NORMS[3]!;
+  const norm = BAND_NORMS[Math.min(5, Math.max(1, course.yearOfStudy))] ?? BAND_NORMS[3]!;
   const balance = (["LOCQ", "IOCQ", "HOCQ"] as CognitiveBand[]).map((band) => {
     const pct = total > 0 ? r1((byBand[band] / total) * 100) : 0;
     const range = (band === "LOCQ" ? norm.locq : band === "IOCQ" ? norm.iocq : norm.hocq) as [number, number];

@@ -19,7 +19,7 @@ import { canTeach, getCurrentUser, loadWorkspace, mergeRemoteWorkspace, persistW
 import {
   BLOOM_LEVELS,
   computeBlueprint,
-  DEFAULT_VERB_BANK,
+  VERB_BANK,
   deriveBand,
   validateAssessableItem,
   type AssessableItemInput,
@@ -664,7 +664,7 @@ function CourseWorkspaceInner() {
                     onChange={(e) => {
                       const nextBl = Number(e.target.value) as BloomLevel;
                       setItemBl(nextBl);
-                      setItemVerb(DEFAULT_VERB_BANK[nextBl][0] ?? "");
+                      setItemVerb(VERB_BANK[nextBl][0] ?? "");
                     }}
                     className="rounded-lg border border-mist bg-mist/30 px-2.5 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg"
                   >

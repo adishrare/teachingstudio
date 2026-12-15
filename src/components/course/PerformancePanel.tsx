@@ -21,6 +21,7 @@ import {
 } from "@/lib/performance";
 import type { Course, WorkspaceState } from "@/lib/store";
 import { BarList, DistributionChart, ProfileScatter, TrendChart, heatStyle } from "@/components/charts";
+import { useDepartmentSettings } from "@/lib/department-settings";
 import { ClassAveragePanel } from "./ClassAveragePanel";
 import { downloadText, inputCls, primaryBtn, secondaryBtn, sectionTitle, thCls } from "./ui";
 import { PerformanceReport } from "@/components/reports/PerformanceReport";
@@ -121,6 +122,7 @@ function ClassTab({
   onPick: (id: string) => void;
   onUpdateState?: (next: WorkspaceState) => void;
 }) {
+  const speedVisible = useDepartmentSettings().speedProfilesVisible;
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   const [sortCo, setSortCo] = useState<string | null>(null);
   const settings = getSettings(state, course);
@@ -313,7 +315,7 @@ function ClassTab({
         </div>
       </section>
 
-      <section aria-labelledby="pt-rt" className="space-y-3">
+      {speedVisible && <section aria-labelledby="pt-rt" className="space-y-3">
         <h2 id="pt-rt" className={sectionTitle}>
           Speed and accuracy in class
         </h2>
@@ -360,7 +362,7 @@ function ClassTab({
             )}
           </div>
         </div>
-      </section>
+      </section>}
 
       <section aria-labelledby="pt-trend" className="space-y-2">
         <h2 id="pt-trend" className={sectionTitle}>
@@ -400,6 +402,7 @@ function StudentTab({
   studentId: string;
   onPick: (id: string) => void;
 }) {
+  const speedVisible = useDepartmentSettings().speedProfilesVisible;
   const s = view.students.find((x) => x.student.id === studentId);
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
   if (!s) return <p className="text-sm text-muted">No students in this course yet.</p>;
@@ -492,7 +495,7 @@ function StudentTab({
         </section>
       </div>
 
-      <section aria-labelledby="st-rt" className="space-y-3">
+      {speedVisible && <section aria-labelledby="st-rt" className="space-y-3">
         <h3 id="st-rt" className={sectionTitle}>
           Learning profile in class
         </h3>
@@ -540,7 +543,7 @@ function StudentTab({
             </tbody>
           </table></div>
         )}
-      </section>
+      </section>}
 
       {remarks.length > 0 && (
         <section aria-labelledby="st-remarks" className="space-y-2">
