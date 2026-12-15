@@ -3,6 +3,7 @@
 /** Administrators of the department (DA-1, DA-2): who has access, appointing an authorised admin for a stated period, removing access. */
 import { useCallback, useEffect, useState } from "react";
 import { appointAdmin, adminList, revokeAdmin, ROLE_LABEL, type AdminEntry } from "@/lib/admin";
+import { SelfRegisteredTeachers } from "./SelfRegisteredTeachers";
 import { Empty, btn, card, fmtDate, input, quiet } from "./ui";
 
 export function AdminsSection({ dept, institute }: { dept: string; institute: boolean }) {
@@ -89,6 +90,7 @@ export function AdminsSection({ dept, institute }: { dept: string; institute: bo
           </table>
         </div>
       )}
+      {institute && <div className="mt-8"><SelfRegisteredTeachers /></div>}
     </section>
   );
 }
