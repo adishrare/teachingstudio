@@ -575,6 +575,67 @@ export interface TrashItem {
 
 export type TrashCollection = Exclude<keyof WorkspaceState, "profile" | "trash">;
 
+// ---- Question papers (DPR 3.24.1) ----------------------------------------------------------------
+export type QpKind = "mcq" | "short" | "long" | "numerical" | "design";
+
+/** One group (section) of a paper, as the institution's own format sets it out. */
+export interface QpGroup {
+  id: string;
+  /** "Group A", "Module 1", "Part II" ... as printed. */
+  title: string;
+  /** What decides the group: a syllabus module, the kind of question, or something else. */
+  basis: "module" | "type" | "other";
+  /** For a module-wise group: the syllabus module it draws on. */
+  moduleName?: string;
+  /** "Answer any five questions." as printed under the group title. */
+  instruction: string;
+  kind: QpKind;
+  /** Questions set, and questions to attempt (internal choice when attempt is less than count). */
+  count: number;
+  attempt: number;
+  marksEach: number;
+}
+
+export interface QpTemplate {
+  id: string;
+  courseId: string;
+  name: string;
+  /** The file this format was read from, if any. */
+  sourceName?: string;
+  /** Printed above the questions; {course}, {code} and {semester} are filled in at export. */
+  headerLines: string[];
+  durationText: string;
+  fullMarks: number;
+  instructions: string[];
+  groups: QpGroup[];
+  createdAt: string;
+}
+
+export interface QpQuestion {
+  id: string;
+  groupId: string;
+  text: string;
+  marks: number;
+  coId: string;
+  bloomLevel: BloomLevel;
+  verb: string;
+  topicId?: string;
+  /** Answer key and marking scheme. */
+  answer: string;
+}
+
+export interface QuestionPaper {
+  id: string;
+  courseId: string;
+  name: string;
+  /** The format as it was when the paper was made. */
+  template: QpTemplate;
+  scope: "whole" | "partial";
+  topicIds: string[];
+  questions: QpQuestion[];
+  createdAt: string;
+}
+
 export interface WorkspaceState {
   academicYears: AcademicYear[];
   semesters: Semester[];
@@ -602,6 +663,8 @@ export interface WorkspaceState {
   rubricMarks: RubricMark[];
   attainmentSettings: AttainmentSettings[];
   attainmentActions: AttainmentAction[];
+  qpTemplates: QpTemplate[];
+  questionPapers: QuestionPaper[];
   materialTopics: MaterialTopic[];
   materials: MaterialItem[];
   materialTexts: MaterialText[];
@@ -656,6 +719,8 @@ export function removeCourses(state: WorkspaceState, courseIds: Set<string>): Wo
     rubricMarks: state.rubricMarks.filter((m) => !rubrics.has(m.rubricId)),
     attainmentSettings: keep(state.attainmentSettings),
     attainmentActions: keep(state.attainmentActions),
+    qpTemplates: keep(state.qpTemplates),
+    questionPapers: keep(state.questionPapers),
     materialTopics: keep(state.materialTopics),
     materials: keep(state.materials),
     materialTexts: state.materialTexts.filter((t) => !materials.has(t.materialId)),
@@ -923,6 +988,8 @@ export const INITIAL_STATE: WorkspaceState = {
   rubricMarks: [],
   attainmentSettings: [],
   attainmentActions: [],
+  qpTemplates: [],
+  questionPapers: [],
   materialTopics: [],
   materials: [],
   materialTexts: [],
@@ -1033,6 +1100,8 @@ export function loadWorkspaceState(): WorkspaceState {
       rubricMarks: parsed.rubricMarks ?? [],
       attainmentSettings: parsed.attainmentSettings ?? [],
       attainmentActions: parsed.attainmentActions ?? [],
+      qpTemplates: parsed.qpTemplates ?? [],
+      questionPapers: parsed.questionPapers ?? [],
       materialTopics: parsed.materialTopics ?? [],
       materials: parsed.materials ?? [],
       materialTexts: parsed.materialTexts ?? [],
