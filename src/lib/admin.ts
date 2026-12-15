@@ -98,12 +98,18 @@ export async function saveFrameworkSettings(dept: string, speedVisible: boolean,
   const r = await rpc<{ ok: boolean }>("adm_framework_save", { p_dept: dept, p_speed: speedVisible, p_verbs: verbs, p_norms: norms });
   if (!r.ok) throw new Error("Each level needs 3 to 30 single verbs, and each band range must run from a smaller to a larger percentage between 0 and 100.");
 }
+export interface SelfRegistered { id: string; name: string; email: string; institution: string; country: string; designation: string; registeredAt: string; verifiedAt: string | null }
+export const selfRegisteredTeachers = () => rpc<SelfRegistered[]>("adm_self_registered");
+export async function verifyTeacher(id: string, verified: boolean) {
+  const r = await rpc<{ ok: boolean }>("adm_verify_teacher", { p_user: id, p_verified: verified });
+  if (!r.ok) throw new Error("That did not work.");
+}
 export interface AuditEntry { at: string; actor: string; action: string; subjectType: string; subject: string; detail: Record<string, unknown> }
 export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_dept: dept, p_limit: 300 });
 
 export const AUDIT_LABEL: Record<string, string> = {
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
-  settings: "Changed department settings", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
+  settings: "Changed department settings", verify_teacher: "Verified or unverified a teacher", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
 
 /** The console never runs inside a native app shell (store packages): it is a web page opened in a browser. */
