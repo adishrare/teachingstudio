@@ -179,6 +179,34 @@ d("Control: AI routing, credits, cap and Promoted (migration 004)", () => {
     expect((await asStaff(async () => (await j("select public.promoted_list() r")).r)).length).toBe(1);
   });
 
+  it("Promoted credit sharing: bought credits stay with the buyer; the buyer's free credits are shared with the others", async () => {
+    await asStaff(async () => { await sql("select public.cmd_promoted_add('buyer@inst.edu.in, other@inst.edu.in')"); });
+    await sql("insert into public.credit_ledger (customer_id, bucket, delta, kind, reason) select id, 'purchased', 100, 'grant', 'bought' from public.customers where email='buyer@inst.edu.in'");
+    const before = await balance("buyer@inst.edu.in");
+    expect(before.monthly).toBe(200);
+    // the other user uses their own 200 first, then the buyer's free credits
+    await begin("other@inst.edu.in", "qp_paper", "idem-pool-001", 16);        // 192 of own
+    const r = await begin("other@inst.edu.in", "qp_paper", "idem-pool-002");  // 12: 8 own + 4 shared
+    expect(r.ok).toBe(true);
+    expect(providers(r)).toEqual(["gemini", "groq"]);
+    expect((await balance("other@inst.edu.in")).monthly).toBe(0);
+    const mid = await balance("buyer@inst.edu.in");
+    expect(mid.monthly).toBe(196);
+    expect(mid.purchased).toBe(100);                                          // bought credits untouched
+    // a failed call returns the shared credits to the buyer
+    await end("other@inst.edu.in", "qp_paper", "idem-pool-002", false);
+    expect((await balance("buyer@inst.edu.in")).monthly).toBe(200);
+    // the buyer spends bought credits first and keeps the free ones for the others
+    await begin("buyer@inst.edu.in", "qp_paper", "idem-pool-003");
+    const after = await balance("buyer@inst.edu.in");
+    expect(after.purchased).toBe(88);
+    expect(after.monthly).toBe(200);
+    // more than the pool holds is refused
+    const big = await begin("other@inst.edu.in", "qp_paper", "idem-pool-004", 50);
+    expect(big.ok).toBe(false);
+    expect(big.error).toBe("insufficient");
+  });
+
   it("only the service role may call what Edu calls; only staff may change routes", async () => {
     await sql("begin");
     await sql("set local role authenticated");
