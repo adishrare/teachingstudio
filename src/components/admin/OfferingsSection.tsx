@@ -2,8 +2,38 @@
 
 /** Academic setup (IA-4, DA-7): the department's course offerings, and the teachers' courses not yet linked to one. */
 import { useCallback, useEffect, useState } from "react";
-import { adminOfferings, adminStructure, deleteOffering, saveOffering, type Offering, type Programme, type UnlinkedCourse } from "@/lib/admin";
+import { adminOfferings, adminStructure, deleteOffering, rolloverApply, rolloverPreview, rolloverUndo, saveOffering, type Offering, type Programme, type RolloverPreview, type UnlinkedCourse } from "@/lib/admin";
 import { Empty, btn, card, input, quiet } from "./ui";
+
+function Rollover({ dept, years, onDone }: { dept: string; years: string[]; onDone: () => void }) {
+  const [from, setFrom] = useState(years[0] ?? "");
+  const next = (y: string) => { const m = y.match(/^(\d{4})-(\d{4})$/); return m ? `${Number(m[1]) + 1}-${Number(m[2]) + 1}` : ""; };
+  const [to, setTo] = useState(next(years[0] ?? ""));
+  const [prev, setPrev] = useState<RolloverPreview | null>(null);
+  const [batch, setBatch] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const fail = (e: unknown) => setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+  return (
+    <div className={`${card} max-w-4xl space-y-3`} data-testid="rollover">
+      <h3 className="text-base font-bold">Roll over to a new year</h3>
+      <p className="text-sm text-muted">Copies a year&apos;s offerings to the next, so you do not type them again. You see the list first, and can undo for 7 days (offerings a teacher has already used stay).</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-sm font-semibold">From<select value={from} onChange={(e) => { setFrom(e.target.value); setTo(next(e.target.value)); setPrev(null); }} className={`${input} mt-1 block`}>{years.map((y) => <option key={y}>{y}</option>)}</select></label>
+        <label className="text-sm font-semibold">To<input value={to} onChange={(e) => { setTo(e.target.value); setPrev(null); }} className={`${input} mt-1 block w-32`} /></label>
+        <button type="button" className={quiet} onClick={async () => { setMsg(null); setBatch(null); try { setPrev(await rolloverPreview(dept, from, to)); } catch (e) { fail(e); } }}>Preview</button>
+      </div>
+      {prev && (
+        <div className="space-y-2 text-sm">
+          <p><b>{prev.create.length}</b> offerings will be added to {to}{prev.existing ? `; ${prev.existing} already exist there and are skipped` : ""}.</p>
+          {prev.create.length > 0 && <p className="text-muted">{prev.create.slice(0, 12).map((c) => `${c.code}${c.section ? ` ${c.section}` : ""}`).join(", ")}{prev.create.length > 12 ? ", …" : ""}</p>}
+          <button type="button" className={btn} disabled={prev.create.length === 0} onClick={async () => { try { const r = await rolloverApply(dept, from, to); setBatch(r.batch); setPrev(null); setMsg({ ok: true, text: `${r.created} offerings added to ${to}.` }); onDone(); } catch (e) { fail(e); } }}>Add them to {to}</button>
+        </div>
+      )}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm font-medium ${msg.ok ? "text-deep-sage" : "text-rose"}`}>{msg.text}</p>}
+      {batch && <button type="button" className={quiet} data-testid="rollover-undo" onClick={async () => { try { const r = await rolloverUndo(dept, batch); setBatch(null); setMsg({ ok: true, text: `Undone: ${r.removed} removed${r.kept ? `, ${r.kept} kept because a course uses them` : ""}.` }); onDone(); } catch (e) { fail(e); } }}>Undo this rollover</button>}
+    </div>
+  );
+}
 
 export function OfferingsSection({ dept, canEdit }: { dept: string; canEdit: boolean }) {
   const [data, setData] = useState<{ offerings: Offering[]; unlinked: UnlinkedCourse[] } | null>(null);
@@ -56,6 +86,7 @@ export function OfferingsSection({ dept, canEdit }: { dept: string; canEdit: boo
           <div className="flex items-end"><button type="submit" className={btn}>Add offering</button></div>
         </form>
       )}
+      {canEdit && data && data.offerings.length > 0 && <Rollover dept={dept} years={[...new Set(data.offerings.map((o) => o.academicYear))].sort().reverse()} onDone={load} />}
       {data && data.offerings.length === 0 && <Empty>No offerings yet.</Empty>}
       {data && data.offerings.length > 0 && (
         <div className={`${card} overflow-x-auto p-0`}>

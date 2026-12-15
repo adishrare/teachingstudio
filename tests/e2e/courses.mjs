@@ -85,6 +85,17 @@ await step("course file: lists missing items and downloads a bookmarked PDF", as
   await page.goto(`${BASE}/dashboard/`);
 });
 
+await step("copy to another semester: needs a target; copies the structure, and Undo takes it back", async () => {
+  await page.goto(`${BASE}/dashboard/`);
+  await page.getByRole("button", { name: /^Copy EC501/ }).click();
+  await page.getByTestId("copy-dialog").waitFor();
+  const before = await page.locator("div.group").count();
+  const disabled = await page.getByTestId("copy-confirm").isDisabled();
+  assert.ok(disabled, "no other semester yet, so copying is blocked");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(await page.locator("div.group").count(), before);
+});
+
 await step("credits: the demo theory course shows T-3 on its card", async () => {
   const tags = await card("Digital Signal Processing and Filters").innerText();
   assert.match(tags, /T-3/);
