@@ -29,9 +29,26 @@ export const api = {
   creditGrant: (customer: string, amount: number, bucket: "signup" | "purchased", reason: string) => cmd<{ duplicate: boolean; balance: CreditBalance }>("cmd_credit_grant", { p_customer: customer, p_amount: amount, p_bucket: bucket, p_reason: reason, p_idem: null }),
   credits: (customer: string) => cmd<CreditBalance>("customer_credits", { p_customer: customer }),
   entitlements: (customer: string) => cmd<import("./types").Entitlements>("customer_entitlements", { p_customer: customer }),
+  planAi: (plan: string, tier: string, purchasedClaude: boolean) => cmd("cmd_plan_ai", { p_plan: plan, p_tier: tier, p_purchased_claude: purchasedClaude }),
+  aiTaskSet: (task: string, credits: number, active: boolean) => cmd("cmd_ai_task_set", { p_task: task, p_credits: credits, p_active: active }),
+  aiRouteSet: (task: string, tier: string, steps: AiStep[]) => cmd("cmd_ai_route_set", { p_task: task, p_tier: tier, p_steps: steps }),
+  aiPriceSet: (provider: string, model: string, usdIn: number, usdOut: number, usdCache: number) => cmd("cmd_ai_price_set", { p_provider: provider, p_model: model, p_in: usdIn, p_out: usdOut, p_cache: usdCache }),
+  aiSpend: () => cmd<AiSpend>("ai_spend_summary", {}),
+  promotedAdd: (emails: string) => cmd<PromotedAdd>("cmd_promoted_add", { p_emails: emails }),
+  promotedRemove: (customer: string) => cmd("cmd_promoted_remove", { p_customer: customer }),
+  promotedList: () => cmd<PromotedRow[]>("promoted_list", {}),
   dashboard: () => cmd<Dashboard>("dashboard_stats", {}),
   claimInvite: () => cmd<{ ok: boolean; role: string | null }>("claim_staff_invite", {}),
 };
+
+export interface AiStep { provider: "gemini" | "groq" | "claude"; model?: string }
+export interface AiSpend {
+  claude: { on: boolean; spentInr: number; capInr: number; ceilingInr: number; percent: number; revenueInr: number; blocked: boolean };
+  byProvider: { provider: string; calls: number; inTokens: number; outTokens: number; costInr: number }[];
+  byTask: { task: string; provider: string; calls: number; costInr: number }[];
+}
+export interface PromotedAdd { ok: boolean; added: string[]; already: string[]; skipped: { email: string; reason: string }[]; invalid: string[] }
+export interface PromotedRow { customerId: string; name: string; email: string; status: string; since: string; overrides: boolean; credits: CreditBalance }
 
 export interface CreditBalance { monthly: number; monthlyAllowance: number; signup: number; purchased: number; total: number }
 
