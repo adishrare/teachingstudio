@@ -12,7 +12,7 @@ import type { Course, QpQuestion, QuestionPaper, WorkspaceState } from "@/lib/st
 import { scopeTopics } from "@/lib/question-paper";
 import { inputCls, primaryBtn, quietBtn, secondaryBtn, smallInputCls, tdCls, thCls } from "./ui";
 
-export function QuestionPaperEditor({ paper, course, state, onChange, onClose }: { paper: QuestionPaper; course: Course; state: WorkspaceState; onChange: (p: QuestionPaper) => void; onClose: () => void }) {
+export function QuestionPaperEditor({ paper, course, state, onChange, onMakeTest, onClose }: { paper: QuestionPaper; course: Course; state: WorkspaceState; onChange: (p: QuestionPaper) => void; onMakeTest: (p: QuestionPaper) => void; onClose: () => void }) {
   const cos = useMemo(() => state.courseOutcomes.filter((c) => c.courseId === course.id).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })), [state.courseOutcomes, course.id]);
   const issues = useMemo(() => checkPaper(paper, cos, course.yearOfStudy), [paper, cos, course.yearOfStudy]);
   const bp = useMemo(() => blueprint(paper, cos), [paper, cos]);
@@ -92,6 +92,17 @@ export function QuestionPaperEditor({ paper, course, state, onChange, onClose }:
         <button type="button" className={primaryBtn} disabled={blockers.length > 0} onClick={async () => saveBlob(`${base}.docx`, await paperDocx(paper, course, cos, { tags }))}>Word file</button>
         <button type="button" className={primaryBtn} disabled={blockers.length > 0} onClick={() => printReport("qp-print", { header: false, watermark: false, title: paper.name })}>PDF (print)</button>
         <button type="button" className={secondaryBtn} disabled={blockers.length > 0} onClick={async () => saveBlob(`${base} answer key.docx`, await keyDocx(paper, course, cos))}>Answer key and blueprint (Word)</button>
+      </section>
+
+      <section aria-label="Use as a test" className="rounded-xl border border-line p-3 text-sm" data-testid="qp-as-test">
+        {paper.testId && state.tests.some((t) => t.id === paper.testId) ? (
+          <p>This paper is a tagged test under <b>Tests</b>. Enter the marks there; attainment follows.</p>
+        ) : (
+          <>
+            <p className="text-xs text-muted">Make this paper a tagged test, so marks entry and attainment follow. Where students choose which questions to answer, the test has one place for each answer they give.</p>
+            <button type="button" className={`${secondaryBtn} mt-2`} disabled={blockers.length > 0 || paper.questions.length === 0} onClick={() => onMakeTest(paper)}>Use as a tagged test</button>
+          </>
+        )}
       </section>
 
       <section aria-label="Questions" className="space-y-4">
