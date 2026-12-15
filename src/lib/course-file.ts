@@ -162,7 +162,7 @@ export function courseFileMissing(sections: CourseFileSection[]): { todo: { sect
 }
 
 /** One PDF with a bookmark for each section (CF-1). */
-export async function courseFilePdf(sections: CourseFileSection[], course: Course, teacher: string, covers: CoverPage[] = []): Promise<Blob> {
+export async function courseFilePdf(sections: CourseFileSection[], course: Course, teacher: string, covers: CoverPage[] = [], institute: { name: string; universityName: string; address: string; logo?: string | null } | null = null): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210, M = 15, H = 297;
@@ -176,6 +176,13 @@ export async function courseFilePdf(sections: CourseFileSection[], course: Cours
     doc.setFont("helvetica", "normal"); doc.setFontSize(12);
     doc.text(wrap(c.text, W - 2 * M, 12), W / 2, 110, { align: "center" });
     doc.addPage();
+  }
+  if (institute?.logo) { try { doc.addImage(institute.logo, institute.logo.includes("image/png") ? "PNG" : "JPEG", W / 2 - 15, 20, 30, 30); } catch { /* a bad logo never blocks the file */ } }
+  if (institute?.name) {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.text(wrap(institute.name, W - 2 * M, 16), W / 2, 62, { align: "center" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10.5);
+    const sub = [institute.universityName ? `Affiliated to ${institute.universityName}` : "", institute.address].filter(Boolean);
+    if (sub.length) doc.text(sub.flatMap((t) => wrap(t, W - 2 * M, 10.5)), W / 2, 72, { align: "center" });
   }
   doc.setFont("helvetica", "bold"); doc.setFontSize(20);
   doc.text("Course file", W / 2, 90, { align: "center" });
