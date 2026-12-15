@@ -324,6 +324,8 @@ export interface AssignmentRecord {
   lateUntil?: string;
   latePenaltyPct: number;
   deliveryType: "all" | "selected" | "attendance_min";
+  /** Only students whose attendance in the course is at least this many percent may take it; undefined = everyone. */
+  minAttendancePct?: number;
   shuffleK?: number;
   state: AssignmentState;
   questions: AssignmentQuestion[];
