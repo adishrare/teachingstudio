@@ -110,7 +110,7 @@ export function linkedElsewhere(state: WorkspaceState, courseId: string, link: R
 
 /** A student's attendance in a course, as a percentage of the classes recorded for them (null: none yet). */
 export function attendancePercent(state: WorkspaceState, courseId: string, studentId: string): number | null {
-  const sessions = new Set(state.attendanceSessions.filter((s) => s.courseId === courseId).map((s) => s.id));
+  const sessions = new Set(state.attendanceSessions.filter((s) => s.courseId === courseId && !s.labGroupLabel).map((s) => s.id));
   const entries = state.attendanceEntries.filter((e) => sessions.has(e.sessionId) && e.studentId === studentId);
   if (entries.length === 0) return null;
   return round2((entries.filter((e) => e.present).length / entries.length) * 100);

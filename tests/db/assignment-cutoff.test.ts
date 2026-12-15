@@ -69,6 +69,16 @@ d("Assignment attendance cut-off (migration 040)", () => {
     expect((await sql("select public.student_attendance_pct($1,$2) p", [course, sidFresh])).rows[0].p).toBeNull();
   });
 
+  it("counts theory classes only: a lab session does not change attendance (migration 044)", async () => {
+    const labId = await as(teacher, async () => {
+      const lab = await sql("insert into public.attendance_sessions (course_id, session_date, lab_group_label, created_by) values ($1, '2026-08-20', 'Batch A', auth.uid()) returning id", [course]);
+      await sql("insert into public.attendance_entries (session_id, student_id, present) values ($1, $2, false)", [lab.rows[0].id, sidGood]);
+      return lab.rows[0].id as string;
+    });
+    expect((await sql("select public.student_attendance_pct($1,$2) p", [course, sidGood])).rows[0].p).toBe("100.0");
+    await sql("delete from public.attendance_sessions where id = $1", [labId]);
+  });
+
   it("shows the questions only to students at or above the cut-off", async () => {
     const ok = await rpc(good, "my_assignment", [asg]);
     expect(ok).toMatchObject({ ok: true, eligible: true, minAttendancePct: 75 });
