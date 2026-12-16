@@ -3,7 +3,7 @@
 /** Students across all subjects (DA-6 to DA-17): one identity per student, the department's slow and fast lists, and one student in full. */
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Search } from "lucide-react";
-import { adminStudent, adminStudents, studentGroups, type StudentGroup, type LearnerStatus, type StudentDetail, type StudentRow } from "@/lib/admin";
+import { PROFILE_NAME, adminStudent, adminStudents, studentGroups, studentProfile, type StudentProfile, type StudentGroup, type LearnerStatus, type StudentDetail, type StudentRow } from "@/lib/admin";
 import { Bar, Empty, StatusPill, card, input, quiet } from "./ui";
 
 const FILTERS: { id: LearnerStatus | "all"; label: string }[] = [
@@ -16,6 +16,7 @@ export function StudentsSection({ dept, year, start }: { dept: string; year: str
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<StudentDetail | null>(null);
   const [groups, setGroups] = useState<StudentGroup[]>([]);
+  const [prof, setProf] = useState<StudentProfile | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -34,13 +35,14 @@ export function StudentsSection({ dept, year, start }: { dept: string; year: str
     try {
       const d = await adminStudent(dept, year, roll);
       setGroups(await studentGroups(dept, year, roll).catch(() => []));
+      setProf(await studentProfile(dept, year, roll).catch(() => null));
       setOpen(d);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
 
-  if (open) return <Detail s={open} groups={groups} onBack={() => setOpen(null)} />;
+  if (open) return <Detail s={open} groups={groups} prof={prof} onBack={() => setOpen(null)} />;
   return (
     <section className="space-y-4">
       <div>
@@ -87,7 +89,7 @@ export function StudentsSection({ dept, year, start }: { dept: string; year: str
   );
 }
 
-function Detail({ s, groups, onBack }: { s: StudentDetail; groups: StudentGroup[]; onBack: () => void }) {
+function Detail({ s, groups, prof, onBack }: { s: StudentDetail; groups: StudentGroup[]; prof: StudentProfile | null; onBack: () => void }) {
   return (
     <section className="space-y-4">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm font-semibold text-slate underline dark:text-sky"><ArrowLeft className="h-4 w-4" aria-hidden /> All students</button>
@@ -122,6 +124,22 @@ function Detail({ s, groups, onBack }: { s: StudentDetail; groups: StudentGroup[
           </tbody>
         </table>
       </div>
+      {prof && (prof.bloom.length > 0 || prof.subjects.length > 0) && (
+        <div className={`${card} space-y-3 text-sm`}>
+          <h3 className="font-bold">Bloom&apos;s levels and response time</h3>
+          <p className="text-xs text-muted">From live classroom questions only. Speed is compared with the class on the same question. A profile needs at least 10 answers from 3 sessions. Opening this was recorded.</p>
+          {prof.bloom.length > 0 && (
+            <p>Accuracy by Bloom&apos;s level, all subjects: {prof.bloom.map((b) => <span key={b.level} className="mr-3 whitespace-nowrap"><b>BL{b.level}</b> {b.accuracy}% <span className="text-xs text-muted">({b.answers})</span></span>)}</p>
+          )}
+          <p>Subjects by profile: {(["FC", "FW", "CC", "CW"] as const).map((k) => <span key={k} className="mr-3 whitespace-nowrap"><b>{k}</b> {prof.profileCounts[k]}</span>)}<span className="text-xs text-muted">{prof.profileCounts.notEnough > 0 ? ` · ${prof.profileCounts.notEnough} without enough data` : ""}</span></p>
+          <table className="rt w-full text-left text-xs">
+            <thead><tr className="text-muted"><th className="py-1">Subject</th><th>Answers</th><th>Accuracy</th><th>Mean time</th><th>Median time</th><th>Profile</th></tr></thead>
+            <tbody>{prof.subjects.map((x) => (
+              <tr key={x.courseId}><td className="py-1"><b>{x.code}</b> {x.name}</td><td>{x.answers}</td><td>{x.accuracy ?? "–"}%</td><td>{x.meanMs == null ? "–" : `${(x.meanMs / 1000).toFixed(1)} s`}</td><td>{x.medianMs == null ? "–" : `${(x.medianMs / 1000).toFixed(1)} s`}</td><td>{x.profile ? `${x.profile} · ${PROFILE_NAME[x.profile]}` : "Not enough data"}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

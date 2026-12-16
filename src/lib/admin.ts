@@ -84,6 +84,17 @@ export async function allocationChecks(dept: string, year: string | null): Promi
   const r = await rpc<Partial<AllocationChecks> | null>("adm_allocation_checks", { p_dept: dept, p_year: year });
   return { offeringsWithoutCourse: r?.offeringsWithoutCourse ?? [], rosterNotEnrolled: r?.rosterNotEnrolled ?? [], missingFromSubject: r?.missingFromSubject ?? [] };
 }
+export type SpeedProfile = "FC" | "FW" | "CC" | "CW";
+export const PROFILE_NAME: Record<SpeedProfile, string> = { FC: "Fast and correct", FW: "Fast and wrong", CC: "Careful and correct", CW: "Careful and wrong" };
+export interface StudentProfile {
+  subjects: { courseId: string; code: string; name: string; answers: number; sessions: number; accuracy: number | null; speed: number | null; meanMs: number | null; medianMs: number | null; profile: SpeedProfile | null }[];
+  profileCounts: Record<SpeedProfile | "notEnough", number>;
+  bloom: { level: number; answers: number; accuracy: number }[];
+}
+export async function studentProfile(dept: string, year: string | null, roll: string): Promise<StudentProfile> {
+  const r = await rpc<Partial<StudentProfile> | null>("adm_student_profile", { p_dept: dept, p_year: year, p_roll: roll });
+  return { subjects: r?.subjects ?? [], profileCounts: r?.profileCounts ?? { FC: 0, FW: 0, CC: 0, CW: 0, notEnough: 0 }, bloom: r?.bloom ?? [] };
+}
 export interface StudentGroup { courseId: string; code: string; group: string; kind: "lab" | "team"; day: string | null; time: string | null; room: string | null }
 export async function studentGroups(dept: string, year: string | null, roll: string): Promise<StudentGroup[]> {
   const r = await rpc<unknown>("adm_student_groups", { p_dept: dept, p_year: year, p_roll: roll });
