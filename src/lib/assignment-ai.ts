@@ -21,6 +21,7 @@ export const AI_MESSAGES: Record<string, string> = {
   function_unreachable: 'Could not reach the AI function. In Supabase → Edge Functions, check that "assignment-ai" is deployed.',
   offline: "The AI needs the online system (Supabase). In this demo, do it by hand.",
   bad_request: "The AI could not use that request.",
+  ai_not_enabled: "Rubric scoring is not switched on yet. Marks can still be proposed without a rubric, or entered by hand.",
   text_too_short: "There is too little text in that file to read a format from. For a scanned paper, run OCR first or choose a text-based PDF or a Word file.",
 };
 
@@ -101,6 +102,18 @@ export async function proposeMarks(r: {
   answers: { i: number; text: string }[];
 }): Promise<{ marks: MarkProposal[]; missing: number[] }> {
   const d = await call<{ ok: boolean; marks?: MarkProposal[]; missing?: number[]; error?: string }>({ task: "propose_marks", ...r });
+  if (!d.ok) throw new AssignmentAiError(d.error ?? "ai_failed");
+  return { marks: d.marks ?? [], missing: d.missing ?? [] };
+}
+
+/** Optional rubric scoring (Groq only). Same shape as proposeMarks: the comment carries the marks per criterion. */
+export async function scoreWithRubric(r: {
+  courseId: string;
+  question: { prompt: string; modelAnswer: string; marks: number };
+  rubric: { name: string; marks: number; descriptor: string }[];
+  answers: { i: number; text: string }[];
+}): Promise<{ marks: MarkProposal[]; missing: number[] }> {
+  const d = await call<{ ok: boolean; marks?: MarkProposal[]; missing?: number[]; error?: string }>({ task: "rubric_score", ...r });
   if (!d.ok) throw new AssignmentAiError(d.error ?? "ai_failed");
   return { marks: d.marks ?? [], missing: d.missing ?? [] };
 }

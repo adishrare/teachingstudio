@@ -8,6 +8,7 @@ import {
   getPracticeSet, orderPack, practiceHistory, practiceMessage, practiceTargets, startAiPractice, startBankPractice, submitPractice, walletBalance, walletOrders, walletPacks,
   type HistoryRow, type OrderRow, type Pack, type PracticeSet, type Targets, type Wallet,
 } from "@/lib/practice";
+import { startAdaptivePractice } from "@/lib/calibration";
 
 export function PracticePanel({ courseId }: { courseId: string }) {
   const [w, setW] = useState<Wallet | null | undefined>(undefined);
@@ -31,7 +32,9 @@ export function PracticePanel({ courseId }: { courseId: string }) {
   async function open(id: string) { const s = await getPracticeSet(id); if (s) { setSet(s); setAns(s.answers ?? []); } }
   async function go(fresh: boolean) {
     setBusy(true); setMsg("");
-    const r = fresh ? await startAiPractice(courseId, picked, n) : await startBankPractice(courseId, picked, n);
+    // Questions from the teacher are picked to suit the student (migration 074); if that is not installed yet the plain random set is used.
+    let r = fresh ? await startAiPractice(courseId, picked, n) : await startAdaptivePractice(courseId, picked, n);
+    if (!fresh && r.error === "failed") r = await startBankPractice(courseId, picked, n);
     setBusy(false);
     if (r.error) { setMsg(practiceMessage(r.error)); return; }
     if (r.id) await open(r.id);

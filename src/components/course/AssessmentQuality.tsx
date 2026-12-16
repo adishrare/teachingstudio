@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Course, WorkspaceState } from "@/lib/store";
 import { cronbachAlpha, gainWords, reliabilityNote } from "@/lib/assessment-quality";
 import { getSupabaseClient } from "@/lib/supabase";
+import { QuestionDifficulty } from "./QuestionDifficulty";
 
 interface Row { id: string; title: string; date: string; kind: string; students: number; items: number; alpha: number | null }
 interface Gain { ok: boolean; enough?: boolean; students: number; using: number; meanFirst?: number; meanLatest?: number; gain?: number; high?: number; medium?: number; low?: number }
@@ -63,6 +64,7 @@ export function AssessmentQuality({ course, state }: { course: Course; state: Wo
           </div>
         )}
       </section>
+      <QuestionDifficulty courseId={course.id} />
       <section className="space-y-2">
         <h2 className="text-lg font-bold">Learning gain from practice</h2>
         <p className="text-sm text-muted">Normalised gain is the share of the possible improvement that happened: from 40% to 70% is half of the 60 points left to gain (0.5). 0.7 or more is a high gain, 0.3 to 0.7 medium. Students practise on different questions each time, so read this as a sign of progress, not a measured exam result. Shown for the class only, and only when at least 5 students have two finished practice sets.</p>

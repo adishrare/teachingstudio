@@ -64,6 +64,18 @@ d("Control: AI routing, credits, cap and Promoted (migration 004)", () => {
     expect(m.cost).toBe(3);
   });
 
+  it("rubric scoring is Groq only on every plan and costs 1 credit per batch of 15 answers (migration 007)", async () => {
+    for (const tier of ["free", "basic", "pro"]) {
+      expect((await j("select steps from public.ai_routes where task='asg_rubric' and tier=$1", [tier])).steps).toEqual([{ provider: "groq" }]);
+    }
+    const one = await begin("free1@school.test", "asg_rubric", "idem-rubric-0001", 1);
+    expect(one.ok).toBe(true);
+    expect(providers(one)).toEqual(["groq"]);
+    expect(one.cost).toBe(1);
+    const four = await begin("free1@school.test", "asg_rubric", "idem-rubric-0002", 4);   // 60 answers = 4 batches
+    expect(four.cost).toBe(4);
+  });
+
   it("the same idempotency key never charges twice", async () => {
     await begin("free1@school.test", "ca_notes", "idem-free-0003");
     const before = (await balance("free1@school.test")).total;

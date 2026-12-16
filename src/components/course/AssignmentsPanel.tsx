@@ -22,7 +22,8 @@ import { LearnerLists, RemediesSection } from "@/components/course/LearnerRemedi
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { getSupabaseClient } from "@/lib/supabase";
 import { refreshSubmissions } from "@/lib/assignment-sync";
-import { AssignmentAiError, draftModelAnswer, generateQuestions, mergeProposals, proposeMarks, toAssignmentQuestions } from "@/lib/assignment-ai";
+import { AssignmentAiError, draftModelAnswer, generateQuestions, mergeProposals, proposeMarks, scoreWithRubric, toAssignmentQuestions } from "@/lib/assignment-ai";
+import { parseRubricText, rubricToText } from "@/lib/rubric";
 import { topicChoices } from "@/lib/ai-questions";
 import { detectFamily, extractMaterialText } from "@/lib/materials";
 import {
@@ -86,6 +87,7 @@ export function AssignmentsPanel({
   const [aiMax, setAiMax] = useState("6");
   const [aiMarks, setAiMarks] = useState("");
   const [aiBusy, setAiBusy] = useState("");
+  const [rubricEdit, setRubricEdit] = useState<{ asgId: string; qId: string; text: string; error: string } | null>(null);
   const [aiNote, setAiNote] = useState("");
   const courseAsgIds = state.assignments.filter((a) => a.courseId === course.id && a.state !== "draft").map((a) => a.id).join(",");
   /** Closes assignments past their deadline and brings in the students' answers (AS-21, AS-24). */
@@ -401,6 +403,39 @@ export function AssignmentsPanel({
         type: "ok",
         text: `The AI proposed marks for ${m.applied} answer${m.applied === 1 ? "" : "s"}${r.missing.length ? ` (${r.missing.length} left for you)` : ""}. Open each answer to read it and accept or change the mark: nothing counts until you accept it.`,
       });
+    } catch (e) {
+      aiFail(e);
+    } finally {
+      setAiBusy("");
+    }
+  }
+
+
+  /** Saves (or clears) the marking rubric of one question. Nothing is sent to any AI here. */
+  function saveRubric(asgId: string, q: AssignmentQuestion, text: string) {
+    const blank = !text.trim();
+    const parsed = blank ? null : parseRubricText(text, q.marks);
+    if (parsed && !parsed.ok) { setRubricEdit((r) => (r ? { ...r, error: parsed.error } : r)); return; }
+    const rubric = parsed && parsed.ok ? parsed.rubric : undefined;
+    onUpdateState({ ...state, assignments: state.assignments.map((a) => (a.id === asgId ? { ...a, questions: a.questions.map((x) => { if (x.id !== q.id) return x; const { rubric: _old, ...rest } = x; void _old; return rubric ? { ...rest, rubric } : rest; }) } : a)) });
+    setRubricEdit(null);
+    setBanner({ type: "ok", text: rubric ? "Rubric saved. You can now ask for rubric scores; the teacher still accepts every mark." : "Rubric removed." });
+  }
+
+  /** Optional: the AI proposes marks per rubric criterion (Groq only). Same rules as proposed marks: nothing counts until accepted. */
+  async function handleRubricMarks(a: AssignmentRecord, q: AssignmentQuestion) {
+    if (!q.rubric) return;
+    setBanner(null);
+    const subs = state.assignmentSubmissions.filter(
+      (x) => x.assignmentId === a.id && x.questionId === q.id && FINAL.includes(x.status) && !state.assignmentEvaluations.some((e) => e.submissionId === x.id && e.acceptedAt)
+    );
+    if (!subs.length) { setBanner({ type: "err", text: "Every submitted answer to this question already has an accepted mark." }); return; }
+    setAiBusy(`Scoring ${subs.length} answer${subs.length === 1 ? "" : "s"} against the rubric…`);
+    try {
+      const r = await scoreWithRubric({ courseId: course.id, question: { prompt: q.prompt, modelAnswer: q.modelAnswer, marks: q.marks }, rubric: q.rubric, answers: subs.map((x, i) => ({ i, text: x.answerText })) });
+      const m = mergeProposals(state.assignmentEvaluations, subs, r.marks);
+      onUpdateState({ ...state, assignmentEvaluations: m.next });
+      setBanner({ type: "ok", text: `The AI proposed rubric marks for ${m.applied} answer${m.applied === 1 ? "" : "s"}${r.missing.length ? ` (${r.missing.length} left for you)` : ""}. The comment shows the marks per criterion. Open each answer to check it: nothing counts until you accept it.` });
     } catch (e) {
       aiFail(e);
     } finally {
@@ -816,6 +851,22 @@ export function AssignmentsPanel({
           </div>
 
           {aiBusy && <p role="status" className="text-xs font-bold text-slate">{aiBusy}</p>}
+          {rubricEdit && rubricEdit.asgId === activeAssignment.id && (() => {
+            const q = activeAssignment.questions.find((x) => x.id === rubricEdit.qId);
+            if (!q) return null;
+            return (
+              <div className="space-y-2 rounded-xl border border-mist p-3 text-xs dark:border-dark-bg">
+                <p className="font-bold">Marking rubric for: {q.prompt.slice(0, 90)}{q.prompt.length > 90 ? "…" : ""} ({q.marks} marks)</p>
+                <p className="text-muted">One criterion per line: <b>Name | marks | what earns the marks</b>. 2 to 6 criteria that add up to {q.marks}. Optional: with a rubric you can ask the AI to propose marks per criterion. Answers go to the AI without any student name, and every mark stays a proposal until you accept it. Rubric scoring uses a small number of AI credits (see your plan).</p>
+                <textarea aria-label="Rubric" rows={5} value={rubricEdit.text} onChange={(e) => setRubricEdit({ ...rubricEdit, text: e.target.value, error: "" })} className="w-full rounded-lg border border-mist bg-white p-2 font-mono dark:border-dark-bg dark:bg-dark-bg" placeholder={"Method | 3 | Uses Gauss law with a sensible surface\nResult | 2 | Correct value with units"} />
+                {rubricEdit.error && <p role="alert" className="font-bold text-rose">{rubricEdit.error}</p>}
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => saveRubric(rubricEdit.asgId, q, rubricEdit.text)} className="rounded-lg bg-slate px-3 py-1.5 font-bold text-white">Save rubric</button>
+                  <button type="button" onClick={() => setRubricEdit(null)} className="rounded-lg border border-mist px-3 py-1.5 font-bold">Cancel</button>
+                </div>
+              </div>
+            );
+          })()}
           <div className="overflow-x-auto rounded-xl border border-mist dark:border-dark-bg">
             <table className="w-full text-left text-xs">
               <thead className="bg-mist text-[11px] uppercase text-muted dark:bg-dark-bg">
@@ -825,9 +876,19 @@ export function AssignmentsPanel({
                     <th key={q.id} className="px-3 py-2.5">
                       Q{idx + 1} ({q.marks}m)
                       {activeAssignment.state !== "results_published" && (
-                        <button type="button" disabled={Boolean(aiBusy)} onClick={() => void handleAiMarks(activeAssignment, q)} className="ml-2 normal-case font-bold underline disabled:opacity-40">
-                          Propose marks (AI)
-                        </button>
+                        <>
+                          <button type="button" disabled={Boolean(aiBusy)} onClick={() => void handleAiMarks(activeAssignment, q)} className="ml-2 normal-case font-bold underline disabled:opacity-40">
+                            Propose marks (AI)
+                          </button>
+                          {q.rubric && (
+                            <button type="button" disabled={Boolean(aiBusy)} onClick={() => void handleRubricMarks(activeAssignment, q)} className="ml-2 normal-case font-bold underline disabled:opacity-40">
+                              Score with rubric (AI)
+                            </button>
+                          )}
+                          <button type="button" onClick={() => setRubricEdit({ asgId: activeAssignment.id, qId: q.id, text: rubricToText(q.rubric), error: "" })} className="ml-2 normal-case font-bold underline">
+                            {q.rubric ? "Edit rubric" : "Add rubric"}
+                          </button>
+                        </>
                       )}
                     </th>
                   ))}
