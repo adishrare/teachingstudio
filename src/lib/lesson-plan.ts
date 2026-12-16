@@ -34,18 +34,23 @@ export interface HourSlot {
   room?: string;
 }
 
-/** The next `count` one-hour lectures from the timetable, starting on the commencement date. */
-export function hourSlots(schedule: ScheduleSlot[], commencementDate: string, count: number): HourSlot[] {
+/**
+ * The next `count` one-hour lectures from the timetable, starting on the commencement date.
+ * `skip` lists dates with no teaching (holidays, exams); `until` stops the search after that date.
+ */
+export function hourSlots(schedule: ScheduleSlot[], commencementDate: string, count: number, skip?: ReadonlySet<string>, until?: string): HourSlot[] {
   const out: HourSlot[] = [];
   if (!schedule.length || !commencementDate || count <= 0) return out;
   const cursor = new Date(`${commencementDate}T00:00:00`);
   if (Number.isNaN(cursor.getTime())) return out;
-  for (let safety = 0; out.length < count && safety < 400; safety++) {
+  for (let safety = 0; out.length < count && safety < 700; safety++) {
+    const date = formatIsoDate(cursor);
+    if (until && date > until) break;
     const day = cursor.getDay();
-    const slots = schedule.filter((s) => DAY_TO_INDEX[s.day] === day).sort((a, b) => minutes(a.startTime) - minutes(b.startTime));
+    const slots = skip?.has(date) ? [] : schedule.filter((s) => DAY_TO_INDEX[s.day] === day).sort((a, b) => minutes(a.startTime) - minutes(b.startTime));
     for (const s of slots) {
       for (let k = 0; k < slotHours(s) && out.length < count; k++) {
-        out.push({ date: formatIsoDate(cursor), time: hhmm(minutes(s.startTime) + 60 * k), room: s.room || undefined });
+        out.push({ date, time: hhmm(minutes(s.startTime) + 60 * k), room: s.room || undefined });
       }
     }
     cursor.setDate(cursor.getDate() + 1);

@@ -26,13 +26,14 @@ import { AttentionSection } from "@/components/admin/AttentionSection";
 import { SurveysSection } from "@/components/admin/SurveysSection";
 import { ImportSection } from "@/components/admin/ImportSection";
 import { AdminsSection } from "@/components/admin/AdminsSection";
+import { CalendarSection } from "@/components/admin/CalendarSection";
 import { AuditSection, SettingsSection } from "@/components/admin/SettingsAuditSections";
 import { Empty, Stat, card, input } from "@/components/admin/ui";
 import { ADMIN_IDLE_MS, ROLE_LABEL, adminOverview, adminYears, isNativeShell, myAdminAccess, type AdminAccess, type Overview } from "@/lib/admin";
 import { getCurrentUser, signOut, type CurrentUser } from "@/lib/workspace";
 import { clearSessionAndCache } from "@/lib/store";
 
-type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "offerings" | "dashboard" | "exports" | "ops" | "matrix" | "attention" | "gaps" | "surveys" | "import" | "admins" | "structure" | "settings" | "audit";
+type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "offerings" | "dashboard" | "exports" | "ops" | "matrix" | "attention" | "gaps" | "surveys" | "import" | "admins" | "calendar" | "structure" | "settings" | "audit";
 const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "Department" },
   { id: "students", label: "Students", icon: GraduationCap, group: "Department" },
@@ -48,6 +49,7 @@ const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] =
   { id: "surveys", label: "Surveys and feedback", icon: MessageSquareText, group: "Department" },
   { id: "import", label: "People and import", icon: Upload, group: "Administration" },
   { id: "admins", label: "Administrators", icon: ShieldCheck, group: "Administration" },
+  { id: "calendar", label: "Academic calendar", icon: BookOpen, group: "Administration" },
   { id: "structure", label: "Institute and structure", icon: Building2, group: "Administration" },
   { id: "settings", label: "Department settings", icon: Settings, group: "Administration" },
   { id: "ops", label: "AI, limits and faculty forum", icon: ShieldCheck, group: "Administration" },
@@ -217,6 +219,7 @@ export default function AdminConsole() {
               {section === "surveys" && <SurveysSection key={`v${dept}`} dept={dept} canEdit={canEditSettings} />}
               {section === "import" && <ImportSection key={`i${dept}`} dept={dept} institute={access.instituteAdmin} canEdit={canEditSettings} />}
               {section === "admins" && <AdminsSection key={`d${dept}`} dept={dept} institute={access.instituteAdmin} />}
+              {section === "calendar" && <CalendarSection key="cal" institute={access.instituteAdmin} />}
               {section === "structure" && <StructureSection departments={access.departments} />}
               {section === "settings" && (canEditSettings && overview ? <SettingsSection dept={dept} settings={overview.settings} onSaved={() => setTick((t) => t + 1)} /> : <Empty>Only the head of the department or the institute admin can change these settings.</Empty>)}
               {section === "audit" && <AuditSection key={`u${dept}`} dept={dept} />}
