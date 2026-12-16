@@ -4,7 +4,7 @@
  * Ordinary Markdown (with tables) becomes HTML; $…$ and $$…$$ become KaTeX; boxes written as
  * "> [!emphasis]", "> [!ai]", "> [!unclear 12:34]" … become labelled callouts; a heading's source tag
  * "{src: m3fa2c-p4; 12:34}" becomes small chips (slide and time). Figure blocks (```slide, ```plot,
- * ```mermaid, ```figure) are returned as their own parts for the viewer to draw.
+ * ```mermaid, ```figure, ```spice) are returned as their own parts for the viewer to draw.
  *
  * The HTML is not yet sanitised: the viewer runs it through DOMPurify before showing it.
  */
@@ -12,7 +12,7 @@ import katex from "katex";
 import { Marked, type Tokens } from "marked";
 import { CLASS_NOTE_MARK } from "./class-notes";
 
-export type FigureKind = "slide" | "plot" | "mermaid" | "figure";
+export type FigureKind = "slide" | "plot" | "mermaid" | "figure" | "spice";
 /** `label` is the figure's number in book style ("2.1"; empty for a placeholder still to be drawn). */
 export type NotePart = { kind: "html"; html: string } | { kind: FigureKind; body: string; key: string; label: string };
 
@@ -165,7 +165,7 @@ function makeMarked(): Marked {
 
 let marked: Marked | null = null;
 
-const FIG = /^```(slide|plot|mermaid|figure)[^\n]*\n([\s\S]*?)^```[ \t]*$/gm;
+const FIG = /^```(slide|plot|mermaid|figure|spice)[^\n]*\n([\s\S]*?)^```[ \t]*$/gm;
 
 /** Split and render a note. Pure apart from KaTeX, so it is unit-tested. */
 export function renderNote(raw: string): NotePart[] {
