@@ -2,6 +2,7 @@
 
 import { CourseCopyDialog } from "@/components/dashboard/CourseCopyDialog";
 import { TodayPanel } from "@/components/dashboard/TodayPanel";
+import { RemedialInbox } from "@/components/dashboard/RemedialInbox";
 import { getSupabaseClient } from "@/lib/supabase";
 import { myAdminAccess } from "@/lib/admin";
 import { authErrorQuery } from "@/lib/auth-errors";
@@ -422,6 +423,7 @@ export default function DashboardPage() {
         </div>
       )}
 
+      <RemedialInbox />
       <TodayPanel state={state} />
 
       <div className="mb-4 flex justify-end">
