@@ -27,10 +27,11 @@ import { downloadText, inputCls, primaryBtn, secondaryBtn, sectionTitle, thCls }
 import { PerformanceReport } from "@/components/reports/PerformanceReport";
 import { preparedBy, printReport } from "@/components/reports/print";
 import { MasteryResults } from "./MasteryResults";
+import { AssessmentQuality } from "./AssessmentQuality";
 import { NameMissingNote } from "@/components/reports/NameMissingNote";
 
 type Props = { course: Course; state: WorkspaceState; onUpdateState?: (next: WorkspaceState) => void };
-type Tab = "class" | "student" | "teaching" | "mastery";
+type Tab = "class" | "student" | "teaching" | "mastery" | "quality";
 
 export function PerformancePanel({ course, state, onUpdateState }: Props) {
   const [tab, setTab] = useState<Tab>("class");
@@ -83,6 +84,7 @@ export function PerformancePanel({ course, state, onUpdateState }: Props) {
             ["student", "One student"],
             ["teaching", "My teaching"],
             ["mastery", "Mastery check"],
+            ["quality", "Assessment quality"],
           ] as [Tab, string][]
         ).map(([k, l]) => (
           <button
@@ -102,6 +104,7 @@ export function PerformancePanel({ course, state, onUpdateState }: Props) {
       {tab === "student" && <StudentTab course={course} state={state} view={view} ans={ans} studentId={studentId || view.students[0]?.student.id || ""} onPick={setStudentId} />}
       {tab === "teaching" && <TeachingTab course={course} state={state} view={view} />}
       {tab === "mastery" && <MasteryResults courseId={course.id} courseCode={course.code} />}
+      {tab === "quality" && <AssessmentQuality course={course} state={state} />}
     </div>
   );
 }

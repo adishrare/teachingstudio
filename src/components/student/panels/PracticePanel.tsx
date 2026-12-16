@@ -2,6 +2,7 @@
 
 /** Practice (decided 2026-12-16): extra practice only. It never changes marks and never replaces an official test or assignment. */
 import { useCallback, useEffect, useState } from "react";
+import { gainWords, practiceProgress } from "@/lib/assessment-quality";
 import { EmptyNote, PanelHeader } from "@/components/student/PanelHeader";
 import {
   getPracticeSet, orderPack, practiceHistory, practiceMessage, practiceTargets, startAiPractice, startBankPractice, submitPractice, walletBalance, walletOrders, walletPacks,
@@ -111,6 +112,10 @@ export function PracticePanel({ courseId }: { courseId: string }) {
       {hist.length > 0 && (
         <section className="text-sm">
           <h3 className="font-semibold">Your practice sets</h3>
+          {(() => {
+            const p = practiceProgress(hist);
+            return p ? <p className="mt-1 rounded-lg bg-mist px-3 py-2 text-xs dark:bg-dark-bg">Your first finished set scored {p.first}% and your latest {p.latest}%{p.gain !== null ? ` (${gainWords(p.gain)}: you closed ${Math.round(Math.max(0, p.gain) * 100)}% of the gap to full marks)` : ""}. The questions differ each time, so it is a guide, not a grade.</p> : null;
+          })()}
           <ul className="mt-2 space-y-1">
             {hist.map((h) => <li key={h.id}><button type="button" className="underline" onClick={() => void open(h.id)}>{new Date(h.at).toLocaleDateString()} · {h.source === "ai" ? "Fresh" : "Teacher's"} · {h.submitted ? `${h.score} of ${h.total}` : "not handed in"}</button></li>)}
           </ul>
