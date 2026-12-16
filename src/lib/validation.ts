@@ -27,7 +27,7 @@ export const scheduleSlotSchema = z.object({
 });
 
 const credit = z
-  .number({ invalid_type_error: "Credits must be a number." })
+  .number({ error: "Credits must be a number." })
   .min(0.5, "Credits must be at least 0.5.")
   .max(20, "Credits can be at most 20.")
   .refine((x) => Number.isInteger(x * 2), "Credits go in steps of 0.5, for example 1.5 or 3.");
