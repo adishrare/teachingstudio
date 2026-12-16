@@ -3,7 +3,7 @@
 /** Students across all subjects (DA-6 to DA-17): one identity per student, the department's slow and fast lists, and one student in full. */
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Search } from "lucide-react";
-import { adminStudent, adminStudents, type LearnerStatus, type StudentDetail, type StudentRow } from "@/lib/admin";
+import { adminStudent, adminStudents, studentGroups, type StudentGroup, type LearnerStatus, type StudentDetail, type StudentRow } from "@/lib/admin";
 import { Bar, Empty, StatusPill, card, input, quiet } from "./ui";
 
 const FILTERS: { id: LearnerStatus | "all"; label: string }[] = [
@@ -15,6 +15,7 @@ export function StudentsSection({ dept, year, start }: { dept: string; year: str
   const [filter, setFilter] = useState<LearnerStatus | "all">(start ?? "all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<StudentDetail | null>(null);
+  const [groups, setGroups] = useState<StudentGroup[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -31,13 +32,15 @@ export function StudentsSection({ dept, year, start }: { dept: string; year: str
   async function view(roll: string) {
     setError("");
     try {
-      setOpen(await adminStudent(dept, year, roll));
+      const d = await adminStudent(dept, year, roll);
+      setGroups(await studentGroups(dept, year, roll).catch(() => []));
+      setOpen(d);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
 
-  if (open) return <Detail s={open} onBack={() => setOpen(null)} />;
+  if (open) return <Detail s={open} groups={groups} onBack={() => setOpen(null)} />;
   return (
     <section className="space-y-4">
       <div>
@@ -84,7 +87,7 @@ export function StudentsSection({ dept, year, start }: { dept: string; year: str
   );
 }
 
-function Detail({ s, onBack }: { s: StudentDetail; onBack: () => void }) {
+function Detail({ s, groups, onBack }: { s: StudentDetail; groups: StudentGroup[]; onBack: () => void }) {
   return (
     <section className="space-y-4">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm font-semibold text-slate underline dark:text-sky"><ArrowLeft className="h-4 w-4" aria-hidden /> All students</button>
@@ -107,7 +110,7 @@ function Detail({ s, onBack }: { s: StudentDetail; onBack: () => void }) {
             {s.subjects.map((x) => (
               <tr key={x.courseId} className="border-b border-line last:border-0">
                 <td className="px-4 py-2"><strong>{x.code}</strong> {x.name}<span className="block text-xs text-muted">Semester {x.semester} · {x.year}{x.section ? ` · Section ${x.section}` : ""}</span></td>
-                <td>{x.teacher}</td>
+                <td>{x.teacher}{groups.filter((g) => g.courseId === x.courseId).map((g) => <span key={g.group} className="block text-xs text-muted">{g.kind === "lab" ? "Lab" : "Team"} {g.group}{g.day ? `, ${g.day}` : ""}{g.time ? ` ${g.time}` : ""}{g.room ? `, ${g.room}` : ""}</span>)}</td>
                 <td className="capitalize">{x.type}</td>
                 <td className="tabular-nums">{x.classSize}</td>
                 <td><Bar value={x.tests} label="Test mean" /></td>
