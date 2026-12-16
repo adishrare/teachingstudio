@@ -3,16 +3,19 @@
 /** Who studies what, with whom (DA-10, DA-11): the students-by-subjects matrix, with gaps and possible duplicate records. */
 import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
-import { adminAllocation, allocationCsv, type Allocation } from "@/lib/admin";
+import { adminAllocation, allocationChecks, allocationCsv, type Allocation, type AllocationChecks } from "@/lib/admin";
+import { allocationPdf, allocationXlsx } from "@/lib/allocation-export";
 import { saveBlob } from "@/lib/material-storage";
 import { Empty, card, input, quiet } from "./ui";
 
 export function AllocationSection({ dept, year }: { dept: string; year: string | null }) {
   const [a, setA] = useState<Allocation | null>(null);
+  const [checks, setChecks] = useState<AllocationChecks | null>(null);
   const [sem, setSem] = useState("all");
   const [error, setError] = useState("");
   useEffect(() => {
-    setA(null);
+    setA(null); setChecks(null);
+    allocationChecks(dept, year).then(setChecks).catch(() => setChecks(null));
     adminAllocation(dept, year).then(setA).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [dept, year]);
 
@@ -26,7 +29,9 @@ export function AllocationSection({ dept, year }: { dept: string; year: string |
 
   if (error) return <p role="alert" className="rounded-lg bg-peach-tint p-3 text-sm text-rose">{error}</p>;
   if (!a || !view) return <p className="text-sm text-muted">Loading…</p>;
-  const gaps = a.emptyCourses.length + a.teachersWithoutCourses.length + a.duplicates.length;
+  const gaps = a.emptyCourses.length + a.teachersWithoutCourses.length + a.duplicates.length + (checks ? checks.offeringsWithoutCourse.length + checks.rosterNotEnrolled.length + checks.missingFromSubject.length : 0);
+  const shown = { ...a, courses: view.courses, students: view.students };
+  const title = `Allocation ${dept} ${year ?? ""}`.trim();
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -38,8 +43,10 @@ export function AllocationSection({ dept, year }: { dept: string; year: string |
           </select>
         </label>
         <button type="button" className={`${quiet} inline-flex items-center gap-2`} onClick={() => saveBlob(new Blob(["﻿", allocationCsv({ ...a, courses: view.courses, students: view.students })], { type: "text/csv;charset=utf-8" }), `Allocation ${dept} ${year ?? ""}.csv`.replace(/\s+/g, " "))}>
-          <Download className="h-4 w-4" aria-hidden /> Download for Excel
+          <Download className="h-4 w-4" aria-hidden /> CSV
         </button>
+        <button type="button" className={`${quiet} inline-flex items-center gap-2`} onClick={async () => saveBlob(await allocationXlsx(shown, checks), `${title}.xlsx`)}><Download className="h-4 w-4" aria-hidden /> Excel</button>
+        <button type="button" className={`${quiet} inline-flex items-center gap-2`} onClick={async () => saveBlob(await allocationPdf(shown, checks, title), `${title}.pdf`)}><Download className="h-4 w-4" aria-hidden /> PDF</button>
       </div>
       {gaps > 0 && (
         <div className="rounded-xl border border-clay/40 bg-sand/40 p-4 text-sm">
@@ -47,6 +54,9 @@ export function AllocationSection({ dept, year }: { dept: string; year: string |
           <ul className="mt-1 list-inside list-disc space-y-0.5">
             {a.emptyCourses.map((c, i) => <li key={`e${i}`}>{c.code} {c.name}{c.section ? ` (${c.section})` : ""} by {c.teacher} has no students enrolled.</li>)}
             {a.teachersWithoutCourses.map((t, i) => <li key={`t${i}`}>{t} has no course in this year.</li>)}
+            {checks?.offeringsWithoutCourse.map((o, i) => <li key={`o${i}`}>{o.code} {o.name} (semester {o.semester}{o.section ? `, section ${o.section}` : ""}) is offered, but no teacher has linked a course to it.</li>)}
+            {checks?.rosterNotEnrolled.map((r) => <li key={`r${r.roll}`}>{r.name} (<span className="uppercase">{r.roll}</span>, semester {r.semester}) is on the roster but is in no course this year.</li>)}
+            {checks?.missingFromSubject.map((m) => <li key={`m${m.roll}${m.semester}`}>{m.name} (<span className="uppercase">{m.roll}</span>) is not in {m.missing.join(", ")}, which other students of semester {m.semester}{m.section ? ` section ${m.section}` : ""} take. Check whether this is intended.</li>)}
             {a.duplicates.map((d) => <li key={d.roll}>Roll number <span className="uppercase">{d.roll}</span> appears with different emails ({d.emails.join(", ")}): check whether these are one student.</li>)}
           </ul>
         </div>

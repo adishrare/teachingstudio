@@ -75,6 +75,20 @@ export interface Allocation {
   duplicates: { roll: string; names: string[]; emails: string[] }[];
 }
 export const adminAllocation = (dept: string, year: string | null) => rpc<Allocation>("adm_allocation", { p_dept: dept, p_year: year });
+export interface AllocationChecks {
+  offeringsWithoutCourse: { code: string; name: string; semester: number; section: string }[];
+  rosterNotEnrolled: { roll: string; name: string; semester: number; section: string }[];
+  missingFromSubject: { roll: string; name: string; semester: number; section: string; missing: string[] }[];
+}
+export async function allocationChecks(dept: string, year: string | null): Promise<AllocationChecks> {
+  const r = await rpc<Partial<AllocationChecks> | null>("adm_allocation_checks", { p_dept: dept, p_year: year });
+  return { offeringsWithoutCourse: r?.offeringsWithoutCourse ?? [], rosterNotEnrolled: r?.rosterNotEnrolled ?? [], missingFromSubject: r?.missingFromSubject ?? [] };
+}
+export interface StudentGroup { courseId: string; code: string; group: string; kind: "lab" | "team"; day: string | null; time: string | null; room: string | null }
+export async function studentGroups(dept: string, year: string | null, roll: string): Promise<StudentGroup[]> {
+  const r = await rpc<unknown>("adm_student_groups", { p_dept: dept, p_year: year, p_roll: roll });
+  return Array.isArray(r) ? (r as StudentGroup[]) : [];
+}
 
 export interface AdminEntry { id: string; name: string; email: string; role: AdminAccess["assignments"][number]["role"]; department: string | null; validFrom: string; validTo: string | null; note: string; revokedAt: string | null; active: boolean }
 export const adminList = (dept: string) => rpc<{ canAppoint: boolean; list: AdminEntry[] }>("adm_admins", { p_dept: dept });
