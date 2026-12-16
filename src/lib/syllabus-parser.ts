@@ -81,7 +81,7 @@ export function isGarbledText(text: string): boolean {
 }
 
 /** pdf.js with every resource served from this site (SEC-25): worker, CMaps, fonts, decoders. */
-async function openPdf(file: File) {
+export async function openPdf(file: File) {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
   const data = new Uint8Array(await file.arrayBuffer());

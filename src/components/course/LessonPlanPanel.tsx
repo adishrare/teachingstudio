@@ -8,6 +8,7 @@
 import { BookOpen, CalendarCheck2, CalendarClock, FlaskConical, Printer, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { LabLessonPlan } from "./LabLessonPlan";
+import { CalendarPlanPanel } from "./CalendarPlanPanel";
 import { theoryTopics } from "@/lib/lab-syllabus";
 import { coveredDates, generateLessonPlanDates, lessonPlan, type TopicPlan } from "@/lib/lesson-plan";
 import { materialCountByTopic } from "@/lib/materials";
@@ -100,6 +101,7 @@ function TheoryLessonPlan({ course, state, onUpdateState }: { course: Course; st
         </div>
       </div>
       {courseTopics.length > 0 && <NameMissingNote profile={state.profile} />}
+      <CalendarPlanPanel course={course} state={state} onUpdateState={onUpdateState} />
 
       {courseTopics.length > 0 && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
