@@ -2,6 +2,7 @@
 
 /** The teacher's switch for "Ask my course" and the week's most frequent questions (AK-4, AK-5). */
 import { useCallback, useEffect, useState } from "react";
+import { setPracticeEnabled } from "@/lib/practice";
 import { askStatus, saveAskSettings, topAsked, type AskStatus, type TopAsk } from "@/lib/ask-course";
 
 export function AskCourseCard({ courseId }: { courseId: string }) {
@@ -28,6 +29,9 @@ export function AskCourseCard({ courseId }: { courseId: string }) {
         )}
       </div>
       <p className="mt-2 text-xs text-muted">Students get answers only from your visible notes, approved class notes and your forum answers, with the source. It never gives marks or answers an open assignment. No student names are kept with the questions.</p>
+      <p className="mt-2 text-xs text-muted">Student practice (the Practice tab) is paid for by the student&apos;s own credits, never yours, and never changes marks. During a test you can switch it off:
+        <button type="button" className="ml-2 rounded-lg border border-line px-2 py-0.5 font-semibold hover:bg-mist" onClick={async () => { try { await setPracticeEnabled(courseId, false); setMsg("Practice switched off for this course."); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } }}>Switch practice off</button>
+        <button type="button" className="ml-1 rounded-lg border border-line px-2 py-0.5 font-semibold hover:bg-mist" onClick={async () => { try { await setPracticeEnabled(courseId, true); setMsg("Practice switched on for this course."); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } }}>Switch on</button></p>
       {msg && <p role="status" className="mt-1 text-xs text-deep-sage">{msg}</p>}
       {top && top.total > 0 && (
         <div className="mt-3">
