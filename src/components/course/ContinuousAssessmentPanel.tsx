@@ -37,6 +37,7 @@ import {
   removeCaSession,
   shuffleQuestionOptions,
 } from "@/lib/continuous-assessment";
+import { cronbachAlpha, distractorRows, reliabilityNote } from "@/lib/assessment-quality";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { LabGroupsManager } from "./LabGroupsManager";
 import { CaQuestionReview } from "./ca/CaQuestionReview";
@@ -937,6 +938,14 @@ export function ContinuousAssessmentPanel({
           courseStudents,
           courseCos
         );
+        const rel = reliabilityNote(
+          cronbachAlpha(
+            state.caParticipants.filter((p) => p.sessionId === activeSession.id).map((p) =>
+              activeSession.questionIds.map((q) => (state.caResponses.find((r) => r.sessionId === activeSession.id && r.studentId === p.studentId && r.questionId === q)?.isCorrect ? 1 : 0))
+            )
+          ),
+          activeSession.questionIds.length
+        );
         return (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -956,7 +965,7 @@ export function ContinuousAssessmentPanel({
               </button>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-4">
               <div className="rounded-xl bg-sage-tint p-4 dark:bg-dark-bg">
                 <p className="text-xs font-bold text-muted">Class Mean</p>
                 <p className="mt-1 text-2xl font-black text-deep-sage">{analytics.meanPct}%</p>
@@ -969,6 +978,11 @@ export function ContinuousAssessmentPanel({
                 <p className="text-xs font-bold text-muted">Spread (Std Dev)</p>
                 <p className="mt-1 text-2xl font-black text-lavender">{analytics.stdDevPct}%</p>
               </div>
+              <div className="rounded-xl bg-mist p-4 dark:bg-dark-bg" title={rel.advice}>
+                <p className="text-xs font-bold text-muted">Reliability (KR-20)</p>
+                <p className="mt-1 text-2xl font-black">{rel.value === null ? "—" : rel.value.toFixed(2)}</p>
+                <p className="text-xs text-muted">{rel.label}</p>
+              </div>
             </div>
 
             {/* Per-question facility & response time */}
@@ -979,6 +993,7 @@ export function ContinuousAssessmentPanel({
                     <th className="px-3 py-2.5">Question</th>
                     <th className="px-3 py-2.5">CO / BL</th>
                     <th className="px-3 py-2.5">Facility</th>
+                    <th className="px-3 py-2.5">Answer choices</th>
                     <th className="px-3 py-2.5">Median RT</th>
                     <th className="px-3 py-2.5">Flag (CA-44)</th>
                   </tr>
@@ -995,6 +1010,16 @@ export function ContinuousAssessmentPanel({
                           {coCode} · BL{qs.bloomLevel}
                         </td>
                         <td className="px-3 py-2.5 font-bold">{qs.facilityPct}%</td>
+                        <td className="px-3 py-2.5">
+                          <span className="flex flex-wrap gap-1">
+                            {distractorRows(qs.optionCounts, state.questions.find((x) => x.id === qs.questionId)?.correctIndex ?? 0).map((o) => (
+                              <span key={o.label} title={o.status === "unused" ? "Almost nobody chose this wrong option" : o.status === "too-attractive" ? "More students chose this than the right answer" : o.correct ? "Right answer" : ""}
+                                className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${o.correct ? "bg-sage-tint text-deep-sage" : o.status === "too-attractive" ? "bg-peach-tint text-rose" : o.status === "unused" ? "bg-mist text-muted line-through" : "bg-mist"}`}>
+                                {o.label} {o.count}{o.correct ? " ✓" : ""}
+                              </span>
+                            ))}
+                          </span>
+                        </td>
                         <td className="px-3 py-2.5">
                           {qs.medianResponseMs !== null ? `${Math.round(qs.medianResponseMs / 100) / 10}s` : "—"}
                         </td>
