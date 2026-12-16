@@ -19,6 +19,7 @@ import { StructureSection } from "@/components/admin/StructureSection";
 import { OfferingsSection } from "@/components/admin/OfferingsSection";
 import { MatrixSection } from "@/components/admin/MatrixSection";
 import { GapsSection } from "@/components/admin/GapsSection";
+import { DashboardSection } from "@/components/admin/DashboardSection";
 import { AttentionSection } from "@/components/admin/AttentionSection";
 import { SurveysSection } from "@/components/admin/SurveysSection";
 import { ImportSection } from "@/components/admin/ImportSection";
@@ -29,7 +30,7 @@ import { ADMIN_IDLE_MS, ROLE_LABEL, adminOverview, adminYears, isNativeShell, my
 import { getCurrentUser, signOut, type CurrentUser } from "@/lib/workspace";
 import { clearSessionAndCache } from "@/lib/store";
 
-type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "offerings" | "matrix" | "attention" | "gaps" | "surveys" | "import" | "admins" | "structure" | "settings" | "audit";
+type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "offerings" | "dashboard" | "matrix" | "attention" | "gaps" | "surveys" | "import" | "admins" | "structure" | "settings" | "audit";
 const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "Department" },
   { id: "students", label: "Students", icon: GraduationCap, group: "Department" },
@@ -37,6 +38,7 @@ const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] =
   { id: "teachers", label: "Teachers", icon: Users, group: "Department" },
   { id: "allocation", label: "Allocation", icon: Grid3x3, group: "Department" },
   { id: "offerings", label: "Academic setup", icon: BookOpen, group: "Department" },
+  { id: "dashboard", label: "Dashboards", icon: LayoutDashboard, group: "Department" },
   { id: "matrix", label: "Articulation matrix", icon: Table2, group: "Department" },
   { id: "attention", label: "Students needing attention", icon: Target, group: "Department" },
   { id: "gaps", label: "Gaps and actions", icon: Target, group: "Department" },
@@ -203,6 +205,7 @@ export default function AdminConsole() {
               {section === "allocation" && <AllocationSection key={`a${dept}${year}`} dept={dept} year={year} />}
               {section === "offerings" && <OfferingsSection key={`o${dept}`} dept={dept} canEdit={canEditSettings} />}
               {section === "matrix" && <MatrixSection key={`m${dept}${year}`} dept={dept} year={year} canEdit={canEditSettings} />}
+              {section === "dashboard" && <DashboardSection key={`d${dept}${year}`} dept={dept} year={year} />}
               {section === "attention" && <AttentionSection key={`a${dept}${year}`} dept={dept} year={year} />}
               {section === "gaps" && <GapsSection key={`g${dept}${year}`} dept={dept} year={year} canEdit={canEditSettings} />}
               {section === "surveys" && <SurveysSection key={`v${dept}`} dept={dept} canEdit={canEditSettings} />}
