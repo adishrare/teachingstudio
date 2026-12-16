@@ -19,6 +19,7 @@ import { StructureSection } from "@/components/admin/StructureSection";
 import { OfferingsSection } from "@/components/admin/OfferingsSection";
 import { MatrixSection } from "@/components/admin/MatrixSection";
 import { GapsSection } from "@/components/admin/GapsSection";
+import { InstituteOpsSection } from "@/components/admin/InstituteOpsSection";
 import { ExportsSection } from "@/components/admin/ExportsSection";
 import { DashboardSection } from "@/components/admin/DashboardSection";
 import { AttentionSection } from "@/components/admin/AttentionSection";
@@ -31,7 +32,7 @@ import { ADMIN_IDLE_MS, ROLE_LABEL, adminOverview, adminYears, isNativeShell, my
 import { getCurrentUser, signOut, type CurrentUser } from "@/lib/workspace";
 import { clearSessionAndCache } from "@/lib/store";
 
-type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "offerings" | "dashboard" | "exports" | "matrix" | "attention" | "gaps" | "surveys" | "import" | "admins" | "structure" | "settings" | "audit";
+type Section = "overview" | "students" | "learners" | "teachers" | "allocation" | "offerings" | "dashboard" | "exports" | "ops" | "matrix" | "attention" | "gaps" | "surveys" | "import" | "admins" | "structure" | "settings" | "audit";
 const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "Department" },
   { id: "students", label: "Students", icon: GraduationCap, group: "Department" },
@@ -49,6 +50,7 @@ const NAV: { id: Section; label: string; icon: typeof Users; group: string }[] =
   { id: "admins", label: "Administrators", icon: ShieldCheck, group: "Administration" },
   { id: "structure", label: "Institute and structure", icon: Building2, group: "Administration" },
   { id: "settings", label: "Department settings", icon: Settings, group: "Administration" },
+  { id: "ops", label: "AI, limits and faculty forum", icon: ShieldCheck, group: "Administration" },
   { id: "audit", label: "Audit log", icon: History, group: "Administration" },
 ];
 
@@ -145,7 +147,7 @@ export default function AdminConsole() {
     );
   }
 
-  const nav = NAV.filter((n) => n.id !== "structure" || access.instituteAdmin);
+  const nav = NAV.filter((n) => (n.id !== "structure" && n.id !== "ops") || access.instituteAdmin);
   const canEditSettings = access.instituteAdmin || access.assignments.some((a) => a.role === "dept_admin" && a.department?.toLowerCase() === dept.toLowerCase());
   const mine = access.assignments.filter((a) => !a.department || a.department.toLowerCase() === dept.toLowerCase());
 
@@ -209,6 +211,7 @@ export default function AdminConsole() {
               {section === "matrix" && <MatrixSection key={`m${dept}${year}`} dept={dept} year={year} canEdit={canEditSettings} />}
               {section === "dashboard" && <DashboardSection key={`d${dept}${year}`} dept={dept} year={year} />}
               {section === "exports" && <ExportsSection key={`x${dept}${year}`} dept={dept} year={year} />}
+              {section === "ops" && <InstituteOpsSection key="ops" />}
               {section === "attention" && <AttentionSection key={`a${dept}${year}`} dept={dept} year={year} />}
               {section === "gaps" && <GapsSection key={`g${dept}${year}`} dept={dept} year={year} canEdit={canEditSettings} />}
               {section === "surveys" && <SurveysSection key={`v${dept}`} dept={dept} canEdit={canEditSettings} />}

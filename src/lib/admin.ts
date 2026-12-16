@@ -279,3 +279,25 @@ export function coStatus(c: DashboardCourse): { label: string; tone: "good" | "w
   if (c.published === 0) return { label: "Mapped; attainment not published", tone: "warn" };
   return { label: "Attainment published", tone: "good" };
 }
+
+/** AI allowance, free limits and the faculty forum (IA-7, IA-8, IA-11): institute admin only. */
+export interface AiOverview { share: number; teachers: { id: string; name: string; department: string | null; today: number; week: number; over: boolean }[]; providersToday: Record<string, number> }
+export const aiOverview = () => rpc<AiOverview>("adm_ai_overview");
+export async function saveAiAllowance(calls: number) {
+  const r = await rpc<{ ok: boolean }>("adm_ai_allowance_save", { p_calls: calls });
+  if (!r.ok) throw new Error("The daily share must be a whole number from 1 to 100000.");
+}
+export interface FreeLimit { service: string; label: string; unit: string; limit: number | null; auto: boolean; used: number | null; enteredAt: string | null }
+export async function freeLimits(): Promise<FreeLimit[]> { const r = await rpc<{ items?: FreeLimit[] }>("adm_free_limits"); return r.items ?? []; }
+export async function saveFreeLimit(service: string, limit: number | null, used: number | null) {
+  const r = await rpc<{ ok: boolean }>("adm_free_limit_save", { p_service: service, p_limit: limit, p_used: used });
+  if (!r.ok) throw new Error("The limit and the use must be positive numbers.");
+}
+/** Alert level of a free limit (FL-9): 70% and 90%. */
+export const limitLevel = (used: number | null, limit: number | null): "ok" | "warn" | "high" | "unknown" => (used == null || !limit ? "unknown" : used / limit >= 0.9 ? "high" : used / limit >= 0.7 ? "warn" : "ok");
+export interface FacultyPost { id: string; title: string; author: string; createdAt: string; lastActivity: string; pinned: boolean; locked: boolean; replies: number; reports: number }
+export async function facultyPosts(): Promise<FacultyPost[]> { const r = await rpc<{ posts?: FacultyPost[] }>("adm_forum_faculty"); return r.posts ?? []; }
+export async function facultyAct(post: string, action: "pin" | "unpin" | "lock" | "unlock" | "delete") {
+  const r = await rpc<{ ok: boolean }>("adm_forum_faculty_act", { p_post: post, p_action: action });
+  if (!r.ok) throw new Error("This post could not be changed.");
+}
