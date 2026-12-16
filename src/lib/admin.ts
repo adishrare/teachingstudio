@@ -261,3 +261,21 @@ export function allocationCsv(a: Allocation): string {
 }
 
 export const STATUS_LABEL: Record<LearnerStatus, string> = { slow: "Slow learner", fast: "Fast learner", none: "On track", unclassified: "Not yet classified" };
+
+/** Department dashboard (IA-9): the state of every course in the year. */
+export interface DashboardCourse {
+  courseId: string; code: string; name: string; type: string; semester: string; section: string | null; teacher: string; programme: string | null; students: number;
+  cos: number; cosMapped: number; published: number; publishedAt: string | null; topics: number; taught: number;
+  tests: number; assignments: number; live: number; rubricsInternal: number; rubricsExternal: number; linked: boolean;
+}
+export async function adminDashboard(dept: string, year: string | null): Promise<DashboardCourse[]> {
+  const r = await rpc<{ courses?: DashboardCourse[] } | null>("adm_dashboard", { p_dept: dept, p_year: year });
+  return Array.isArray(r?.courses) ? r!.courses : [];
+}
+/** Status of a course's outcomes: what is missing before attainment can be trusted. */
+export function coStatus(c: DashboardCourse): { label: string; tone: "good" | "warn" | "bad" } {
+  if (c.cos === 0) return { label: "No course outcomes", tone: "bad" };
+  if (c.cosMapped < c.cos) return { label: `${c.cos - c.cosMapped} of ${c.cos} COs not mapped to a PO`, tone: "warn" };
+  if (c.published === 0) return { label: "Mapped; attainment not published", tone: "warn" };
+  return { label: "Attainment published", tone: "good" };
+}
