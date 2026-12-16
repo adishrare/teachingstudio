@@ -17,6 +17,7 @@ import { PerformancePanel } from "@/components/student/panels/PerformancePanel";
 import { AttendancePanel } from "@/components/student/panels/AttendancePanel";
 import { DashboardPanel } from "@/components/student/panels/DashboardPanel";
 import { AskPanel } from "@/components/student/panels/AskPanel";
+import { PracticePanel } from "@/components/student/panels/PracticePanel";
 import { SupportPanel } from "@/components/student/panels/SupportPanel";
 import { ForumPanel } from "@/components/student/panels/ForumPanel";
 import { MasteryPanel } from "@/components/student/panels/MasteryPanel";
@@ -33,7 +34,7 @@ type Node = Sec | { group: string; label: string; items: Sec[] };
 /** The same grouping as the teacher's course page, limited to what a student has. */
 const TREE: Node[] = [
   { id: "dashboard", label: "Dashboard" },
-  { group: "learning", label: "Learning Materials", items: [{ id: "materials", label: "Study materials" }, { id: "ask", label: "Ask my course" }] },
+  { group: "learning", label: "Learning Materials", items: [{ id: "materials", label: "Study materials" }, { id: "ask", label: "Ask my course" }, { id: "practice", label: "Practice" }] },
   {
     group: "assessments",
     label: "Tests and Assessments",
@@ -189,6 +190,7 @@ function Workspace() {
             {active === "dashboard" && <DashboardPanel courseId={course.id} onOpen={show} />}
             {active === "materials" && <MaterialsPanel courseId={course.id} />}
             {active === "ask" && <AskPanel courseId={course.id} onForum={() => show("forum")} />}
+            {active === "practice" && <PracticePanel courseId={course.id} />}
             {active === "attendance" && <AttendancePanel courseId={course.id} />}
             {active === "ca" && <CaPanel courseId={course.id} />}
             {active === "performance" && <PerformancePanel courseId={course.id} />}
