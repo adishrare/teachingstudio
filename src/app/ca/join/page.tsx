@@ -15,6 +15,7 @@ import { getCurrentUser } from "@/lib/workspace";
 import { BackButton } from "@/components/BackButton";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { QrScanner } from "@/components/student/QrScanner";
+import { ConnectionCheck } from "@/components/ConnectionCheck";
 
 interface LiveState {
   ok: boolean;
@@ -279,6 +280,9 @@ function JoinInner() {
           </div>
         )}
 
+        {live?.ok && !live.locked && live.state !== "completed" && live.state !== "question_open" && (
+          <div className="mt-4"><ConnectionCheck /></div>
+        )}
         {live?.ok && !live.locked && live.state !== "question_open" && (
           <p className="mt-4 text-sm text-muted">
             {live.state === "completed"
