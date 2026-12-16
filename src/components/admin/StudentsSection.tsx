@@ -131,11 +131,11 @@ function Detail({ s, groups, prof, onBack }: { s: StudentDetail; groups: Student
           {prof.bloom.length > 0 && (
             <p>Accuracy by Bloom&apos;s level, all subjects: {prof.bloom.map((b) => <span key={b.level} className="mr-3 whitespace-nowrap"><b>BL{b.level}</b> {b.accuracy}% <span className="text-xs text-muted">({b.answers})</span></span>)}</p>
           )}
-          <p>Subjects by profile: {(["FC", "FW", "CC", "CW"] as const).map((k) => <span key={k} className="mr-3 whitespace-nowrap"><b>{k}</b> {prof.profileCounts[k]}</span>)}<span className="text-xs text-muted">{prof.profileCounts.notEnough > 0 ? ` · ${prof.profileCounts.notEnough} without enough data` : ""}</span></p>
+          <p>Subjects by profile: {(["FC", "FW", "CC", "CW"] as const).map((k) => <span key={k} className="mr-3 whitespace-nowrap"><b>{k}</b> {prof.profileCounts[k]}</span>)}<span className="text-xs text-muted">{prof.profileCounts.notEnough > 0 ? ` · ${prof.profileCounts.notEnough} without enough data` : ""}{(prof.profileCounts.possibleGuessing ?? 0) > 0 ? ` · possible guessing in ${prof.profileCounts.possibleGuessing} subject(s): the fast-and-wrong label may reflect guessing` : ""}</span></p>
           <table className="rt w-full text-left text-xs">
             <thead><tr className="text-muted"><th className="py-1">Subject</th><th>Answers</th><th>Accuracy</th><th>Mean time</th><th>Median time</th><th>Profile</th></tr></thead>
             <tbody>{prof.subjects.map((x) => (
-              <tr key={x.courseId}><td className="py-1"><b>{x.code}</b> {x.name}</td><td>{x.answers}</td><td>{x.accuracy ?? "–"}%</td><td>{x.meanMs == null ? "–" : `${(x.meanMs / 1000).toFixed(1)} s`}</td><td>{x.medianMs == null ? "–" : `${(x.medianMs / 1000).toFixed(1)} s`}</td><td>{x.profile ? `${x.profile} · ${PROFILE_NAME[x.profile]}` : "Not enough data"}</td></tr>
+              <tr key={x.courseId}><td className="py-1"><b>{x.code}</b> {x.name}</td><td>{x.answers}</td><td>{x.accuracy ?? "–"}%</td><td>{x.meanMs == null ? "–" : `${(x.meanMs / 1000).toFixed(1)} s`}</td><td>{x.medianMs == null ? "–" : `${(x.medianMs / 1000).toFixed(1)} s`}</td><td>{x.profile ? `${x.profile} · ${PROFILE_NAME[x.profile]}${x.consistent === true ? " (consistent)" : x.consistent === false ? " (mixed)" : ""}` : "Not enough data"}{(x.guesses ?? 0) > 0 && <span className="block text-muted">{x.guesses} possible rapid guess{x.guesses === 1 ? "" : "es"}</span>}</td></tr>
             ))}</tbody>
           </table>
         </div>

@@ -3,18 +3,20 @@
 /** Who studies what, with whom (DA-10, DA-11): the students-by-subjects matrix, with gaps and possible duplicate records. */
 import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
-import { adminAllocation, allocationChecks, allocationCsv, type Allocation, type AllocationChecks } from "@/lib/admin";
+import { adminAllocation, adminDuplicates, resolveDuplicate, type DuplicateRecord, allocationChecks, allocationCsv, type Allocation, type AllocationChecks } from "@/lib/admin";
 import { allocationPdf, allocationXlsx } from "@/lib/allocation-export";
 import { saveBlob } from "@/lib/material-storage";
 import { Empty, card, input, quiet } from "./ui";
 
 export function AllocationSection({ dept, year }: { dept: string; year: string | null }) {
   const [a, setA] = useState<Allocation | null>(null);
+  const [dups, setDups] = useState<DuplicateRecord[]>([]);
   const [checks, setChecks] = useState<AllocationChecks | null>(null);
   const [sem, setSem] = useState("all");
   const [error, setError] = useState("");
   useEffect(() => {
     setA(null); setChecks(null);
+    adminDuplicates(dept, year).then(setDups).catch(() => setDups([]));
     allocationChecks(dept, year).then(setChecks).catch(() => setChecks(null));
     adminAllocation(dept, year).then(setA).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [dept, year]);
@@ -29,7 +31,7 @@ export function AllocationSection({ dept, year }: { dept: string; year: string |
 
   if (error) return <p role="alert" className="rounded-lg bg-peach-tint p-3 text-sm text-rose">{error}</p>;
   if (!a || !view) return <p className="text-sm text-muted">Loading…</p>;
-  const gaps = a.emptyCourses.length + a.teachersWithoutCourses.length + a.duplicates.length + (checks ? checks.offeringsWithoutCourse.length + checks.rosterNotEnrolled.length + checks.missingFromSubject.length : 0);
+  const gaps = a.emptyCourses.length + a.teachersWithoutCourses.length + dups.filter((d) => d.decision !== "same").length + (checks ? checks.offeringsWithoutCourse.length + checks.rosterNotEnrolled.length + checks.missingFromSubject.length : 0);
   const shown = { ...a, courses: view.courses, students: view.students };
   const title = `Allocation ${dept} ${year ?? ""}`.trim();
   return (
@@ -57,7 +59,13 @@ export function AllocationSection({ dept, year }: { dept: string; year: string |
             {checks?.offeringsWithoutCourse.map((o, i) => <li key={`o${i}`}>{o.code} {o.name} (semester {o.semester}{o.section ? `, section ${o.section}` : ""}) is offered, but no teacher has linked a course to it.</li>)}
             {checks?.rosterNotEnrolled.map((r) => <li key={`r${r.roll}`}>{r.name} (<span className="uppercase">{r.roll}</span>, semester {r.semester}) is on the roster but is in no course this year.</li>)}
             {checks?.missingFromSubject.map((m) => <li key={`m${m.roll}${m.semester}`}>{m.name} (<span className="uppercase">{m.roll}</span>) is not in {m.missing.join(", ")}, which other students of semester {m.semester}{m.section ? ` section ${m.section}` : ""} take. Check whether this is intended.</li>)}
-            {a.duplicates.map((d) => <li key={d.roll}>Roll number <span className="uppercase">{d.roll}</span> appears with different emails ({d.emails.join(", ")}): check whether these are one student.</li>)}
+            {dups.filter((d) => d.decision !== "same").map((d) => (
+              <li key={d.roll}>Roll number <span className="uppercase">{d.roll}</span> appears with different emails ({d.emails.join(", ")}).{" "}
+                {d.decision === "different" ? <b>Marked as different students: the teachers must correct the roll number. </b> : "Are these one student? "}
+                {d.emails.map((e) => <button key={e} type="button" className="mr-2 underline" onClick={async () => { try { await resolveDuplicate(dept, d.roll, "same", e, ""); setDups(await adminDuplicates(dept, year)); } catch (x) { setError(x instanceof Error ? x.message : String(x)); } }}>Same student, use {e}</button>)}
+                {d.decision !== "different" && <button type="button" className="underline" onClick={async () => { try { await resolveDuplicate(dept, d.roll, "different", "", ""); setDups(await adminDuplicates(dept, year)); } catch (x) { setError(x instanceof Error ? x.message : String(x)); } }}>Different students</button>}
+              </li>
+            ))}
           </ul>
         </div>
       )}

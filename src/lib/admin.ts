@@ -84,11 +84,20 @@ export async function allocationChecks(dept: string, year: string | null): Promi
   const r = await rpc<Partial<AllocationChecks> | null>("adm_allocation_checks", { p_dept: dept, p_year: year });
   return { offeringsWithoutCourse: r?.offeringsWithoutCourse ?? [], rosterNotEnrolled: r?.rosterNotEnrolled ?? [], missingFromSubject: r?.missingFromSubject ?? [] };
 }
+export interface DuplicateRecord { roll: string; names: string[]; emails: string[]; decision: "same" | "different" | null; canonicalEmail: string | null; note: string | null }
+export async function adminDuplicates(dept: string, year: string | null): Promise<DuplicateRecord[]> {
+  const r = await rpc<unknown>("adm_duplicates", { p_dept: dept, p_year: year });
+  return Array.isArray(r) ? (r as DuplicateRecord[]) : [];
+}
+export async function resolveDuplicate(dept: string, roll: string, decision: "same" | "different" | "clear", email: string, note: string) {
+  const r = await rpc<{ ok: boolean; error?: string }>("adm_identity_resolve", { p_dept: dept, p_roll: roll, p_decision: decision, p_email: email, p_note: note });
+  if (!r.ok) throw new Error(r.error === "email" ? "Choose the correct email for this student." : "This could not be saved.");
+}
 export type SpeedProfile = "FC" | "FW" | "CC" | "CW";
 export const PROFILE_NAME: Record<SpeedProfile, string> = { FC: "Fast and correct", FW: "Fast and wrong", CC: "Careful and correct", CW: "Careful and wrong" };
 export interface StudentProfile {
-  subjects: { courseId: string; code: string; name: string; answers: number; sessions: number; accuracy: number | null; speed: number | null; meanMs: number | null; medianMs: number | null; profile: SpeedProfile | null }[];
-  profileCounts: Record<SpeedProfile | "notEnough", number>;
+  subjects: { courseId: string; code: string; name: string; answers: number; sessions: number; accuracy: number | null; speed: number | null; meanMs: number | null; medianMs: number | null; profile: SpeedProfile | null; guesses?: number; consistent?: boolean | null }[];
+  profileCounts: Record<SpeedProfile | "notEnough", number> & { possibleGuessing?: number };
   bloom: { level: number; answers: number; accuracy: number }[];
 }
 export async function studentProfile(dept: string, year: string | null, roll: string): Promise<StudentProfile> {
@@ -228,7 +237,7 @@ export interface AuditEntry { at: string; actor: string; action: string; subject
 export const adminAudit = (dept: string) => rpc<AuditEntry[]>("adm_audit", { p_dept: dept, p_limit: 300 });
 
 export const AUDIT_LABEL: Record<string, string> = {
-  attention_refresh: "Looked for students needing attention", attention_approve: "Approved a support plan", attention_close: "Closed or dismissed an attention case",
+  identity_resolve: "Resolved a duplicate student record", view_student_profile: "Opened a student's response-time profile", attention_refresh: "Looked for students needing attention", attention_approve: "Approved a support plan", attention_close: "Closed or dismissed an attention case",
   view_student: "Opened a student", view_teacher: "Opened a teacher", appoint: "Appointed an admin", revoke: "Removed an admin",
   settings: "Changed department settings", programme: "Changed a programme", programme_delete: "Removed a programme", outcomes: "Changed a programme's POs and PSOs", institute: "Changed the institute profile", import_faculty: "Imported faculty", import_students: "Imported students", appoint_coordinator: "Appointed a coordinator", rollover: "Rolled offerings over to a new year", rollover_undo: "Undid a rollover", offering: "Changed a course offering", offering_delete: "Removed a course offering", course_file: "Changed the course file order or cover pages", verify_teacher: "Verified or unverified a teacher", survey: "Created a survey", survey_status: "Opened or closed a survey", survey_delete: "Removed a survey", survey_purge: "Wiped the contact details of a survey", feedback: "Recorded curriculum feedback", feedback_delete: "Removed curriculum feedback", gaps_refresh: "Looked for candidate gaps", gap_decision: "Confirmed or rejected a candidate gap", gap_save: "Changed a gap", gap_delete: "Removed a gap", gap_action: "Changed a gap action", targets: "Set PO and PSO targets", gap_rules: "Changed survey weights", university_suggestion: "Changed the University suggestions log", matrix_version: "Saved a version of the articulation matrix", gap_settings: "Changed the gap-analysis rules", framework: "Changed the verb bank, band norms or speed-profile setting", refused: "Refused", provision: "Provisioned by Wingfold Edu",
 };
