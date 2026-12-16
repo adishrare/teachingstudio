@@ -10,6 +10,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { renderNote } from "@/lib/note-markdown";
 import { parsePlot, sample, yRange } from "@/lib/plot-expr";
 import { SafeHtml } from "./SafeHtml";
+import { SpiceFigure } from "./SpiceFigure";
 
 const NOTE_HTML = { ADD_ATTR: ["target"], FORBID_TAGS: ["style", "form", "input"] };
 const DIAGRAM_SVG = { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ["style"] };
@@ -54,6 +55,8 @@ export function ClassNoteView({
           <SafeHtml key={`h${i}`} html={p.html} config={NOTE_HTML} />
         ) : p.kind === "plot" ? (
           <PlotFigure key={p.key} body={p.body} label={p.label} />
+        ) : p.kind === "spice" ? (
+          <SpiceFigure key={p.key} body={p.body} label={p.label} />
         ) : p.kind === "mermaid" ? (
           <MermaidFigure key={p.key} code={p.body} label={p.label} />
         ) : p.kind === "slide" ? (
