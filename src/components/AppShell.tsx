@@ -9,7 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { BackButton } from "./BackButton";
 import { useEffect, useRef, useState } from "react";
 import { myAdminAccess } from "@/lib/admin";
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield, Library } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { useTheme } from "./ThemeProvider";
 import { OPEN_EVENT as OPEN_PASSWORD, PasswordButton, PasswordPrompt } from "./PasswordPrompt";
@@ -146,6 +146,11 @@ export function AppShell({
                   {!guest && (
                     <Link role="menuitem" href={student ? "/student/profile/" : "/profile/"} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-mist dark:hover:bg-dark-bg">
                       <User className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> {userName || "Profile"}
+                    </Link>
+                  )}
+                  {!student && !guest && (
+                    <Link role="menuitem" href="/question-bank/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-mist dark:hover:bg-dark-bg">
+                      <Library className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> Shared question banks
                     </Link>
                   )}
                   {!student && !guest && (
