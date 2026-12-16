@@ -5,13 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 import { adminStructure, type Programme } from "@/lib/admin";
 import { ACTION_LABEL, SOURCE_LABEL, STATUS_LABEL, decideGap, deleteAction, deleteGap, deleteUniv, draftGap, gapId, gapsOf, parseRolls, refreshGaps, saveAction, saveGap, saveGapRules, saveTargets, saveUniv, attainmentOf, universityLog,
   type ActionKind, type AttainmentView, type Gap, type GapRules, type GapStatus, type GapType, type UnivEntry } from "@/lib/gaps";
+import { buildSar, sarDocx, sarXlsx } from "@/lib/sar-export";
+import { logSarExport, saveSarTemplate, sarFacts, sarTemplate, type SarColumn, type SarTemplate } from "@/lib/gaps";
 import { Empty, btn, card, input, quiet } from "./ui";
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "-");
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const prevYear = (y: string) => `${Number(y.slice(0, 4)) - 1}-${Number(y.slice(5)) - 1}`;
-type Tab = "attainment" | "candidates" | "register" | "three" | "university";
-const TABS: { id: Tab; label: string }[] = [{ id: "attainment", label: "Attainment and targets" }, { id: "candidates", label: "Candidate gaps" }, { id: "register", label: "Gap register" }, { id: "three", label: "Three years" }, { id: "university", label: "University log" }];
+type Tab = "attainment" | "candidates" | "register" | "three" | "university" | "sar";
+const TABS: { id: Tab; label: string }[] = [{ id: "attainment", label: "Attainment and targets" }, { id: "candidates", label: "Candidate gaps" }, { id: "register", label: "Gap register" }, { id: "three", label: "Three years" }, { id: "university", label: "University log" }, { id: "sar", label: "SAR export" }];
 
 function Part({ p }: { p?: { mean: number | null; n: number; low: boolean } | null }) {
   if (!p) return <span className="text-muted">-</span>;
@@ -322,7 +324,76 @@ export function GapsSection({ dept, year, canEdit }: { dept: string; year: strin
       {prog && tab === "candidates" && year && <CandidatesTab key={`c${pid}${year}`} programme={pid} year={year} canEdit={canEdit} onChanged={() => setTick((n) => n + 1)} />}
       {prog && tab === "register" && year && <RegisterTab key={`r${pid}${year}${tick}`} programme={pid} year={year} canEdit={canEdit} outcomes={prog.outcomes} />}
       {prog && tab === "three" && year && <ThreeYearTab key={`t${pid}${year}${tick}`} programme={pid} year={year} />}
+      {prog && tab === "sar" && year && <SarTab key={`s${pid}${year}${tick}`} programme={pid} year={year} dept={dept} canEdit={canEdit} outcomes={prog.outcomes} />}
       {prog && tab === "university" && <UniversityTab key={`u${pid}`} programme={pid} canEdit={canEdit} />}
     </section>
+  );
+}
+
+const HEADING_LABEL: Record<string, string> = { process: "Process", gaps: "Curricular gaps", content: "Content beyond the syllabus", mapping: "Mapping to POs and PSOs", university: "University suggestions", attainment: "Attainment against targets" };
+
+function download(blob: Blob, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function TemplateEditor({ dept, t, onSaved }: { dept: string; t: SarTemplate; onSaved: () => void }) {
+  const [h, setH] = useState<Record<string, string>>({ ...t.headings });
+  const [text, setText] = useState(t.processText);
+  const [cols, setCols] = useState<SarColumn[]>(t.columns);
+  const [msg, setMsg] = useState("");
+  const move = (i: number, d: number) => { const c = [...cols]; const j = i + d; if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j]!, c[i]!]; setCols(c); };
+  return (
+    <details className={`${card} text-sm`}>
+      <summary className="cursor-pointer font-semibold">Edit the SAR template (headings, process text, columns)</summary>
+      <div className="mt-3 space-y-3">
+        <p className="text-xs text-muted">NBA revises its SAR formats. Compare these headings and columns with the format you are asked to use. Every save raises the template version, which is printed on each export.</p>
+        <div className="grid gap-2 sm:grid-cols-2">{Object.keys(HEADING_LABEL).map((k) => <label key={k} className="text-xs font-bold">{HEADING_LABEL[k]}<input value={h[k] ?? ""} onChange={(e) => setH({ ...h, [k]: e.target.value })} maxLength={200} className={`${input} mt-1 block w-full font-normal`} /></label>)}</div>
+        <label className="block text-xs font-bold">Process text. Placeholders: {"{programme} {year} {university} {surveys} {feedback} {weak} {candidates} {gaps} {targetRule} {matrixDate}"}<textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} maxLength={4000} className={`${input} mt-1 block w-full font-normal`} /></label>
+        <div><p className="text-xs font-bold">Columns of the content-beyond-syllabus table</p>
+          <ul className="mt-1 space-y-1">{cols.map((c, i) => (
+            <li key={c.key} className="flex items-center gap-2"><input type="checkbox" checked={c.show} onChange={(e) => setCols(cols.map((x, j) => (j === i ? { ...x, show: e.target.checked } : x)))} aria-label={`Show ${c.label}`} />
+              <input value={c.label} onChange={(e) => setCols(cols.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} maxLength={80} aria-label={`Heading of ${c.key}`} className={`${input} w-72`} />
+              <button type="button" className={quiet} onClick={() => move(i, -1)} aria-label="Move up">Up</button><button type="button" className={quiet} onClick={() => move(i, 1)} aria-label="Move down">Down</button></li>))}</ul></div>
+        <div className="flex items-center gap-3"><button type="button" className={btn} onClick={async () => { try { const v = await saveSarTemplate(dept, { headings: h, processText: text, columns: cols }); setMsg(`Saved as template version ${v}.`); onSaved(); } catch (e) { setMsg(errText(e)); } }}>Save as a new version</button>{msg && <span role="status">{msg}</span>}</div>
+      </div>
+    </details>
+  );
+}
+
+function SarTab({ programme, year, dept, canEdit, outcomes }: { programme: string; year: string; dept: string; canEdit: boolean; outcomes: { code: string; kind: string; statement: string }[] }) {
+  const [t, setT] = useState<SarTemplate | null>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const loadT = useCallback(() => { sarTemplate(dept).then(setT).catch((e) => setMsg(errText(e))); }, [dept]);
+  useEffect(() => { loadT(); }, [loadT]);
+  async function exportAs(kind: "docx" | "xlsx") {
+    if (!t) return;
+    setBusy(true); setMsg("");
+    try {
+      const years = [year, prevYear(year), prevYear(prevYear(year))];
+      const [facts, gaps, att, univ] = await Promise.all([sarFacts(programme, year), gapsOf(programme, null), Promise.all(years.map((y) => attainmentOf(programme, y).catch(() => null))), universityLog(programme)]);
+      const doc = buildSar({ facts, template: t, years, gaps, attainment: att, university: univ, outcomes, generatedOn: new Date() });
+      const name = `SAR gap analysis ${facts.programme.code} ${year}`;
+      download(kind === "docx" ? await sarDocx(doc) : await sarXlsx(doc), `${name}.${kind}`);
+      await logSarExport(programme, year, kind, t.version);
+      setMsg(`Exported with template version ${t.version === 0 ? "1 (default)" : t.version}.`);
+    } catch (e) { setMsg(errText(e)); } finally { setBusy(false); }
+  }
+  return (
+    <div className="space-y-4" data-testid="sar-tab">
+      <div className={`${card} space-y-3`}>
+        <h3 className="text-base font-bold">Export for the SAR, {year}</h3>
+        <p className="text-sm text-muted">One document with the process used, the curricular gaps, the content-beyond-syllabus tables for {year} and the two years before it, their mapping to the POs and PSOs, the suggestions to the University, and the PO and PSO attainment against targets with observations. The template version is printed on every export. Check the layout against the SAR format you are asked to use.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={btn} disabled={!t || busy} onClick={() => void exportAs("docx")}>Word (.docx)</button>
+          <button type="button" className={btn} disabled={!t || busy} onClick={() => void exportAs("xlsx")}>Excel (.xlsx)</button>
+          {t && <span className="text-sm text-muted">Template version {t.version === 0 ? "1 (default)" : t.version}</span>}
+        </div>
+        {msg && <p role="status" className="text-sm text-muted">{msg}</p>}
+      </div>
+      {t && canEdit && <TemplateEditor key={t.version} dept={dept} t={t} onSaved={loadT} />}
+    </div>
   );
 }

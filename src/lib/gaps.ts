@@ -94,3 +94,24 @@ export async function draftGap(g: Gap, outcomes: { code: string; statement: stri
   if (!r?.ok || !r.draft) throw new Error("The free AI service did not answer. Try again later or write the gap yourself.");
   return r.draft;
 }
+
+/** SAR export (GA-21, GA-22, GA-25) */
+export interface SarColumn { key: "sno" | "gap" | "action" | "date" | "resource" | "present" | "relevance"; label: string; show: boolean }
+export interface SarTemplate { version: number; updatedAt?: string; headings: Record<"process" | "gaps" | "content" | "mapping" | "university" | "attainment", string>; processText: string; columns: SarColumn[] }
+export interface SarFacts {
+  ok: boolean; year: string; programme: { name: string; code: string; department: string; regulation: string }; university: { name: string; short: string; autonomous: boolean } | null; institute: { name: string; address: string } | null;
+  weakOutcomes: number; surveys: { kind: string; status: string; invited: number; responses: number }[]; feedback: { heldOn: string; forum: string }[]; matrixVersions: { regulation: string; savedOn: string }[];
+  targetRule: { rule: "direct" | "mean_cap"; cap: number } | null; candidates: number;
+}
+export const sarTemplate = (dept: string) => rpc<SarTemplate>("adm_sar_template", { p_dept: dept });
+export async function saveSarTemplate(dept: string, t: { headings: Record<string, string>; processText: string; columns: SarColumn[] }) {
+  const r = await rpc<{ ok: boolean; error?: string; version?: number }>("adm_sar_template_save", { p_dept: dept, p_headings: t.headings, p_process_text: t.processText, p_columns: t.columns });
+  if (!r.ok) throw new Error("The process text may be up to 4000 characters.");
+  return r.version ?? 0;
+}
+export const sarFacts = (programme: string, year: string) => rpc<SarFacts>("adm_sar_facts", { p_programme: programme, p_year: year });
+export async function logSarExport(programme: string, year: string, format: string, version: number) { await rpc("adm_sar_export_log", { p_programme: programme, p_year: year, p_format: format, p_version: version }); }
+
+/** Teacher side (GA-24): the programme's view of one course. */
+export interface CourseGapView { ok: boolean; linked: boolean; year?: string; row?: { code: string; name: string; cells: Record<string, number> } | null; coverage?: { code: string; courses: number; mean: number | null; weak: boolean }[]; gaps?: { seq: number; year: string; statement: string; type: GapType | null; poCodes: string[]; status: GapStatus; actions: number }[] }
+export const courseGapView = (course: string) => rpc<CourseGapView>("course_gap_view", { p_course: course });

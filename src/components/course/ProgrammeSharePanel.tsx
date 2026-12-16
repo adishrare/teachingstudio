@@ -1,8 +1,8 @@
 "use client";
 
 /** Share a course with the programme (GA-9, GA-15): publish its PO and PSO attainment, and propose a gap to the department's register. */
-import { useState } from "react";
-import { publishAttainment, proposeGap } from "@/lib/gaps";
+import { useEffect, useState } from "react";
+import { courseGapView, gapId, publishAttainment, proposeGap, type CourseGapView } from "@/lib/gaps";
 import type { AttainmentReport } from "@/lib/attainment";
 import type { Course } from "@/lib/store";
 import { btnLike } from "./programme-share-style";
@@ -11,6 +11,8 @@ export function ProgrammeSharePanel({ course, report }: { course: Course; report
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [statement, setStatement] = useState("");
   const [codes, setCodes] = useState("");
+  const [view, setView] = useState<CourseGapView | null>(null);
+  useEffect(() => { if (course.offeringId) courseGapView(course.id).then(setView).catch(() => setView(null)); }, [course.id, course.offeringId]);
   const rows = report.pos.filter((p) => p.value !== null).map((p) => ({ code: p.po.code, level: Math.max(0, Math.min(3, p.value as number)), mapped: p.mappedCos }));
   const say = (ok: boolean, text: string) => setMsg({ ok, text });
   const fail = (e: unknown) => say(false, e instanceof Error ? e.message : String(e));
@@ -30,6 +32,15 @@ export function ProgrammeSharePanel({ course, report }: { course: Course; report
         <label className="block text-sm font-semibold">POs or PSOs concerned (optional)<input value={codes} onChange={(e) => setCodes(e.target.value)} className="mt-1 block w-60 rounded-xl border border-line bg-white px-3 py-2 text-sm font-normal dark:bg-dark-bg" placeholder="PO2, PSO1" /></label>
         <button className={btnLike}>Send to the register</button>
       </form>
+      {view?.linked && view.gaps && (
+        <div className="border-t border-line pt-3" data-testid="course-gaps">
+          <h3 className="text-sm font-bold">Gaps of the programme that concern this course</h3>
+          {view.gaps.length === 0 ? <p className="text-sm text-muted">None of the department&apos;s confirmed gaps touches an outcome this course maps.</p> : (
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{view.gaps.map((g) => <li key={g.seq}><b>{gapId(g)}</b> ({g.poCodes.join(", ")}, {g.type ?? "not classed"}, {g.status.replace("_", " ")}): {g.statement}</li>)}</ul>
+          )}
+          {view.coverage && view.coverage.some((c) => c.weak) && <p className="mt-1 text-xs text-muted">Weakly covered across the programme: {view.coverage.filter((c) => c.weak).map((c) => c.code).join(", ")}.</p>}
+        </div>
+      )}
       {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm font-medium ${msg.ok ? "text-deep-sage" : "text-rose"}`}>{msg.text}</p>}
     </section>
   );
