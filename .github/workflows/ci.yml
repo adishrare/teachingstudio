@@ -24,6 +24,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Secret scan (SEC-39)
+        run: npm run scan:secrets
+      - name: Dependency scan, high or critical blocks release (SEC-39, SEC-40)
+        run: npm run scan:deps
       - name: Type check
         run: npm run typecheck
       - name: Unit and security tests
