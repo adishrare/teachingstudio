@@ -1,5 +1,7 @@
 "use client";
 
+import { applyTextSize, readTextSize } from "@/lib/text-size";
+
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 interface ThemeContextValue {
@@ -21,6 +23,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setDark(true);
       document.documentElement.classList.add("dark");
     }
+
+    applyTextSize(readTextSize());
 
     // FL-2: Register service worker for offline static caching
     if ("serviceWorker" in navigator) {

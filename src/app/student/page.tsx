@@ -8,11 +8,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MasteryLeaderboard } from "@/components/mastery/MasteryLeaderboard";
 import { useRouter } from "next/navigation";
-import { ArrowRight, BookOpen, ClipboardList, QrCode, Target } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarClock, ClipboardList, MessageSquare, QrCode, Target, Trophy } from "lucide-react";
 import { ExitSurveyCard } from "@/components/student/ExitSurveyCard";
+import { ConnectionCheck } from "@/components/ConnectionCheck";
 import { StudentShell } from "@/components/student/StudentShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { myMasteryNotices, type MasteryNotice } from "@/lib/mastery";
+import { myTestResults, testPercent } from "@/lib/student-data";
 import { BAND_STYLE, PROGRESS_LABELS, completionBand, completionPercent, partPercent, liveStateLabel, myCourseProgress, myLiveAssessments, timeLeft, type CourseProgress, type LiveAssessment } from "@/lib/student-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
@@ -40,6 +42,9 @@ export default function StudentHomePage() {
   const [live, setLive] = useState<LiveAssessment[]>([]);
   const [progress, setProgress] = useState<CourseProgress[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [classes, setClasses] = useState<{ courseId: string; startTime: string; endTime: string; room: string }[]>([]);
+  const [latest, setLatest] = useState<{ courseId: string; name: string; obtained: number; fullMarks: number; date: string }[]>([]);
+  const [replies, setReplies] = useState<{ postId: string; courseId: string; code: string; title: string; at: string; by: string }[]>([]);
 
   useEffect(() => {
     async function init() {
@@ -75,6 +80,19 @@ export default function StudentHomePage() {
       setNotices(await myMasteryNotices().catch(() => []));
       setLive(await myLiveAssessments().catch(() => []));
       setProgress(await myCourseProgress().catch(() => []));
+      // ST-4: today's classes, the latest result of each course, and replies to my forum posts. Each is optional; a failure just hides it.
+      const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+      const schRes = await supabase.from("courses").select("id, weekly_schedule");
+      const sch = schRes.error ? [] : (schRes.data ?? []);
+      setClasses(
+        (sch as { id: string; weekly_schedule: { day: string; startTime: string; endTime: string; room: string }[] | null }[])
+          .flatMap((c) => (Array.isArray(c.weekly_schedule) ? c.weekly_schedule : []).filter((x) => x.day === day).map((x) => ({ courseId: c.id, startTime: x.startTime, endTime: x.endTime, room: x.room })))
+          .sort((a, b) => a.startTime.localeCompare(b.startTime))
+      );
+      const res = await Promise.all(((c.data ?? []) as CourseRow[]).map((cr) => myTestResults(cr.id).then((t) => t.filter((x) => x.obtained !== null).sort((a, b) => b.date.localeCompare(a.date))[0]).then((t) => (t ? { courseId: cr.id, name: t.name, obtained: t.obtained as number, fullMarks: t.fullMarks, date: t.date } : null)).catch(() => null)));
+      setLatest(res.filter((x): x is NonNullable<typeof x> => x !== null));
+      const fr = await supabase.rpc("my_forum_replies");
+      setReplies(Array.isArray(fr.data) ? (fr.data as typeof replies) : []);
     }
     void init();
   }, [router]);
@@ -97,6 +115,51 @@ export default function StudentHomePage() {
               <span className="text-xs font-bold text-slate">Scan the QR code</span>
             </div>
           ))}
+          <ConnectionCheck compact />
+        </section>
+      )}
+      {classes.length > 0 && (
+        <section aria-label="Today's classes" className="mb-6 rounded-2xl bg-white p-5 shadow-xs dark:bg-dark-card">
+          <h2 className="mb-2 flex items-center gap-2 text-sm font-black"><CalendarClock className="h-4 w-4 text-slate" /> Today&apos;s classes</h2>
+          <ul className="space-y-1.5 text-sm">
+            {classes.map((k, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2">
+                <span className="font-bold tabular-nums">{k.startTime} to {k.endTime}</span>
+                <Link href={`/student/course/?id=${k.courseId}`} className="font-bold text-slate underline dark:text-sky">{courses.find((c) => c.id === k.courseId)?.name ?? "Course"}</Link>
+                {k.room && <span className="text-xs text-muted">Room {k.room}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(latest.length > 0 || replies.length > 0) && (
+        <section aria-label="Latest news" className="mb-6 grid gap-4 sm:grid-cols-2">
+          {latest.length > 0 && (
+            <div className="rounded-2xl bg-white p-5 shadow-xs dark:bg-dark-card">
+              <h2 className="mb-2 flex items-center gap-2 text-sm font-black"><Trophy className="h-4 w-4 text-slate" /> Latest results</h2>
+              <ul className="space-y-1.5 text-sm">
+                {latest.map((r) => (
+                  <li key={r.courseId}>
+                    <Link href={`/student/course/?id=${r.courseId}`} className="font-bold text-slate underline dark:text-sky">{courses.find((c) => c.id === r.courseId)?.code}</Link>{" "}
+                    {r.name}: <b>{r.obtained}/{r.fullMarks}</b>{testPercent({ obtained: r.obtained, fullMarks: r.fullMarks }) !== null && <span className="text-xs text-muted"> ({testPercent({ obtained: r.obtained, fullMarks: r.fullMarks })}%)</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {replies.length > 0 && (
+            <div className="rounded-2xl bg-white p-5 shadow-xs dark:bg-dark-card">
+              <h2 className="mb-2 flex items-center gap-2 text-sm font-black"><MessageSquare className="h-4 w-4 text-slate" /> Replies to your forum posts</h2>
+              <ul className="space-y-1.5 text-sm">
+                {replies.slice(0, 5).map((r, i) => (
+                  <li key={i}>
+                    <Link href={`/student/course/?id=${r.courseId}&section=forum`} className="font-bold text-slate underline dark:text-sky">{r.title}</Link>
+                    <span className="text-xs text-muted"> · {r.code} · {r.by === "teacher" ? "your teacher replied" : r.by === "admin" ? "an administrator replied" : "a classmate replied"}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       )}
       {notices.length > 0 && (

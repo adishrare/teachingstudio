@@ -12,6 +12,7 @@ import { myAdminAccess } from "@/lib/admin";
 import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield, Library } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { useTheme } from "./ThemeProvider";
+import { nextTextSize, readTextSize, saveTextSize, TEXT_SIZES, type TextSizeId } from "@/lib/text-size";
 import { OPEN_EVENT as OPEN_PASSWORD, PasswordButton, PasswordPrompt } from "./PasswordPrompt";
 import { OPEN_EVENT as OPEN_SECURITY, SecurityButton, SecurityPanel } from "./security/SecurityPanel";
 import { AppLock } from "./security/AppLock";
@@ -69,6 +70,9 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const { dark, toggleDark } = useTheme();
+  const [textSize, setTextSize] = useState<TextSizeId>("normal");
+  useEffect(() => setTextSize(readTextSize()), []);
+  const cycleText = () => { const n = nextTextSize(textSize); saveTextSize(n); setTextSize(n); };
   const router = useRouter();
   const pathname = (usePathname() ?? "").replace(/\/+$/, "");
   const home = homeHref ?? (guest ? "/collaborator/" : student ? "/student/" : "/dashboard/");
@@ -209,6 +213,15 @@ export function AppShell({
                 </button>
               )}
             </span>
+            <button
+              type="button"
+              onClick={cycleText}
+              aria-label={`Text size: ${TEXT_SIZES.find((t) => t.id === textSize)?.label}. Tap to change.`}
+              title={`Text size: ${TEXT_SIZES.find((t) => t.id === textSize)?.label}`}
+              className="rounded-lg px-2 py-2 text-xs font-black text-muted hover:bg-mist dark:text-dark-text dark:hover:bg-dark-bg"
+            >
+              A<span className="text-base">A</span>
+            </button>
             <button
               type="button"
               onClick={toggleDark}
