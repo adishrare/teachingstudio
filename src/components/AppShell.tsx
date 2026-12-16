@@ -216,7 +216,7 @@ export function AppShell({
             <button
               type="button"
               onClick={cycleText}
-              aria-label={`Text size: ${TEXT_SIZES.find((t) => t.id === textSize)?.label}. Tap to change.`}
+              aria-label={`Text size: ${TEXT_SIZES.find((t) => t.id === textSize)?.label}. Tap for the next size.`}
               title={`Text size: ${TEXT_SIZES.find((t) => t.id === textSize)?.label}`}
               className="rounded-lg px-2 py-2 text-xs font-black text-muted hover:bg-mist dark:text-dark-text dark:hover:bg-dark-bg"
             >
