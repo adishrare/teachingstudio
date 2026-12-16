@@ -179,3 +179,67 @@ d("Gap analysis and register (migration 061)", () => {
     expect(await rpc(COORD, "adm_gap_rules_save", ["ECE", 2, 70, 10, 10, 10])).toMatchObject({ denied: expect.any(String) });
   });
 });
+
+d("SAR templates, facts, export log and the teacher's view (migration 062)", () => {
+  let IA: string, HOD: string, T: string, T2: string, OTHER: string, COORD: string;
+  let prog: string, course: string;
+  beforeAll(async () => {
+    const f = await freshDatabase(); db = f.db; dropDb = f.drop;
+    await sql("create table if not exists auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null, status text not null)");
+    IA = await signUp("ia@i.edu"); HOD = await signUp("hod@i.edu"); T = await signUp("t@i.edu"); T2 = await signUp("t2@i.edu"); OTHER = await signUp("other@i.edu"); COORD = await signUp("coord@i.edu");
+    await sql("update public.profiles set department = 'ECE', role = 'teacher' where id in ($1, $2, $3, $4)", [HOD, IA, T, T2]);
+    await sql("update public.profiles set department = 'CSE', role = 'teacher' where id in ($1, $2)", [OTHER, COORD]);
+    await sql("select public.adm_provision('ia@i.edu', 'institute_admin')");
+    await sql("select public.adm_provision('hod@i.edu', 'dept_admin', 'ECE')");
+    await sql("select public.adm_provision('other@i.edu', 'dept_admin', 'CSE')");
+    await rpc(IA, "adm_appoint_coordinator", ["coord@i.edu", null]);
+    prog = ((await rpc(IA, "adm_programme_save", [null, "ECE", "B.Tech ECE", "BTECE", "UG", "R22"])) as R).id;
+    await rpc(IA, "adm_outcomes_save", [prog, JSON.stringify([{ code: "PO1", statement: "a" }, { code: "PO2", statement: "b" }])]);
+    const off = (await sql("insert into public.course_offerings (department, programme_id, academic_year, semester_no, course_code, section) values ('ECE', $1, '2026-2027', 5, 'EC501', 'A') returning id", [prog])).rows[0].id;
+    const ay = (await sql("insert into public.academic_years (teacher_id, label) values ($1, '2026-2027') returning id", [T])).rows[0].id;
+    const sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, $2, 'Odd', '2026-07-15') returning id", [ay, T])).rows[0].id;
+    course = (await sql("insert into public.courses (semester_id, teacher_id, name, code, semester_number, year_of_study, section, offering_id) values ($1, $2, 'Analog', 'EC501', 5, 3, 'A', $3) returning id", [sem, T, off])).rows[0].id;
+    const co = (await sql("insert into public.course_outcomes (course_id, code, statement, bloom_level) values ($1, 'CO1', 'x', 3) returning id", [course])).rows[0].id;
+    const po = (await sql("insert into public.program_outcomes (course_id, code, statement, kind, sort_order) values ($1, 'PO2', 'p', 'PO', 1) returning id", [course])).rows[0].id;
+    await sql("insert into public.co_po_maps (co_id, po_id, course_id, strength) values ($1, $2, $3, 2)", [co, po, course]);
+    await rpc(HOD, "adm_gap_save", [prog, null, "2026-2027", "PO2 gap", "delivery", ["PO2"], "", null, "open"]);
+    await rpc(HOD, "adm_gap_save", [prog, null, "2026-2027", "PO1 gap", "curricular", ["PO1"], "", null, "open"]);
+  });
+  afterAll(async () => { await db?.end(); await dropDb?.(); });
+
+  it("the template starts at the default, every save raises the version, unknown parts are dropped", async () => {
+    const t0 = (await rpc(COORD, "adm_sar_template", ["ECE"])) as R;
+    expect(t0.version).toBe(0);
+    expect(t0.columns.map((c: R) => c.key)).toEqual(["sno", "gap", "action", "date", "resource", "present", "relevance"]);
+    expect(await rpc(COORD, "adm_sar_template_save", ["ECE", "{}", "", "[]"])).toMatchObject({ denied: expect.any(String) });
+    expect(await rpc(OTHER, "adm_sar_template", ["ECE"])).toMatchObject({ denied: "department" });
+    const r = (await rpc(HOD, "adm_sar_template_save", ["ECE", JSON.stringify({ gaps: "List of curricular gaps", bogus: "x" }), "Our process for {programme}.", JSON.stringify([{ key: "gap", label: "Identified gap", show: true }, { key: "date", label: "When", show: false }, { key: "evil", label: "x" }, { key: "gap", label: "dup" }])])) as R;
+    expect(r).toEqual({ ok: true, version: 1 });
+    const t1 = (await rpc(COORD, "adm_sar_template", ["ECE"])) as R;
+    expect(t1).toMatchObject({ version: 1, processText: "Our process for {programme}." });
+    expect(t1.headings.gaps).toBe("List of curricular gaps");
+    expect(t1.headings.bogus).toBeUndefined();
+    expect(t1.headings.process).toContain("Process used");        // untouched headings keep the default
+    expect(t1.columns).toEqual([{ key: "gap", label: "Identified gap", show: true }, { key: "date", label: "When", show: false }]);
+    expect(await rpc(HOD, "adm_sar_template_save", ["ECE", "{}", "", "[]"])).toEqual({ ok: true, version: 2 });
+  });
+
+  it("facts for the export, and each export is logged", async () => {
+    await sql("update public.institute_profile set university_name = 'Maulana Abul Kalam Azad University of Technology', university_short = 'MAKAUT'");
+    const f = (await rpc(COORD, "adm_sar_facts", [prog, "2026-2027"])) as R;
+    expect(f).toMatchObject({ ok: true, programme: { code: "BTECE" }, university: { short: "MAKAUT" } });
+    expect(typeof f.weakOutcomes).toBe("number");
+    expect(await rpc(OTHER, "adm_sar_facts", [prog, "2026-2027"])).toMatchObject({ denied: "department" });
+    expect(await rpc(COORD, "adm_sar_export_log", [prog, "2026-2027", "docx", 2])).toEqual({ ok: true });
+    const n = (await sql("select count(*)::int n from public.admin_audit_log where action = 'sar_export'")).rows[0].n;
+    expect(n).toBe(1);
+  });
+
+  it("a teacher sees, for their own course, its matrix row and the confirmed gaps on its outcomes", async () => {
+    const v = (await rpc(T, "course_gap_view", [course])) as R;
+    expect(v).toMatchObject({ ok: true, linked: true, year: "2026-2027" });
+    expect(v.row).toMatchObject({ code: "EC501", cells: { PO2: 2 } });
+    expect(v.gaps.map((g: R) => g.statement)).toEqual(["PO2 gap"]);
+    expect(await rpc(T2, "course_gap_view", [course])).toMatchObject({ ok: false, error: "not_yours" });
+  });
+});
