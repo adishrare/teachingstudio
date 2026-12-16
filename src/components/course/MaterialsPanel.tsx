@@ -1,5 +1,6 @@
 "use client";
 
+import { AskCourseCard } from "@/components/course/AskCourseCard";
 import { DriveNote } from "@/components/DriveNote";
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useEffect, useRef, useState } from "react";
@@ -280,6 +281,8 @@ export function MaterialsPanel({ course, state, onUpdateState, onApply }: Props)
           e.target.value = "";
         }}
       />
+
+      <AskCourseCard courseId={course.id} />
 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
