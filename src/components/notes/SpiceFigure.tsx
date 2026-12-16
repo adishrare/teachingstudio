@@ -94,7 +94,7 @@ function Chart({ x, traces, xLabel, xUnit, yLabel, log, title }: { x: number[]; 
   );
 }
 
-function Results({ c }: { c: SpiceCurves }) {
+export function Results({ c }: { c: SpiceCurves }) {
   if (c.analysis === "op") {
     return (
       <table className="mt-2 w-full max-w-sm text-sm">
