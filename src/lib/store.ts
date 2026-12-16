@@ -308,6 +308,12 @@ export interface TestMark {
   marksObtained: number;
 }
 
+export interface RubricCriterion {
+  name: string;
+  marks: number;
+  descriptor: string;
+}
+
 export interface AssignmentQuestion {
   id: string;
   prompt: string;
@@ -316,6 +322,8 @@ export interface AssignmentQuestion {
   verb: string;
   marks: number;
   modelAnswer: string;
+  /** Optional marking rubric (2 to 6 criteria adding up to `marks`). When present, AI can propose marks per criterion for the teacher to accept. */
+  rubric?: RubricCriterion[];
 }
 
 export type AssignmentState =
