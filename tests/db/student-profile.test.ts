@@ -98,4 +98,39 @@ d("Student profile across subjects (migration 065)", () => {
     expect(a.subjects[0].profile).toBeNull();
     expect(a.profileCounts.notEnough).toBe(1);
   });
+
+  it("marks a profile consistent when it holds in 3 of the last 4 sessions, and counts rapid guesses", async () => {
+    // restore: 3 sessions were reduced to 2 by the previous test, so add a third and a fourth identical session for R1 and the class
+    const c = (await sql("select id from public.courses where code = 'EC501'")).rows[0].id;
+    const qs = (await sql("select id from public.questions where course_id = $1 order by created_at", [c])).rows.map((r) => r.id);
+    const studs = (await sql("select s.id, upper(s.institute_roll_no) as roll from public.students s join public.course_enrollments e on e.student_id = s.id where e.course_id = $1", [c])).rows;
+    for (let k = 0; k < 2; k++) {
+      const sess = (await sql("insert into public.ca_sessions (course_id, question_ids, state) values ($1, $2::uuid[], 'completed') returning id", [c, qs])).rows[0].id;
+      for (const q of qs) for (const st of studs) {
+        const fast = st.roll === "R1", slow = st.roll === "R2";
+        await sql("insert into public.ca_responses (session_id, question_id, student_id, selected_option, is_correct, marks, response_time_ms, nonce) values ($1,$2,$3,$4,$5,$6,$7, gen_random_uuid()::text)", [sess, q, st.id, slow ? 1 : 0, !slow, slow ? 0 : 1, fast ? 2000 : slow ? 25000 : 10000 + (st.roll.charCodeAt(1) % 5) * 500]);
+      }
+    }
+    const a = (await rpc(HOD, "adm_student_profile", ["ECE", Y, "R1"])) as R;
+    expect(a.subjects[0]).toMatchObject({ profile: "FC", consistent: true });
+    expect(a.subjects[0].guesses).toBe(8);
+    expect(a.profileCounts.possibleGuessing).toBe(1);
+    const b = (await rpc(HOD, "adm_student_profile", ["ECE", Y, "R2"])) as R;
+    expect(b.profileCounts.possibleGuessing).toBe(0);
+  });
+
+  it("lists duplicate records and lets only the head or institute admin resolve them", async () => {
+    await makeCourse(HOD, "EC502", "A", ["R1"], [50], Y, ["different@x.in"]);
+    const list = (await rpc(HOD, "adm_duplicates", ["ECE", Y])) as R[];
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ roll: "r1", decision: null });
+    expect(await rpc(OTHER, "adm_identity_resolve", ["ECE", "r1", "same", "a@x.in", ""])).toEqual({ denied: "not_admin" });
+    expect(await rpc(HOD, "adm_identity_resolve", ["ECE", "r1", "same", "", ""])).toEqual({ ok: false, error: "email" });
+    expect(await rpc(HOD, "adm_identity_resolve", ["ECE", "r1", "same", "A@x.in", "Checked with the office"])).toEqual({ ok: true });
+    expect(((await rpc(HOD, "adm_duplicates", ["ECE", Y])) as R[])[0]).toMatchObject({ decision: "same", canonicalEmail: "a@x.in" });
+    expect(await rpc(HOD, "adm_identity_resolve", ["ECE", "r1", "different", "", "Two students"])).toEqual({ ok: true });
+    expect(await rpc(HOD, "adm_identity_resolve", ["ECE", "r1", "clear", "", ""])).toEqual({ ok: true });
+    expect(((await rpc(HOD, "adm_duplicates", ["ECE", Y])) as R[])[0]!.decision).toBeNull();
+    await expect(as(HOD, "aal2", async () => sql("select * from public.identity_resolutions"))).rejects.toThrow(/permission denied/);
+  });
 });
