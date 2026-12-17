@@ -29,7 +29,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.classList.add("dark");
     }
 
-    if (window.localStorage.getItem("ts_palette") === "simple") {
+    // Simple colours are the default; only someone who chose Classic on this device keeps the old look.
+    if (window.localStorage.getItem("ts_palette") !== "classic") {
       setSimple(true);
       document.documentElement.classList.add("theme-simple");
     }

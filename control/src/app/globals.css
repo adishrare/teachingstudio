@@ -2,17 +2,18 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-linen: #F2F1EF;
-  --color-stone: #D9D2CC;
-  --color-sand: #D9B18E;
-  --color-clay: #A67564;
-  --color-cocoa: #723E31;
-  --color-ink: #3a2620;
-  --color-muted: #7d5a4f;
-  --color-card: #FBFAF9;
-  --color-good: #2f6b46;
-  --color-warn: #8a5a00;
-  --color-bad: #a02828;
+  /* Simple colours, same as Wingfold Edu: white and near-black, colour only for meaning. */
+  --color-linen: #F6F7F9;
+  --color-stone: #D9DDE3;
+  --color-sand: #D5DAE2;
+  --color-clay: #6B7280;
+  --color-cocoa: #1F2937;
+  --color-ink: #111827;
+  --color-muted: #5B6472;
+  --color-card: #FFFFFF;
+  --color-good: #1E7A4C;
+  --color-warn: #8A5A00;
+  --color-bad: #B42318;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 html { background: var(--color-linen); color: var(--color-ink); }
