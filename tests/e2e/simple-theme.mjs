@@ -14,11 +14,11 @@ let failed = 0;
 async function step(name, fn) { try { await fn(); console.log(`  ✓ ${name}`); } catch (e) { failed++; console.log(`  ✗ ${name}\n    ${e.message.split("\n")[0]}`); } }
 const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 await page.goto(`${BASE}/login/`);
-await page.evaluate(() => { localStorage.clear(); localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" })); });
+await page.evaluate(() => { localStorage.clear(); localStorage.setItem("ts_palette", "classic"); localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" })); });
 await page.goto(`${BASE}/dashboard/`);
 await page.getByRole("button", { name: "Switch to simple colours" }).waitFor();
 console.log("Simple colours");
-await step("classic by default", async () => { assert.equal(await page.evaluate(() => document.documentElement.classList.contains("theme-simple")), false); });
+await step("Classic is kept when someone chose it", async () => { assert.equal(await page.evaluate(() => document.documentElement.classList.contains("theme-simple")), false); });
 await step("Simple colours button turns it on: white page", async () => {
   await page.getByRole("button", { name: "Switch to simple colours" }).click();
   assert.equal(await bg(), "rgb(255, 255, 255)");
@@ -32,6 +32,13 @@ await step("it is remembered after a reload", async () => {
 await step("Classic colours button switches back", async () => {
   await page.getByRole("button", { name: "Switch to classic colours" }).click();
   assert.notEqual(await bg(), "rgb(255, 255, 255)");
+});
+await step("a new visitor gets Simple colours on the landing page", async () => {
+  const fresh = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await fresh.goto(`${BASE}/`);
+  await fresh.waitForFunction(() => document.documentElement.classList.contains("theme-simple"));
+  assert.equal(await fresh.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(255, 255, 255)");
+  await fresh.close();
 });
 await step("no page errors", async () => assert.deepEqual(problems, []));
 await browser.close(); server.kill();
