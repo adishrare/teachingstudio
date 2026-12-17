@@ -9,7 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { BackButton } from "./BackButton";
 import { useEffect, useRef, useState } from "react";
 import { myAdminAccess } from "@/lib/admin";
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield, Library, LayoutGrid } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield, Library, LayoutGrid, Palette } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { useTheme } from "./ThemeProvider";
 import { nextTextSize, readTextSize, saveTextSize, TEXT_SIZES, type TextSizeId } from "@/lib/text-size";
@@ -69,7 +69,7 @@ export function AppShell({
   homeHref?: string;
   children: React.ReactNode;
 }) {
-  const { dark, toggleDark } = useTheme();
+  const { dark, toggleDark, simple, toggleSimple } = useTheme();
   const [textSize, setTextSize] = useState<TextSizeId>("normal");
   useEffect(() => setTextSize(readTextSize()), []);
   const cycleText = () => { const n = nextTextSize(textSize); saveTextSize(n); setTextSize(n); };
@@ -175,6 +175,9 @@ export function AppShell({
                   <button role="menuitem" type="button" onClick={() => { toggleDark(); setMenuOpen(false); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-mist dark:hover:bg-dark-bg">
                     {dark ? <Sun className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> : <Moon className="h-4 w-4 text-slate dark:text-sky" aria-hidden />} {dark ? "Light mode" : "Dark mode"}
                   </button>
+                  <button role="menuitem" type="button" aria-pressed={simple} onClick={() => { toggleSimple(); setMenuOpen(false); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-mist dark:hover:bg-dark-bg">
+                    <Palette className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> {simple ? "Classic colours" : "Simple colours"}
+                  </button>
                   {live && (
                     <>
                       <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); window.dispatchEvent(new Event(OPEN_PASSWORD)); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-mist dark:hover:bg-dark-bg">
@@ -226,6 +229,16 @@ export function AppShell({
               className="rounded-lg px-2 py-2 text-xs font-black text-muted hover:bg-mist dark:text-dark-text dark:hover:bg-dark-bg"
             >
               A<span className="text-base">A</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleSimple}
+              aria-pressed={simple}
+              aria-label={simple ? "Switch to classic colours" : "Switch to simple colours"}
+              title={simple ? "Classic colours" : "Simple colours"}
+              className={`rounded-lg p-2 hover:bg-mist dark:text-dark-text dark:hover:bg-dark-bg ${simple ? "text-ink" : "text-muted"}`}
+            >
+              <Palette className="h-4 w-4" />
             </button>
             <button
               type="button"

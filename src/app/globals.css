@@ -90,6 +90,35 @@
     letter-spacing: -0.02em;
   }
 
+  /* Simple theme (optional, chosen from the menu): white page, near-black text, colour only where it carries meaning.
+     Soft tinted badges use dark text. Pairings checked in tests/unit/simple-theme.test.ts (AA, 4.5 : 1 or better). */
+  html.theme-simple {
+    --color-linen: #F6F7F9;
+    --color-stone: #D9DDE3;
+    --color-sand: #D5DAE2;
+    --color-clay: #6B7280;
+    --color-cocoa: #111827;
+    --color-ink: #111827;
+    --color-slate: #1F2937;
+    --color-muted: #5B6472;
+    --color-white: #FFFFFF;
+    --color-mist: #F6F7F9;
+    --color-sage: #1E7A4C;
+    --color-deep-sage: #14532D;
+    --color-sky: #2557A7;
+    --color-peach: #FBE6C2;
+    --color-lavender: #6D5BB0;
+    --color-butter: #F9EAB8;
+    --color-rose: #B42318;
+    --color-sage-tint: #E3F4EA;
+    --color-sky-tint: #E4EEFB;
+    --color-peach-tint: #FDEBD3;
+    --color-lavender-tint: #EEE9FA;
+    --color-butter-tint: #FBF1C7;
+    --color-line: #E5E7EB;
+  }
+  html.theme-simple:not(.dark) body { background-color: #FFFFFF; }
+
   html.dark body {
     background-color: var(--color-dark-bg);
     color: var(--color-dark-text);
