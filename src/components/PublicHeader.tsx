@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, Moon, Sun, X } from "lucide-react";
+import { Menu, Moon, Palette, Sun, X } from "lucide-react";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { BackButton } from "./BackButton";
@@ -9,7 +9,7 @@ import { BrandLockup } from "./BrandMark";
 import { useTheme } from "./ThemeProvider";
 
 export function PublicHeader() {
-  const { dark, toggleDark } = useTheme();
+  const { dark, toggleDark, simple, toggleSimple } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   // Every public page except the front page carries a Back button.
   const onFrontPage = (usePathname() ?? "").replace(/\/+$/, "") === "";
@@ -30,6 +30,16 @@ export function PublicHeader() {
         </nav>
 
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={toggleSimple}
+            aria-pressed={simple}
+            aria-label={simple ? "Switch to classic colours" : "Switch to simple colours"}
+            title={simple ? "Classic colours" : "Simple colours"}
+            className={`rounded-lg p-2 hover:bg-mist dark:text-dark-text dark:hover:bg-dark-card ${simple ? "text-ink" : "text-muted"} ${onFrontPage ? "" : "hidden sm:inline-flex"}`}
+          >
+            <Palette className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={toggleDark}
