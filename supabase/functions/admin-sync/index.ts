@@ -81,7 +81,7 @@ export async function handler(req: Request): Promise<Response> {
     const body = (await req.json()) as { action?: string; id?: string };
 
     const load = async () => {
-      const r = await fetch(`${base}/rest/v1/admin_assignments?select=id,user_id,role,department,valid_from,created_at,profiles(email,full_name)&revoked_at=is.null&role=in.(institute_admin,dept_admin)&order=created_at`, { headers: h });
+      const r = await fetch(`${base}/rest/v1/admin_assignments?select=id,user_id,role,department,valid_from,created_at,profiles!admin_assignments_user_id_fkey(email,full_name)&revoked_at=is.null&role=in.(institute_admin,dept_admin)&order=created_at`, { headers: h });
       if (!r.ok) throw new Error("load");
       return (await r.json()) as (Assignment & { created_at: string; profiles: { email: string; full_name: string } | null })[];
     };
