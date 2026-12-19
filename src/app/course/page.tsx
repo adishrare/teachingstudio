@@ -495,7 +495,7 @@ function CourseWorkspaceInner() {
               </ul>
             </div>
           )}
-          <div className="mt-3 hidden border-t border-line pt-3 lg:block print:hidden"><Link href="/creative/" className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-white/60 dark:hover:bg-white" data-testid="side-creative"><Lightbulb aria-hidden className="h-4 w-4" /> Creative design</Link><Link href="/store/" className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-white/60 dark:hover:bg-white" data-testid="side-app-store"><LayoutGrid aria-hidden className="h-4 w-4" /> App Store</Link></div>
+          <div className="side-special mt-4 hidden lg:block print:hidden" data-testid="side-special"><Link href="/creative/" className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-white/60 dark:hover:bg-white" data-testid="side-creative"><Lightbulb aria-hidden className="h-4 w-4" /> Creative design</Link><Link href="/store/" className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-white/60 dark:hover:bg-white" data-testid="side-app-store"><LayoutGrid aria-hidden className="h-4 w-4" /> App Store</Link></div>
         </nav>
 
         {/* Main Course Panel */}

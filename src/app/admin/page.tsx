@@ -201,7 +201,7 @@ export default function AdminConsole() {
                 </ul>
               </div>
             ))}
-            <div className="border-t border-line pt-3"><Link href="/store/" className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold hover:bg-mist dark:hover:bg-dark-bg" data-testid="side-app-store"><LayoutGrid aria-hidden className="h-4 w-4 shrink-0" /> App Store</Link></div>
+            <div className="side-special"  data-testid="side-special"><Link href="/store/" className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold hover:bg-mist dark:hover:bg-dark-bg" data-testid="side-app-store"><LayoutGrid aria-hidden className="h-4 w-4 shrink-0" /> App Store</Link></div>
           </div>
         </nav>
         <div className="min-w-0 lg:col-span-9">
