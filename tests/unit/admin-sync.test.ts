@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRemove, parseSet, planChange, type Assignment } from "../../supabase/functions/admin-sync/index";
+import { canRemove, isBlockedAccount, parseSet, planChange, type Assignment } from "../../supabase/functions/admin-sync/index";
 
 const a = (id: string, user_id: string, role: string, department: string | null = null): Assignment => ({ id, user_id, role, department });
 describe("admin-sync", () => {
@@ -30,5 +30,17 @@ describe("admin-sync", () => {
   });
   it("keeps a department admin of another department when adding a second", () => {
     expect(planChange([a("1", "u", "dept_admin", "ECE")], "u", { email: "x", role: "dept_admin", department: "CSE" })).toEqual({ noop: false, revoke: [], insert: true });
+  });
+});
+
+describe("isBlockedAccount", () => {
+  it("blocks students and collaborators", () => {
+    expect(isBlockedAccount(true, "teacher", false)).toBe(true);
+    expect(isBlockedAccount(false, "student", false)).toBe(true);
+    expect(isBlockedAccount(false, "collaborator", false)).toBe(true);
+    expect(isBlockedAccount(false, "teacher", false)).toBe(false);
+  });
+  it("lets someone who already holds an admin appointment be moved between roles", () => {
+    expect(isBlockedAccount(true, "student", true)).toBe(false);
   });
 });
