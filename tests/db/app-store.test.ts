@@ -172,7 +172,7 @@ d("App Store (migration 076)", () => {
       await sql("set local role anon");
       const r = (await sql("select public.store_public_list() as r")).rows[0].r as R[];
       expect(r.find((a) => a.code === "circuit_lab")).toBeTruthy();
-      expect(Object.keys(r[0]).sort()).toEqual(["audience", "category", "code", "description", "icon", "name", "price", "tagline"]);
+      expect(Object.keys(r[0] as R).sort()).toEqual(["audience", "category", "code", "description", "icon", "name", "price", "tagline"]);
       await expect(sql("select public.store_list()")).rejects.toThrow();
       await expect(sql("select public.store_install('circuit_lab')")).rejects.toThrow();
     } finally { await sql("rollback"); }
