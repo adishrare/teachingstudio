@@ -40,6 +40,16 @@ await step("a new visitor gets Simple colours on the landing page", async () => 
   assert.equal(await fresh.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(255, 255, 255)");
   await fresh.close();
 });
+await step("no flash: the palette is right before the page is drawn, for new visitors and for someone who chose Classic", async () => {
+  for (const [saved, expectSimple] of [[null, true], ["classic", false]]) {
+    const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await pg.addInitScript((v) => { try { if (v) localStorage.setItem("ts_palette", v); else localStorage.removeItem("ts_palette"); } catch {} document.addEventListener("DOMContentLoaded", () => { window.__classAtParse = document.documentElement.className; }); }, saved);
+    await pg.goto(`${BASE}/`);
+    const atParse = await pg.evaluate(() => window.__classAtParse);
+    assert.equal(atParse.includes("theme-simple"), expectSimple, `class at parse time was "${atParse}" for ${saved ?? "a new visitor"}`);
+    await pg.close();
+  }
+});
 await step("no page errors", async () => assert.deepEqual(problems, []));
 await browser.close(); server.kill();
 if (failed) { console.log(`${failed} check(s) failed`); process.exit(1); }

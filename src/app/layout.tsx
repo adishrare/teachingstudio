@@ -77,7 +77,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable} ${notoDevanagari.variable} ${bookSerif.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`theme-simple ${inter.variable} ${jakarta.variable} ${notoDevanagari.variable} ${bookSerif.variable}`}>
+      <head>
+        {/* Runs before the first paint: the page starts in the Simple palette, and a saved choice (Classic, dark, text size) is applied at once, so nothing flashes. */}
+        <script src="/theme-init.js" />
+      </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
