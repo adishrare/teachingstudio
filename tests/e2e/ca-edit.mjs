@@ -43,6 +43,7 @@ await page.evaluate(() => {
   localStorage.setItem("ts_demo_session", JSON.stringify({ email: "t@institute.edu.in", fullName: "Dr. Pilot Faculty", role: "teacher" }));
 });
 await page.goto(`${BASE}/course/?id=course-ece-501`);
+await page.waitForFunction(() => !!localStorage.getItem("ts_workspace_state_v1"), null, { timeout: 15000 });
 // Make CO1 a BL2 outcome, so a BL4 question on it breaks AF-3.
 await page.evaluate(() => {
   const s = JSON.parse(localStorage.getItem("ts_workspace_state_v1"));
