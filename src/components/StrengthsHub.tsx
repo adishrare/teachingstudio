@@ -27,13 +27,14 @@ function satellites(n: number) {
 const pctX = (x: number) => `${(x / W) * 100}%`;
 const pctY = (y: number) => `${(y / H) * 100}%`;
 
-export function StrengthsHub({ hub, strengths }: { hub: string; strengths: Strength[] }) {
+/** `compact` keeps the vertical layout at every width, for use in a half-width column. */
+export function StrengthsHub({ hub, strengths, compact = false }: { hub: string; strengths: Strength[]; compact?: boolean }) {
   const pts = satellites(strengths.length);
 
   return (
     <>
       {/* Wide screens: radial */}
-      <div className="relative mx-auto hidden w-full max-w-[1040px] lg:block" style={{ aspectRatio: `${W} / ${H}` }}>
+      <div className={`relative mx-auto hidden w-full max-w-[1040px] ${compact ? "" : "lg:block"}`} style={{ aspectRatio: `${W} / ${H}` }}>
         <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
           {/* faint orbit through the satellites */}
           <circle cx={C.x} cy={C.y} r={ORBIT_R} fill="none" className="stroke-stone dark:stroke-dark-card" strokeWidth="1" />
@@ -82,7 +83,7 @@ export function StrengthsHub({ hub, strengths }: { hub: string; strengths: Stren
       </div>
 
       {/* Narrow screens: the hub on top, the strengths along a spine */}
-      <div className="lg:hidden">
+      <div className={compact ? "" : "lg:hidden"}>
         <div className="mx-auto flex h-40 w-40 flex-col items-center justify-center rounded-full bg-cocoa text-center text-linen ring-[10px] ring-sand/40 dark:bg-sand dark:text-cocoa">
           <span className="rounded-full bg-linen p-1.5">
             <BrandMark size={44} />

@@ -534,3 +534,8 @@
   border-radius: 1rem;
 }
 html.dark .side-panel-admin { background: #2F3C55; --color-white: #2F3C55; }
+
+/* The two special entries in a side panel (Creative design, App Store): a tinted block, set apart from the course sections. */
+.side-special { display: flex; flex-direction: column; gap: .125rem; border-radius: .875rem; padding: .375rem; border: 1px solid color-mix(in srgb, var(--color-sand) 85%, transparent); background: color-mix(in srgb, var(--color-sand) 40%, transparent); }
+.dark .side-special { background: color-mix(in srgb, var(--color-sand) 14%, transparent); border-color: color-mix(in srgb, var(--color-sand) 30%, transparent); }
+.side-panel-admin .side-special { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); }

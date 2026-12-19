@@ -163,38 +163,36 @@ export default function HomePage() {
           </figure>
         </section>
 
-        {/* The six highlighted strengths */}
+        {/* The six strengths on the left, what changes in the semester on the right: the whole offer at a glance */}
         <section id="strengths" aria-labelledby="highlights-heading" className="border-t border-stone dark:border-dark-card">
-          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
-            <h2 id="highlights-heading" className="max-w-2xl font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl">
-              Six things Wingfold Edu does for your college
-            </h2>
-            <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="home-highlights">
-              {highlights.map((h) => {
-                const Icon = HIGHLIGHT_ICONS[h.key] ?? Sparkles;
-                return (
-                  <li key={h.key} className="rounded-3xl border border-sand bg-linen p-6 dark:border-dark-card dark:bg-dark-card" data-testid={`highlight-${h.key}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cocoa text-linen dark:bg-sand dark:text-cocoa"><Icon aria-hidden className="h-6 w-6" /></span>
-                      {h.isNew && <span className="rounded-full bg-clay px-3 py-1 text-xs font-bold text-linen">New</span>}
-                    </div>
-                    <h3 className="mt-5 font-heading text-xl font-bold tracking-[-0.01em]">{h.title}</h3>
-                    <p className="mt-2 text-[15px] leading-7 text-muted dark:text-stone">{h.text}</p>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </section>
-
-        {/* The same strengths as a hub, with the rest of the semester around them */}
-        <section id="strengths-hub" className="border-t border-stone dark:border-dark-card">
-          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
-            <h2 className="max-w-xl font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl lg:mx-auto lg:text-center">
-              What changes in your semester
-            </h2>
-            <div className="mt-12">
-              <StrengthsHub hub={hub} strengths={strengths} />
+          <div className="mx-auto grid max-w-6xl gap-14 px-5 py-20 sm:px-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12 lg:py-24">
+            <div>
+              <h2 id="highlights-heading" className="max-w-xl font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl">
+                Six things Wingfold Edu does for your college
+              </h2>
+              <ul className="mt-10 grid gap-4 sm:grid-cols-2" data-testid="home-highlights">
+                {highlights.map((h) => {
+                  const Icon = HIGHLIGHT_ICONS[h.key] ?? Sparkles;
+                  const special = h.key === "apps" || h.key === "creative";
+                  return (
+                    <li key={h.key} data-testid={`highlight-${h.key}`} data-special={special ? "yes" : undefined}
+                      className={`rounded-3xl border p-5 ${special ? "border-clay/50 bg-sand/45 dark:border-sand/40 dark:bg-sand/10" : "border-sand bg-linen dark:border-dark-card dark:bg-dark-card"}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cocoa text-linen dark:bg-sand dark:text-cocoa"><Icon aria-hidden className="h-5 w-5" /></span>
+                        {h.isNew && <span className="rounded-full bg-clay px-3 py-1 text-xs font-bold text-linen">New</span>}
+                      </div>
+                      <h3 className="mt-4 font-heading text-lg font-bold tracking-[-0.01em]">{h.title}</h3>
+                      <p className="mt-1.5 text-[14.5px] leading-6 text-muted dark:text-stone">{h.text}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div id="strengths-hub" className="lg:border-l lg:border-stone lg:pl-12 dark:lg:border-dark-card">
+              <h2 className="font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl">What changes in your semester</h2>
+              <div className="mt-10">
+                <StrengthsHub hub={hub} strengths={strengths} compact />
+              </div>
             </div>
           </div>
         </section>
