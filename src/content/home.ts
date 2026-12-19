@@ -26,6 +26,15 @@ export const HOME_CONTENT = {
     point:
       "Each level of accreditation asks for evidence: outcome-tagged assessment, CO–PO attainment, course files. Wingfold Edu builds that evidence from everyday teaching, so a college climbs the benchmarks class by class instead of file by file.",
   },
+  // The six strengths shown first on the landing page. Keep each line to one or two sentences.
+  highlights: [
+    { key: "learning", title: "Personalised Learning", text: "Practice that follows each learner’s own gaps, outcome by outcome, with a mastery map the student can act on." },
+    { key: "assessment", title: "Intelligent Assessment", text: "Live QR-timed questions, tests and assignments, every mark tagged to a CO and Bloom’s level, with teacher-reviewed AI drafting." },
+    { key: "apps", title: "Simulation App Store", text: "A circuit lab, PhotonForge and more, running in the browser. Teachers switch an app on for their class." },
+    { key: "privacy", title: "Data Privacy", text: "No student personal data goes to any AI service. Records stay in your institute’s own database behind access rules." },
+    { key: "forum", title: "Forum Discussion", text: "A class channel and study groups for every course, moderated by the teacher, with reporting built in." },
+    { key: "creative", title: "Creative Idea Sharing", text: "Students share engineering ideas, form groups across departments and tag teachers as supervisors.", isNew: true },
+  ],
   // Shown as a hub with five satellites: keep each title short and each line to one sentence.
   hub: "Your semester, woven together",
   strengths: [
