@@ -71,13 +71,19 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const THEME_BOOT = `(function(){try{var d=document.documentElement,l=localStorage;if(l.getItem("ts_palette")==="classic")d.classList.remove("theme-simple");if(l.getItem("ts_theme")==="dark")d.classList.add("dark");var t=l.getItem("ts_text_size");if(t==="large")d.style.fontSize="115%";else if(t==="larger")d.style.fontSize="130%";}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable} ${notoDevanagari.variable} ${bookSerif.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`theme-simple ${inter.variable} ${jakarta.variable} ${notoDevanagari.variable} ${bookSerif.variable}`}>
+      <head>
+        {/* Runs before the first paint: the page starts in the Simple palette, and a saved choice (Classic, dark, text size) is applied at once, so nothing flashes. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+      </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
