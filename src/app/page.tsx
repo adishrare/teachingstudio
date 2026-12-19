@@ -9,6 +9,9 @@ import { BrandLockup } from "@/components/BrandMark";
 import { StrengthsHub } from "@/components/StrengthsHub";
 import { HOME_CONTENT } from "@/content/home";
 import { authErrorQuery } from "@/lib/auth-errors";
+import { BookOpenCheck, FlaskConical, Lightbulb, MessagesSquare, ShieldCheck, Sparkles, type LucideIcon } from "lucide-react";
+
+const HIGHLIGHT_ICONS: Record<string, LucideIcon> = { learning: Sparkles, assessment: BookOpenCheck, apps: FlaskConical, privacy: ShieldCheck, forum: MessagesSquare, creative: Lightbulb };
 
 /** The one visual: what a live assessment looks like on the classroom screen. */
 function LiveAssessmentScreen() {
@@ -79,7 +82,7 @@ export default function HomePage() {
     const q = authErrorQuery(window.location.href);
     if (q) router.replace(`/login/${q}`);
   }, [router]);
-  const { hero, nep, hub, strengths, flow, alignment, closing } = HOME_CONTENT;
+  const { hero, nep, hub, strengths, highlights, flow, alignment, closing } = HOME_CONTENT;
 
   return (
     <div className="flex min-h-screen flex-col bg-linen text-cocoa dark:bg-dark-bg dark:text-dark-text">
@@ -160,8 +163,32 @@ export default function HomePage() {
           </figure>
         </section>
 
-        {/* Strengths */}
-        <section id="strengths" className="border-t border-stone dark:border-dark-card">
+        {/* The six highlighted strengths */}
+        <section id="strengths" aria-labelledby="highlights-heading" className="border-t border-stone dark:border-dark-card">
+          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
+            <h2 id="highlights-heading" className="max-w-2xl font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl">
+              Six things Wingfold Edu does for your college
+            </h2>
+            <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="home-highlights">
+              {highlights.map((h) => {
+                const Icon = HIGHLIGHT_ICONS[h.key] ?? Sparkles;
+                return (
+                  <li key={h.key} className="rounded-3xl border border-sand bg-linen p-6 dark:border-dark-card dark:bg-dark-card" data-testid={`highlight-${h.key}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cocoa text-linen dark:bg-sand dark:text-cocoa"><Icon aria-hidden className="h-6 w-6" /></span>
+                      {h.isNew && <span className="rounded-full bg-clay px-3 py-1 text-xs font-bold text-linen">New</span>}
+                    </div>
+                    <h3 className="mt-5 font-heading text-xl font-bold tracking-[-0.01em]">{h.title}</h3>
+                    <p className="mt-2 text-[15px] leading-7 text-muted dark:text-stone">{h.text}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </section>
+
+        {/* The same strengths as a hub, with the rest of the semester around them */}
+        <section id="strengths-hub" className="border-t border-stone dark:border-dark-card">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
             <h2 className="max-w-xl font-heading text-3xl font-bold leading-tight tracking-[-0.02em] sm:text-4xl lg:mx-auto lg:text-center">
               What changes in your semester
