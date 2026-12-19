@@ -1,0 +1,2 @@
+/* Runs before first paint: applies a saved Classic palette, dark mode and text size so nothing flashes. */
+(function(){try{var d=document.documentElement,l=localStorage;if(l.getItem("ts_palette")==="classic")d.classList.remove("theme-simple");if(l.getItem("ts_theme")==="dark")d.classList.add("dark");var t=l.getItem("ts_text_size");if(t==="large")d.style.fontSize="115%";else if(t==="larger")d.style.fontSize="130%";}catch(e){}})();
