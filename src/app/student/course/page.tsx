@@ -126,7 +126,7 @@ function Workspace() {
         </p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
-          <nav aria-label="Course sections" className="min-w-0 print:hidden lg:sticky lg:top-24 lg:col-span-3 lg:self-start">
+          <nav aria-label="Course sections" className="side-panel min-w-0 print:hidden lg:sticky lg:top-24 lg:col-span-3 lg:self-start">
             {/* Phones: every section in one row that scrolls sideways, so the work area starts at once. */}
             <ul className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:hidden">
               {ALL.map((sec) => (

@@ -186,7 +186,7 @@ export default function AdminConsole() {
               </li>
             ))}
           </ul>
-          <div className={`${card} hidden space-y-4 p-3 lg:block`}>
+          <div className="side-panel-admin hidden space-y-4 p-3 lg:block" data-testid="admin-side-panel">
             {["Department", "Administration"].map((g) => (
               <div key={g}>
                 <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{g}</p>
