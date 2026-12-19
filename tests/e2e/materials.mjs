@@ -170,7 +170,7 @@ if (SHOTS) await page.screenshot({ path: `${SHOTS}/materials.png`, fullPage: tru
 
 await step("SM-13: the lesson plan shows the topic's materials", async () => {
   await openSection(page, "Lesson plan");
-  await page.getByText(/2 materials/).first().waitFor();
+  await page.getByText(/2 items/).first().waitFor();
 });
 
 await step("materials survive a reload, with their files", async () => {
