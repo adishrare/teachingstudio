@@ -127,6 +127,7 @@ function TheoryLessonPlan({ course, state, onUpdateState }: { course: Course; st
           <thead className="bg-mist text-[11px] font-semibold text-muted dark:bg-dark-bg">
             <tr>
               <th className={`${cell} w-[30%]`}>Topic</th>
+              <th className={cell}>Study material</th>
               <th className={cell}>Lecture</th>
               <th className={cell}>Expected</th>
               <th className={cell}>Actual (from Attendance)</th>
@@ -137,7 +138,7 @@ function TheoryLessonPlan({ course, state, onUpdateState }: { course: Course; st
           {plan.length === 0 ? (
             <tbody>
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                <td colSpan={7} className="px-3 py-6 text-center text-muted">
                   Add or upload your Syllabus first to generate the Lesson Plan.
                 </td>
               </tr>
@@ -159,12 +160,20 @@ function TheoryLessonPlan({ course, state, onUpdateState }: { course: Course; st
                             <p className="font-bold text-ink dark:text-dark-text">{t.title}</p>
                             <p className="mt-0.5 text-[11px] text-muted">
                               {t.moduleName} · {Math.max(1, t.lectureHours)} h
-                              {materialCounts[t.id] ? ` · ${materialCounts[t.id]} material${materialCounts[t.id] === 1 ? "" : "s"}` : ""}
                             </p>
                             <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${st.cls}`}>
                               {st.label}
                               {p.taughtHours ? ` · ${p.taughtHours} h taught` : ""}
                             </span>
+                          </td>
+                        )}
+                        {ri === 0 && (
+                          <td rowSpan={span} className={`${cell} border-r border-line whitespace-nowrap align-top`} data-testid={`material-${t.id}`}>
+                            {materialCounts[t.id] ? (
+                              <span className="font-semibold text-deep-sage">Available<span className="block text-[10px] font-normal text-muted">{materialCounts[t.id]} item{materialCounts[t.id] === 1 ? "" : "s"}</span></span>
+                            ) : (
+                              <span className="text-muted">Not available</span>
+                            )}
                           </td>
                         )}
                         <td className={`${cell} whitespace-nowrap`}>

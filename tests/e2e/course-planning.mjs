@@ -114,7 +114,7 @@ await step("a student is edited and another removed (two-step confirmation)", as
   assert.deepEqual(s.students.filter((x) => x.courseId === COURSE).map((x) => x.name), ["Aarav Kumar Sen", "Priya Chatterjee"]);
 });
 
-await step("attendance: only topics with study material can be chosen; 'All present' sits above each class", async () => {
+await step("attendance: any lesson-plan topic can be chosen and shows whether study material is available; 'All present' sits above each class", async () => {
   await openSection(page, "Attendance");
   const add = async (date, topics) => {
     await page.getByLabel("Class date").fill(date);
@@ -124,7 +124,10 @@ await step("attendance: only topics with study material can be chosen; 'All pres
     await page.getByRole("button", { name: "Add Class Column" }).click();
   };
   await page.locator("summary", { hasText: "Topics taught" }).click();
-  assert.equal(await page.getByRole("checkbox", { name: /FIR filter design/ }).count(), 0, "a topic without material is not offered");
+  const fir = page.getByRole("checkbox", { name: /FIR filter design/ });
+  assert.equal(await fir.count(), 1, "a topic without material is offered too");
+  assert.ok(await page.getByText("Study material not available").first().isVisible(), "and says the material is not available");
+  assert.ok(await page.getByText("Study material available").first().isVisible(), "a topic with material says it is available");
   await page.locator("summary", { hasText: "Topics taught" }).click();
   await add("2026-07-20", ["Sampling theorem"]); // Mon 11:00, 1 h
   await add("2026-07-21", ["Sampling theorem"]); // Tue 13:00, 2 h → 3 of 3 done
