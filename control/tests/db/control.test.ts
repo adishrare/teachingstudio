@@ -48,7 +48,7 @@ d("Wingfold Control", () => {
   afterAll(async () => { await drop?.(); });
 
   it("lets staff read but not write tables, and shows nothing to outsiders", async () => {
-    expect((await as(view, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(7);
+    expect((await as(view, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(6);
     expect((await as(stranger, () => sql("select count(*)::int n from public.plans"))).rows[0].n).toBe(0);
     await expect(as(owner, () => sql("insert into public.customers (kind, name) values ('person', 'x')"))).rejects.toThrow(/permission denied/);
     await expect(as(owner, () => sql("update public.plans set name = 'x'"))).rejects.toThrow(/permission denied/);
@@ -88,7 +88,7 @@ d("Wingfold Control", () => {
     const day = (n: number) => new Date(today.getTime() + n * 864e5).toISOString().slice(0, 10);
 
     // none yet
-    expect(await call(owner, "customer_entitlements", [cid])).toMatchObject({ entitled: true, status: "free", fallback: true });
+    expect(await call(owner, "customer_entitlements", [cid])).toMatchObject({ entitled: false, status: "none" });
 
     const created = await call(fin, "cmd_subscription_save", sub({ starts: day(-5), ends: day(25), lim: { students_max: 150 }, feat: { collaborations: true } }));
     const e1 = await call(view, "customer_entitlements", [cid]);
@@ -97,9 +97,9 @@ d("Wingfold Control", () => {
     // ended 3 days ago, 7 days of grace: still entitled, marked grace
     await call(fin, "cmd_subscription_save", [created.id, cid, pro, "active", "play_store", day(-40), day(-3), 7, {}, {}, null, false, "token-1", ""]);
     expect(await call(view, "customer_entitlements", [cid])).toMatchObject({ entitled: true, status: "grace" });
-    // ended 10 days ago: expired, so the customer drops to the permanent Free plan on its own
+    // ended 10 days ago: expired, and there is no permanent Free plan any more, so the customer has no plan until they subscribe
     await call(fin, "cmd_subscription_save", [created.id, cid, pro, "active", "play_store", day(-40), day(-10), 7, {}, {}, null, false, "token-1", ""]);
-    expect(await call(view, "customer_entitlements", [cid])).toMatchObject({ entitled: true, status: "free", fallback: true, plan: { code: "free" } });
+    expect(await call(view, "customer_entitlements", [cid])).toMatchObject({ entitled: false, status: "none" });
     // renewed, but customer suspended: nothing allowed
     await call(fin, "cmd_subscription_save", [created.id, cid, pro, "active", "play_store", day(-1), day(30), 7, {}, {}, null, false, "token-1", ""]);
     await call(dev, "cmd_customer_save", person(cid, "Asha Rao", "asha@x.com", "suspended"));
@@ -118,6 +118,26 @@ d("Wingfold Control", () => {
     expect(await call(view, "entitlements_for_email", ["stranger@elsewhere.test"])).toBeNull();
     await call(sup, "cmd_account_link", [cid, "asha.work@heritage.test", "teacher", "personal Pro"]);
     expect(await call(view, "entitlements_for_email", ["asha.work@heritage.test"])).toMatchObject({ name: "Asha Rao" });
+  });
+
+  it("has no permanent Free plan, and only Founding and Promoted can be given by hand", async () => {
+    expect((await sql("select count(*)::int as n from public.plans where code = 'free'")).rows[0].n).toBe(0);
+    const cid = (await sql("select id from public.customers where email = 'asha@x.com'")).rows[0].id;
+    const args = (plan: string, status: string, channel: string) => [null, cid, plan, status, channel, null, null, 7, {}, {}, null, false, null, ""];
+    const basic = await planId("basic"), promoted = await planId("promoted"), founding = await planId("founding"), trialPlan = await planId("free_trial");
+    await expect(call(fin, "cmd_subscription_save", args(basic, "active", "manual"))).rejects.toThrow(/Only the Founding and Promoted/);
+    await expect(call(fin, "cmd_subscription_save", args(trialPlan, "active", "manual"))).rejects.toThrow(/Only the Founding and Promoted/);
+    expect(await call(fin, "cmd_subscription_save", args(basic, "active", "razorpay"))).toMatchObject({ ok: true });
+    expect(await call(fin, "cmd_subscription_save", args(basic, "trial", "manual"))).toMatchObject({ ok: true });
+    expect(await call(fin, "cmd_subscription_save", args(promoted, "active", "manual"))).toMatchObject({ ok: true });
+    expect(await call(fin, "cmd_subscription_save", args(founding, "active", "manual"))).toMatchObject({ ok: true });
+  });
+
+  it("opens a real 30-day trial on a teacher's first sign-in", async () => {
+    const r = await sql("select public.edu_check('new.teacher@x.com', 'New Teacher', true) as r");
+    expect(r.rows[0].r).toMatchObject({ known: true, entitled: true, status: "trial", plan: { code: "free_trial" } });
+    const sub = (await sql("select s.ends_on - s.starts_on as days, s.grace_days from public.subscriptions s join public.customers c on c.id = s.customer_id where c.email = 'new.teacher@x.com'")).rows[0];
+    expect(sub).toMatchObject({ days: 30, grace_days: 0 });
   });
 
   it("keeps the payment ledger append-only and safe to repeat", async () => {
