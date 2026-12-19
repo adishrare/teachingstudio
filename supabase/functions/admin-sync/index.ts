@@ -67,6 +67,12 @@ async function controlOwner(token: string): Promise<string | null> {
   return rows[0]?.role === "owner" ? (j.email ?? "owner") : null;
 }
 
+/** A student or collaborator account cannot be appointed, unless the person already holds an admin appointment (then they are staff already, and may be moved between admin roles). */
+export function isBlockedAccount(hasStudentRow: boolean, profileRole: string | undefined, alreadyAdmin: boolean): boolean {
+  if (alreadyAdmin) return false;
+  return hasStudentRow || profileRole === "student" || profileRole === "collaborator";
+}
+
 export async function handler(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -113,7 +119,8 @@ export async function handler(req: Request): Promise<Response> {
       let prof = ((await (await fetch(`${base}/rest/v1/profiles?select=id,role&email=eq.${encodeURIComponent(r.email)}`, { headers: h })).json()) as { id?: string; role?: string }[])[0];
       if (prof?.id) {
         const st = (await (await fetch(`${base}/rest/v1/students?select=id&limit=1&user_id=eq.${prof.id}`, { headers: h })).json()) as unknown[];
-        if ((Array.isArray(st) && st.length) || prof.role === "student" || prof.role === "collaborator") return json({ ok: false, error: "not_staff", message: "That address belongs to a student or collaborator account. Use a staff address." }, 409);
+        const held = (await (await fetch(`${base}/rest/v1/admin_assignments?select=id&limit=1&revoked_at=is.null&user_id=eq.${prof.id}`, { headers: h })).json()) as unknown[];
+        if (isBlockedAccount(Array.isArray(st) && st.length > 0, prof.role, Array.isArray(held) && held.length > 0)) return json({ ok: false, error: "not_staff", message: "That address belongs to a student or collaborator account. Use a staff address." }, 409);
       } else {
         const g = (await (await fetch(`${base}/rest/v1/role_grants?select=role&email=eq.${encodeURIComponent(r.email)}`, { headers: h })).json()) as { role?: string }[];
         if (!g[0]) await fetch(`${base}/rest/v1/role_grants`, { method: "POST", headers: { ...h, Prefer: "return=minimal" }, body: JSON.stringify({ email: r.email, role: "teacher" }) });
