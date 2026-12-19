@@ -165,4 +165,16 @@ d("App Store (migration 076)", () => {
     await expect(sql("insert into public.store_apps (code, name, route) values ('Bad Code', 'Bad', '/ok/')")).rejects.toThrow();
     await expect(sql("insert into public.store_apps (code, name, route, price_inr) values ('neg', 'Neg', '/ok/', -5)")).rejects.toThrow();
   });
+  it("a visitor who is not signed in can see the shop window, and nothing else", async () => {
+    await sql("update public.store_apps set active = true where code = 'adv_sim'");
+    await sql("begin");
+    try {
+      await sql("set local role anon");
+      const r = (await sql("select public.store_public_list() as r")).rows[0].r as R[];
+      expect(r.find((a) => a.code === "circuit_lab")).toBeTruthy();
+      expect(Object.keys(r[0] as R).sort()).toEqual(["audience", "category", "code", "description", "icon", "name", "price", "tagline"]);
+      await expect(sql("select public.store_list()")).rejects.toThrow();
+      await expect(sql("select public.store_install('circuit_lab')")).rejects.toThrow();
+    } finally { await sql("rollback"); }
+  });
 });

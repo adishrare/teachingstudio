@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
+  LayoutGrid,
   Download,
   Plus,
   Upload,
@@ -493,6 +494,7 @@ function CourseWorkspaceInner() {
               </ul>
             </div>
           )}
+          <div className="mt-3 hidden border-t border-line pt-3 lg:block print:hidden"><Link href="/store/" className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-white/60 dark:hover:bg-white" data-testid="side-app-store"><LayoutGrid aria-hidden className="h-4 w-4" /> App Store</Link></div>
         </nav>
 
         {/* Main Course Panel */}

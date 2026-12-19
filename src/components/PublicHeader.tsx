@@ -27,6 +27,7 @@ export function PublicHeader() {
         <nav aria-label="Primary" className="hidden items-center gap-6 text-sm font-medium text-ink dark:text-dark-text md:flex">
           <a href="/#strengths" className="hover:text-clay transition-colors">Strengths</a>
           <a href="/#accreditation" className="hover:text-clay transition-colors">Accreditation</a>
+          <Link href="/store/" className="hover:text-clay transition-colors">App Store</Link>
         </nav>
 
         <div className="flex items-center gap-2.5">
@@ -79,6 +80,7 @@ export function PublicHeader() {
           <div className="flex flex-col gap-3 text-sm font-medium">
             <a href="/#strengths" onClick={() => setMenuOpen(false)}>Strengths</a>
             <a href="/#accreditation" onClick={() => setMenuOpen(false)}>Accreditation</a>
+            <Link href="/store/" onClick={() => setMenuOpen(false)}>App Store</Link>
             <Link href="/help/" onClick={() => setMenuOpen(false)}>Help &amp; User Guide</Link>
           </div>
         </nav>
