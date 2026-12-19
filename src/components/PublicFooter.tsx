@@ -9,6 +9,7 @@ export function PublicFooter() {
           <p className="mt-1 text-xs">Where teaching takes flight</p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-xs font-medium">
+          <Link href="/store/" className="hover:text-cocoa dark:hover:text-linen">App Store</Link>
           <Link href="/help/" className="hover:text-cocoa dark:hover:text-linen">Help</Link>
           <Link href="/privacy/" className="hover:text-cocoa dark:hover:text-linen">Privacy notice</Link>
           <Link href="/privacy/#grievance" className="hover:text-cocoa dark:hover:text-linen">Grievance contact</Link>

@@ -7,7 +7,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight, LayoutGrid } from "lucide-react";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { StudentShell } from "@/components/student/StudentShell";
 import { useStudentCourse } from "@/components/student/useStudentCourse";
@@ -185,6 +185,7 @@ function Workspace() {
                 );
               })}
             </ul>
+          <div className="mt-3 border-t border-line pt-3 print:hidden"><Link href="/store/" className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-white/60 dark:hover:bg-white" data-testid="side-app-store"><LayoutGrid aria-hidden className="h-4 w-4" /> App Store</Link></div>
           </nav>
 
           <section key={`${course.id}-${active}`} className="min-w-0 rounded-2xl border border-line bg-white p-4 dark:bg-dark-card sm:p-8 lg:col-span-9">
