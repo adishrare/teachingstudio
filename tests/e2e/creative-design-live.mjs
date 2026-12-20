@@ -72,7 +72,7 @@ async function newPage(who) {
     const proj = db.projects.find((x) => x.id === a.p_id);
     switch (fn) {
       case "creative_who": return send({ ok: true, role: me.type, name: me.name, department: me.department, pendingRequests: db.projects.reduce((n, x) => n + (["lead", "supervisor"].includes(roleOf(x, me.id)) ? x.members.filter((m) => m.status === "requested").length : 0), 0) });
-      case "creative_teachers": return send({ ok: true, teachers: [{ id: PEOPLE.dr.id, name: "Dr. Mandal", department: "ECE" }] });
+      case "creative_teachers": return send({ ok: true, teachers: [{ id: PEOPLE.dr.id, name: "Dr. Mandal", department: "ECE", teachesMe: me.type === "student" }] });
       case "creative_list": return send({ ok: true, projects: db.projects.filter((x) => (a.p_scope === "mine" ? roleOf(x, me.id) : !roleOf(x, me.id) && x.visibility === "institute")).map((x) => rowOf(x, me.id)) });
       case "creative_save": {
         if (a.p_sponsor_type === "industry" && !a.p_sponsor_name.trim()) return send({ ok: false, error: "sponsor_name" });
@@ -134,6 +134,7 @@ await step("the idea is shared with parts, a sponsor and a tagged teacher", asyn
   await riya.getByTestId("cd-sponsor-name").fill("Acme Solar Ltd");
   await riya.getByTestId("needs-add").click();
   await riya.getByPlaceholder("Servo motor").fill("Servo motor");
+  assert.match(await riya.getByTestId("cd-teachers").locator("legend").first().innerText(), /Your teachers/); // the teacher who teaches Riya is listed first, in a group of their own
   await riya.getByTestId("cd-teachers").getByLabel("Dr. Mandal").check();
   await riya.getByTestId("cd-save").click();
   await riya.getByTestId("cd-heading").waitFor();
