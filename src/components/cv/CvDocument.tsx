@@ -5,6 +5,8 @@
  * publications and the rest of the profile).
  * Four colour schemes, all shades of the Wingfold Edu palette. No Wingfold Edu header and no watermark.
  */
+import type { FdpRecord } from "@/lib/fdp";
+import { fdpCvLine } from "@/lib/teaching-profile";
 import { computeTotalExperienceYears } from "@/lib/profile-cv";
 import type { Course, TeacherProfile } from "@/lib/store";
 
@@ -113,7 +115,9 @@ function Bullets({ list }: { list: string[] }) {
 
 const Pipe = () => <span className="cvt-pipe">|</span>;
 
-export function CvDocument({ profile: p, courses, id, theme }: { profile: TeacherProfile; courses: Course[]; id?: string; theme?: string }) {
+export function CvDocument({ profile: p, courses, id, theme, fdps }: { profile: TeacherProfile; courses: Course[]; id?: string; theme?: string; fdps?: FdpRecord[] }) {
+  // FDPs recorded in the Teaching profile go into "Conferences & FDPs" by themselves, newest first, after the lines typed there.
+  const conferenceLines = [...lines(p.conferencesFdps), ...[...(fdps ?? [])].sort((a, b) => b.startDate.localeCompare(a.startDate)).map(fdpCvLine)];
   const years = computeTotalExperienceYears(p.employmentHistory);
   const jobs = [...p.employmentHistory].filter((j) => j.institute).sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""));
   const pubs = [...p.publications].sort((a, b) => b.year - a.year);
@@ -318,7 +322,7 @@ export function CvDocument({ profile: p, courses, id, theme }: { profile: Teache
             ["Online Courses", p.designedOnlineCourses ? lines(p.onlineCoursesDetails) : []],
             ["Awards & Certificates", lines(p.awardsAndHonours)],
             ["Invited Talks", lines(p.invitedTalks)],
-            ["Conferences & FDPs", lines(p.conferencesFdps)],
+            ["Conferences & FDPs", conferenceLines],
             ["Reviewer & Editorial Roles", lines(p.reviewerEditorialRoles)],
           ] as [string, string[]][]
         )
