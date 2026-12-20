@@ -43,6 +43,11 @@ await step("the dashboard has a Teaching profile panel beside the academic years
   await page.goto(`${BASE}/dashboard/`);
   const panel = page.getByTestId("teaching-profile-panel");
   await panel.waitFor();
+  assert.equal(await panel.getByRole("link").count(), 0); // the category is a closed button until pressed
+  const group = panel.getByTestId("tp-group-fdp");
+  assert.equal(await group.getAttribute("aria-expanded"), "false");
+  await group.click();
+  assert.equal(await group.getAttribute("aria-expanded"), "true");
   for (const n of ["Participation", "Speaker", "Organized"]) assert.ok(await panel.getByRole("link", { name: new RegExp(n) }).isVisible(), n);
   const years = await page.getByRole("heading", { name: "Academic Years" }).boundingBox();
   const box = await panel.boundingBox();
