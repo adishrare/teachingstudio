@@ -50,7 +50,6 @@ import { MaterialsPanel } from "@/components/course/MaterialsPanel";
 import { PerformancePanel } from "@/components/course/PerformancePanel";
 import { LectureNotesPanel } from "@/components/course/LectureNotesPanel";
 import { MasteryPanel } from "@/components/course/MasteryPanel";
-import { FdpPanel } from "@/components/course/FdpPanel";
 import { StudentRoster } from "@/components/course/StudentRoster";
 import { CourseOverview } from "@/components/course/CourseOverview";
 import { HelpInbox } from "@/components/course/HelpInbox";
@@ -113,15 +112,6 @@ const SIDE_TREE: SideNode[] = [
     ],
   },
   { id: "collaborators", label: "Collaborations", ready: true },
-  {
-    group: "fdp",
-    label: "FDP",
-    items: [
-      { id: "fdp-participation", label: "Participation", phoneLabel: "FDP: Participation", ready: true },
-      { id: "fdp-speaker", label: "Speaker", phoneLabel: "FDP: Speaker", ready: true },
-      { id: "fdp-organized", label: "Organized", phoneLabel: "FDP: Organized", ready: true },
-    ],
-  },
   { id: "forum", label: "Forum discussion", ready: true },
   { id: "help", label: "Help requests", ready: true },
 ];
@@ -818,10 +808,6 @@ function CourseWorkspaceInner() {
           {activeSection === "performance" && <PerformancePanel course={course} state={state} onUpdateState={updateState} />}
 
           {activeSection === "collaborators" && <CollaboratorsPanel course={course} />}
-
-          {activeSection === "fdp-participation" && <FdpPanel kind="participation" />}
-          {activeSection === "fdp-speaker" && <FdpPanel kind="speaker" />}
-          {activeSection === "fdp-organized" && <FdpPanel kind="organized" />}
 
           {activeSection === "help" && <><StudentRequests course={course} /><HelpInbox course={course} /></>}
           {activeSection === "forum" && (

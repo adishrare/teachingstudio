@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, Calendar, Copy, Lock, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { TeachingProfilePanel } from "@/components/teacher/TeachingProfilePanel";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
 import { canTeach, getCurrentUser, loadWorkspace, persistWorkspace, takeNextPath, useWorkspaceHolder } from "@/lib/workspace";
@@ -434,7 +435,8 @@ export default function DashboardPage() {
 
       {/* Academic Years & Semesters bar (3.4 & 3.5) */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <section className="rounded-2xl bg-white p-5 dark:bg-dark-card lg:col-span-4 space-y-4">
+        <div className="space-y-6 lg:col-span-4">
+        <section className="rounded-2xl bg-white p-5 dark:bg-dark-card space-y-4">
           <div className="flex items-center justify-between">
             <h1 className="text-base font-black">Academic Years</h1>
             <button
@@ -701,6 +703,8 @@ export default function DashboardPage() {
             )}
           </div>
         </section>
+        <TeachingProfilePanel />
+        </div>
 
         {/* Courses in selected semester (3.6) */}
         <section className="rounded-2xl bg-white p-5 dark:bg-dark-card lg:col-span-8">
