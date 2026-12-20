@@ -63,6 +63,7 @@ async function newPage(who) {
     if (p === "/rest/v1/profiles") return send({ email: me.email, full_name: me.name, role: me.type });
     if (p === "/rest/v1/students") return send(me.type === "student" ? [{ name: me.name, institute_roll_no: "R1", university_roll_no: "U1" }] : []);
     if (p === "/rest/v1/courses") return send([{ id: COURSE, name: "Analog Circuit", code: "ECE 2101", section: "B" }]);
+    if (p === "/functions/v1/my-credits") return send(who === "dr" ? { known: true, plan: "Basic", balance: { total: 240, monthly: 140, monthlyAllowance: 300, signup: 100, purchased: 0 }, usedThisMonth: 160, actions: [{ action: "syllabus_ai", credits: 30, times: 1 }, { action: "questions_ai", credits: 130, times: 2 }], recent: [{ at: "2026-12-20T10:00:00Z", action: "questions_ai", credits: 60, kind: "spend" }] } : { known: false });
     if (!p.startsWith("/rest/v1/rpc/")) return send([]);
     const fn = p.slice("/rest/v1/rpc/".length);
     const a = req.postDataJSON() ?? {};
@@ -214,6 +215,21 @@ await step("the teacher's My students list shows both, marking who is outside th
   assert.match(text, /Riya Sen[\s\S]*In your class/); assert.match(text, /Arun Das[\s\S]*Added by a group/);
   assert.match(text, /Gesture glove/);
 });
+await step("a teacher sees AI credits at the top right, and the page shows what they were used for", async () => {
+  await dr.goto(`${BASE}/teaching-profile/`);
+  await dr.locator('[data-testid="credits-chip"]:visible').waitFor();
+  assert.match(await dr.locator('[data-testid="credits-chip"]:visible').innerText(), /240/);
+  await dr.locator('[data-testid="credits-chip"]:visible').click();
+  await dr.getByTestId("credits-summary").waitFor();
+  const t = await dr.locator("main, body").first().innerText();
+  assert.match(t, /Question set with AI/); assert.match(t, /160/);
+});
+await step("someone with no credits account sees no chip", async () => {
+  await riya.goto(`${BASE}/credits/`);
+  await riya.getByTestId("credits-none").waitFor();
+  assert.equal(await riya.locator('[data-testid="credits-chip"]:visible').count(), 0);
+});
+
 const late = await newPage("late"); all.push(late);
 await step("if the site's database was not updated, the page says so plainly", async () => {
   await late.goto(`${BASE}/creative/`);

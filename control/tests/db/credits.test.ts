@@ -138,4 +138,15 @@ d("Wingfold Control credits", () => {
     const stranger = (await sql("insert into auth.users (email) values ('x@nowhere.test') returning id")).rows[0].id;
     await expect(staff(stranger, "cmd_credit_overview", [])).rejects.toThrow();
   });
+
+  it("gives a signed-in person only their own credits, and only through the Edu service call", async () => {
+    await edu("edu_check", ["mine@college.test", "Mine", true]);
+    await edu("edu_spend", ["mine@college.test", 30, "syllabus_ai", "req-mine-1"]);
+    const r = await edu("edu_my_credits", ["Mine@college.test", 10]);
+    expect(r).toMatchObject({ known: true, usedThisMonth: 30, balance: { total: 70 } });
+    expect(r.actions).toEqual([{ action: "syllabus_ai", credits: 30, times: 1 }]);
+    expect(r.recent.map((x: { kind: string }) => x.kind)).toContain("spend");
+    expect(await edu("edu_my_credits", ["nobody@nowhere.test", 10])).toEqual({ known: false });
+    await expect(withRole("authenticated", owner, () => sql("select public.edu_my_credits('mine@college.test')"))).rejects.toThrow(/permission denied/);
+  });
 });
