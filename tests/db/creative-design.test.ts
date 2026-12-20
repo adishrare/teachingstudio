@@ -77,7 +77,9 @@ d("Creative Design (migration 079)", () => {
     expect((await save(S1, { sponsor: "other" })).error).toBe("sponsor");
     expect((await save(S1, { title: "ab" })).error).toBe("title");
     expect((await save(S1, {}, [S2])).error).toBe("bad_teacher");
-    expect((await rpc(T, "creative_save", [null, "Teacher idea", "", "", "", "", "self", "", "private", null, []])).error).toBe("students_only");
+    const tIdea = await rpc(T, "creative_save", [null, "Teacher idea", "", "", "", "", "self", "", "private", null, []]); // teachers may start projects too (migration 080)
+    expect(tIdea.ok).toBe(true);
+    expect((await rpc(T, "creative_delete", [tIdea.id])).ok).toBe(true);
     const ok = await save(S1, { title: "Smart gate", sponsor: "industry", sponsorName: "Acme Ltd", visibility: "private" }, [T, T2]);
     expect(ok.ok).toBe(true);
     const g = await rpc(S1, "creative_get", [ok.id]);
@@ -143,6 +145,56 @@ d("Creative Design (migration 079)", () => {
     expect((await rpc(S1, "creative_set_status", [P, "bogus"])).error).toBe("status");
     expect((await rpc(S1, "creative_delete", [P])).ok).toBe(true);
     expect((await rpc(S1, "creative_get", [P])).error).toBe("not_found");
+  });
+
+  it("a teacher starts a project and adds students of their own classes; students then add others; they appear only in the project and the teacher's Creative list", async () => {
+    const ay = (await sql("insert into public.academic_years (teacher_id, label) values ($1, '2026-2027') returning id", [T])).rows[0].id;
+    const sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, $2, 'Odd', '2026-07-15') returning id", [ay, T])).rows[0].id;
+    const course = (await sql("insert into public.courses (semester_id, teacher_id, name, code, semester_number, year_of_study) values ($1, $2, 'EM', 'EC501', 5, 3) returning id", [sem, T])).rows[0].id;
+    const st1 = (await sql("select id from public.students where user_id = $1", [S1])).rows[0].id;
+    await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2)", [course, st1]);
+
+    const made = await rpc(T, "creative_save", [null, "Gesture glove", "Control a robot arm", "", "Robotics", "ECE", "institute", "", "institute", 4, []]);
+    expect(made.ok).toBe(true);
+    const Q = made.id as string;
+    const g = await rpc(T, "creative_get", [Q]);
+    expect(g.project.owner).toBe(true); expect(g.me.role).toBe("supervisor"); expect(g.supervisors.map((x: R) => x.name)).toEqual(["Dr T"]);
+
+    // The teacher sees only students of their own classes
+    const found = (await rpc(T, "creative_student_search", [Q, ""])).students as R[];
+    expect(found.map((x) => x.name)).toEqual(["Stu One"]);
+    expect(found[0]!.classes).toBe("EC501"); expect(found[0]!.label).toBe("R1");
+    expect((await rpc(T, "creative_add_students", [Q, [S2]])).error).toBe("not_your_class");
+    expect((await rpc(T2, "creative_add_students", [Q, [S1]])).error).toBe("not_allowed");
+    expect((await rpc(T, "creative_add_students", [Q, [T2]])).error).toBe("bad_student");
+    expect((await rpc(T, "creative_add_students", [Q, [S1]])).ok).toBe(true);
+    expect(((await rpc(S1, "creative_list", ["mine"])).projects as R[]).map((x) => x.title)).toContain("Gesture glove");
+
+    // A student member adds a student from anywhere; the search needs two letters and leaves out people already in
+    expect((await rpc(S1, "creative_student_search", [Q, "s"])).students).toEqual([]);
+    const names = ((await rpc(S1, "creative_student_search", [Q, "stu"])).students as R[]).map((x) => x.name);
+    expect(names).toEqual(["Stu Four", "Stu Three", "Stu Two"]);
+    expect((await rpc(S1, "creative_add_students", [Q, [S2]])).ok).toBe(true);
+    expect((await rpc(S3, "creative_add_students", [Q, [S4]])).error).toBe("not_allowed");
+
+    // The teacher's separate list: both students, and which one is not in their class
+    const mine = (await rpc(T, "creative_my_students")).students as R[];
+    expect(mine.map((x) => `${x.name}:${x.inMyClass}`)).toEqual(["Stu One:true", "Stu Two:false"]);
+    expect(mine[1]!.projects.map((x: R) => x.title)).toEqual(["Gesture glove"]);
+    expect((await rpc(S1, "creative_my_students")).error).toBe("teachers_only");
+    // ...and the class list of the teacher is untouched
+    expect(Number((await sql("select count(*) from public.course_enrollments where course_id = $1", [course])).rows[0].count)).toBe(1);
+
+    // Owner rules: only the teacher who started it edits or deletes it, and cannot leave
+    expect((await rpc(S1, "creative_save", [Q, "Hacked", "", "", "", "", "self", "", "institute", null, []])).error).toBe("not_allowed");
+    expect((await rpc(S1, "creative_delete", [Q])).error).toBe("not_allowed");
+    expect((await rpc(T, "creative_leave", [Q])).error).toBe("lead_cannot_leave");
+    expect((await rpc(T, "creative_supervise", [Q, false])).error).toBe("lead_cannot_leave");
+    expect((await rpc(S2, "creative_leave", [Q])).ok).toBe(true);
+    const edited = await rpc(T, "creative_save", [Q, "Gesture glove v2", "", "", "Robotics", "ECE", "self", "", "institute", 4, [T2]]);
+    expect(edited.ok).toBe(true);
+    expect((await rpc(T, "creative_get", [Q])).supervisors.map((x: R) => x.name)).toEqual(["Dr T", "Dr T2"]); // the owner stays a supervisor
+    expect((await rpc(T, "creative_delete", [Q])).ok).toBe(true);
   });
 
   it("the tables are closed to direct reads and writes", async () => {

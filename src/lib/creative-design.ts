@@ -11,7 +11,7 @@ export interface TeacherOption { id: string; name: string; department: string }
 export interface ProjectRow {
   id: string; title: string; summary: string; description: string; field: string; department: string;
   sponsorType: Sponsor; sponsorName: string; visibility: "private" | "institute"; status: ProjectStatus; months: number | null;
-  createdAt: string; updatedAt: string; createdBy: string; myRole: MyRole; memberCount: number; supervisors: string[];
+  createdAt: string; updatedAt: string; createdBy: string; owner: boolean; myRole: MyRole; memberCount: number; supervisors: string[];
 }
 export interface Member { userId: string; name: string; role: "lead" | "member"; status: "joined" | "requested"; department: string; message: string }
 export interface Supervisor { userId: string; name: string; department: string }
@@ -52,8 +52,8 @@ const MESSAGES: Record<string, string> = {
   title: "Give the project a title of at least 3 letters.", sponsor: "Choose who sponsors the project.", sponsor_name: "Name the company that sponsors it.",
   visibility: "Choose who can see the project.", too_many_teachers: "A project can have at most 8 supervisors.", bad_teacher: "Only teachers can be tagged.",
   too_many_projects: "You already have 20 projects going. Close one first.", not_found: "That project is not available to you.", not_open: "This project is not open to new people.",
-  already: "You are already part of this project.", full: "The group is full (12 members).", lead_cannot_leave: "The group lead cannot leave. Close or delete the project instead.",
-  status: "That status is not valid.", empty: "Write something first.", too_many: "That is more than the limit.",
+  already: "You are already part of this project.", full: "The group is full (12 members).", lead_cannot_leave: "The person who started the project cannot leave it. Close or delete the project instead.",
+  status: "That status is not valid.", not_your_class: "Teachers can add only students of their own classes.", bad_student: "Only students can be added.", empty: "Write something first.", too_many: "That is more than the limit.",
 };
 export const creativeMessage = (code: string) => MESSAGES[code] ?? "That did not work. Please try again.";
 
@@ -111,3 +111,14 @@ export const leaveProject = (id: string) => act("creative_leave", { p_id: id });
 export const setProjectStatus = (id: string, status: ProjectStatus) => act("creative_set_status", { p_id: id, p_status: status });
 export const addNote = (id: string, body: string) => act("creative_note_add", { p_id: id, p_body: body });
 export const deleteProject = (id: string) => act("creative_delete", { p_id: id });
+
+export interface StudentHit { userId: string; name: string; label: string; classes: string }
+export interface MyStudent { userId: string; name: string; label: string; department: string; inMyClass: boolean; projects: { id: string; title: string }[] }
+export async function searchStudents(id: string, q: string): Promise<StudentHit[]> {
+  return (await rpc<Ok & { students: StudentHit[] }>("creative_student_search", { p_id: id, p_q: q }))?.students ?? [];
+}
+export const addStudents = (id: string, students: string[]) => act("creative_add_students", { p_id: id, p_students: students });
+export async function loadMyStudents(): Promise<MyStudent[] | null> {
+  const r = await rpc<Ok & { students: MyStudent[] }>("creative_my_students");
+  return r?.ok ? r.students : null;
+}
