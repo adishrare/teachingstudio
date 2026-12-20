@@ -7,8 +7,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CreativeShell, btn, field, primary } from "@/components/creative/CreativeShell";
 import { NeedsEditor } from "@/components/creative/NeedsEditor";
 import {
-  STATUSES, addNote, deleteProject, joinProject, leaveProject, loadProject, respondToRequest, roleText, saveNeeds, setProjectStatus, sponsorText, statusText, superviseProject,
-  type Need, type ProjectStatus, type ProjectView, type Who,
+  STATUSES, addNote, addStudents, deleteProject, searchStudents, joinProject, leaveProject, loadProject, respondToRequest, roleText, saveNeeds, setProjectStatus, sponsorText, statusText, superviseProject,
+  type Need, type ProjectStatus, type ProjectView, type StudentHit, type Who,
 } from "@/lib/creative-design";
 
 type Tab = "overview" | "members" | "needs" | "updates";
@@ -29,6 +29,9 @@ function Detail({ who }: { who: Who }) {
   const [note, setNote] = useState("");
   const [dept, setDept] = useState(who.department);
   const [ask, setAsk] = useState("");
+  const [find, setFind] = useState("");
+  const [hits, setHits] = useState<StudentHit[] | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
   const load = useCallback(async () => {
     const r = await loadProject(id);
     setV(r);
@@ -40,11 +43,12 @@ function Detail({ who }: { who: Who }) {
     try { await fn(); await load(); if (ok) setMsg(ok); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
     setBusy("");
   };
+  const search = async (q: string) => { setFind(q); setHits(await searchStudents(id, q)); };
   if (v === undefined) return <p className="text-sm text-muted">Loading…</p>;
   if (v === null) return <p className="rounded-xl border border-line bg-white p-4 text-sm dark:bg-dark-card" data-testid="creative-missing">This project is not available to you. It may be private, or it may have been deleted. <Link href="/creative/" className="font-bold underline">Back to Creative Design</Link></p>;
   const { project: p, me } = v;
   const student = who.role === "student";
-  const lead = me.role === "lead";
+  const owner = p.owner;
   const requests = v.members.filter((m) => m.status === "requested");
   const joined = v.members.filter((m) => m.status === "joined");
   const arranged = needs.filter((n) => n.status === "arranged").length;
@@ -90,10 +94,10 @@ function Detail({ who }: { who: Who }) {
             </label>
           )}
           <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-            {lead && <Link href={`/creative/new/?id=${id}`} className={btn}>Edit project</Link>}
-            {lead && <button type="button" className={btn} disabled={!!busy} data-testid="cd-delete"
+            {owner && <Link href={`/creative/new/?id=${id}`} className={btn}>Edit project</Link>}
+            {owner && <button type="button" className={btn} disabled={!!busy} data-testid="cd-delete"
               onClick={() => { if (window.confirm("Delete this project for everyone? This cannot be undone.")) void run("delete", async () => { await deleteProject(id); router.push("/creative/"); }); }}>Delete project</button>}
-            {(me.role === "member" || me.role === "supervisor" || me.role === "requested") && (
+            {!owner && (me.role === "member" || me.role === "supervisor" || me.role === "requested") && (
               <button type="button" className={btn} disabled={!!busy} data-testid="cd-leave"
                 onClick={() => void run("leave", async () => { await leaveProject(id); router.push("/creative/"); })}>{me.role === "supervisor" ? "Step down as supervisor" : me.role === "requested" ? "Withdraw my request" : "Leave this group"}</button>
             )}
@@ -138,6 +142,34 @@ function Detail({ who }: { who: Who }) {
               ))}
             </ul>
           </div>
+          {me.participant && (
+            <div className="space-y-3 rounded-2xl border border-line bg-white p-5 dark:bg-dark-card" data-testid="cd-add">
+              <h2 className="text-lg font-black">Add students</h2>
+              <p className="text-sm text-muted">
+                {me.type === "teacher"
+                  ? "Choose from the students of your own classes. They join the group at once and are not added to your class lists: they appear only here and under My students in Creative design."
+                  : "Search any student by name. They join the group at once, can leave whenever they like, and their supervisors see them under Creative design."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <input value={find} onChange={(e) => void search(e.target.value)} placeholder={me.type === "teacher" ? "Search your students, or show all" : "Type at least 2 letters of a name"} aria-label="Find a student" className={`${field} max-w-sm`} data-testid="cd-add-search" />
+                {me.type === "teacher" && <button type="button" className={btn} onClick={() => void search("")} data-testid="cd-add-all">Show my students</button>}
+              </div>
+              {hits !== null && (hits.length === 0 ? <p className="text-sm text-muted">No student to add for that search.</p> : (
+                <ul className="max-h-64 divide-y divide-line overflow-auto rounded-xl border border-line" data-testid="cd-add-results">
+                  {hits.map((h) => (
+                    <li key={h.userId}><label className="flex items-center gap-3 px-3 py-2 text-sm">
+                      <input type="checkbox" checked={chosen.includes(h.userId)} onChange={() => setChosen((c) => (c.includes(h.userId) ? c.filter((x) => x !== h.userId) : [...c, h.userId]))} />
+                      <span className="font-semibold">{h.name}</span><span className="text-muted">…{h.label}</span>{h.classes && <span className="text-xs text-muted">{h.classes}</span>}
+                    </label></li>
+                  ))}
+                </ul>
+              ))}
+              <button type="button" className={primary} disabled={!!busy || chosen.length === 0} data-testid="cd-add-go"
+                onClick={() => void run("add", async () => { await addStudents(id, chosen); setChosen([]); setHits(null); setFind(""); }, "The students are added to the group.")}>
+                Add {chosen.length || ""} {chosen.length === 1 ? "student" : "students"}
+              </button>
+            </div>
+          )}
           {me.manager && requests.length > 0 && (
             <div className="rounded-2xl border border-sand bg-white p-5 dark:bg-dark-card" data-testid="cd-requests">
               <h2 className="text-lg font-black">Requests to join ({requests.length})</h2>

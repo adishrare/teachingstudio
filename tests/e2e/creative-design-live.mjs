@@ -30,13 +30,14 @@ const PEOPLE = {
   riya: { id: "22222222-2222-4222-8222-222222222222", email: "riya@institute.edu.in", name: "Riya Sen", type: "student", department: "ECE" },
   arun: { id: "44444444-4444-4444-8444-444444444444", email: "arun@institute.edu.in", name: "Arun Das", type: "student", department: "CSE" },
   dr: { id: "55555555-5555-4555-8555-555555555555", email: "dr@institute.edu.in", name: "Dr. Mandal", type: "teacher", department: "ECE" },
+  late: { id: "66666666-6666-4666-8666-666666666666", email: "late@institute.edu.in", name: "Dr. Late", type: "teacher", department: "ECE" }, // the site's database has not been updated for this feature
 };
 const COURSE = "33333333-3333-4333-8333-333333333333";
 // The database, in memory.
 const db = { projects: [], needs: {}, last: null };
 const roleOf = (p, uid) => (p.members.find((m) => m.userId === uid && m.role === "lead") ? "lead" : p.sups.includes(uid) ? "supervisor" : p.members.find((m) => m.userId === uid && m.status === "joined") ? "member" : p.members.find((m) => m.userId === uid) ? "requested" : null);
 const rowOf = (p, uid) => ({ id: p.id, title: p.title, summary: p.summary, description: p.description, field: p.field, department: p.department, sponsorType: p.sponsorType, sponsorName: p.sponsorName,
-  visibility: p.visibility, status: p.status, months: p.months, createdAt: "2026-12-20T00:00:00Z", updatedAt: "2026-12-20T00:00:00Z", createdBy: "Riya Sen", myRole: roleOf(p, uid),
+  visibility: p.visibility, status: p.status, months: p.months, createdAt: "2026-12-20T00:00:00Z", updatedAt: "2026-12-20T00:00:00Z", createdBy: p.ownerName, owner: p.ownerId === uid, myRole: roleOf(p, uid),
   memberCount: p.members.filter((m) => m.status === "joined").length, supervisors: p.sups.map((s) => Object.values(PEOPLE).find((x) => x.id === s).name) });
 
 async function newPage(who) {
@@ -66,6 +67,7 @@ async function newPage(who) {
     const fn = p.slice("/rest/v1/rpc/".length);
     const a = req.postDataJSON() ?? {};
     if (!fn.startsWith("creative_")) return send(null);
+    if (who === "late") return send({ message: "Could not find the function public.creative_who" }, 404);
     page.calls.push({ fn, a });
     const proj = db.projects.find((x) => x.id === a.p_id);
     switch (fn) {
@@ -74,8 +76,9 @@ async function newPage(who) {
       case "creative_list": return send({ ok: true, projects: db.projects.filter((x) => (a.p_scope === "mine" ? roleOf(x, me.id) : !roleOf(x, me.id) && x.visibility === "institute")).map((x) => rowOf(x, me.id)) });
       case "creative_save": {
         if (a.p_sponsor_type === "industry" && !a.p_sponsor_name.trim()) return send({ ok: false, error: "sponsor_name" });
-        const x = { id: `proj-${db.projects.length + 1}`, title: a.p_title, summary: a.p_summary, description: a.p_description, field: a.p_field, department: a.p_department, sponsorType: a.p_sponsor_type,
-          sponsorName: a.p_sponsor_name, visibility: a.p_visibility, status: "open", months: a.p_months, sups: a.p_teachers, members: [{ userId: me.id, name: me.name, role: "lead", status: "joined", department: a.p_department, message: "" }] };
+        const teacher = me.type === "teacher";
+        const x = { ownerId: me.id, ownerName: me.name, id: `proj-${db.projects.length + 1}`, title: a.p_title, summary: a.p_summary, description: a.p_description, field: a.p_field, department: a.p_department, sponsorType: a.p_sponsor_type,
+          sponsorName: a.p_sponsor_name, visibility: a.p_visibility, status: "open", months: a.p_months, sups: teacher ? [me.id, ...a.p_teachers] : a.p_teachers, members: teacher ? [] : [{ userId: me.id, name: me.name, role: "lead", status: "joined", department: a.p_department, message: "" }] };
         db.projects.push(x); return send({ ok: true, id: x.id });
       }
       case "creative_needs_save": db.needs[a.p_id] = a.p_needs; return send({ ok: true });
@@ -85,6 +88,16 @@ async function newPage(who) {
         return send({ ok: true, project: rowOf(proj, me.id), me: { role: r, participant: !!r && r !== "requested", manager: mgr, type: me.type },
           members: proj.members.filter((m) => m.status === "joined" || mgr), supervisors: proj.sups.map((s) => ({ userId: s, name: Object.values(PEOPLE).find((x) => x.id === s).name, department: "ECE" })),
           needs: db.needs[a.p_id] ?? [], notes: [] });
+      }
+      case "creative_student_search": {
+        const pool = me.type === "teacher" ? [PEOPLE.riya] : [PEOPLE.riya, PEOPLE.arun].filter((x) => x.id !== me.id && x.name.toLowerCase().includes(String(a.p_q).toLowerCase()));
+        return send({ ok: true, students: (me.type === "student" && String(a.p_q).length < 2 ? [] : pool).filter((x) => !proj.members.some((m) => m.userId === x.id && m.status === "joined")).map((x) => ({ userId: x.id, name: x.name, label: x.id === PEOPLE.riya.id ? "0412" : "0777", classes: me.type === "teacher" ? "ECE 2101" : "" })) });
+      }
+      case "creative_add_students": for (const id of a.p_students) { const x = Object.values(PEOPLE).find((q) => q.id === id); proj.members.push({ userId: id, name: x.name, role: "member", status: "joined", department: x.department, message: `Added by ${me.name}` }); } return send({ ok: true });
+      case "creative_my_students": {
+        const seen = new Map();
+        for (const x of db.projects.filter((q) => q.sups.includes(me.id))) for (const m of x.members.filter((q) => q.status === "joined")) { const e = seen.get(m.userId) ?? { userId: m.userId, name: m.name, label: m.userId === PEOPLE.riya.id ? "0412" : "0777", department: m.department, inMyClass: m.userId === PEOPLE.riya.id, projects: [] }; e.projects.push({ id: x.id, title: x.title }); seen.set(m.userId, e); }
+        return send({ ok: true, students: [...seen.values()] });
       }
       case "creative_join": proj.members.push({ userId: me.id, name: me.name, role: "member", status: "requested", department: a.p_department, message: a.p_message }); return send({ ok: true });
       case "creative_respond": { const m = proj.members.find((x) => x.userId === a.p_user); if (a.p_accept) m.status = "joined"; else proj.members.splice(proj.members.indexOf(m), 1); return send({ ok: true }); }
@@ -165,7 +178,46 @@ await step("the tagged teacher finds the project under Creative design and is it
   const card = dr.getByTestId("creative-card");
   await card.waitFor();
   assert.match(await card.innerText(), /Supervisor/);
-  assert.equal(await dr.getByTestId("creative-new").count(), 0); // teachers do not share ideas, they supervise
+  assert.match(await dr.getByTestId("creative-new").innerText(), /Create design/); // teachers can start projects too
+});
+await step("a teacher creates a project and adds students from their classes", async () => {
+  await dr.getByTestId("creative-new").click();
+  await dr.getByTestId("cd-title").fill("Gesture glove");
+  await dr.getByTestId("cd-save").click();
+  await dr.getByTestId("cd-add").waitFor(); // lands on the group tab with the add panel
+  await dr.getByTestId("cd-add-all").click();
+  assert.match(await dr.getByTestId("cd-add-results").innerText(), /Riya Sen/);
+  assert.match(await dr.getByTestId("cd-add-results").innerText(), /ECE 2101/);
+  await dr.getByTestId("cd-add-results").getByLabel(/Riya Sen/).check();
+  await dr.getByTestId("cd-add-go").click();
+  await dr.getByTestId("cd-member-list").getByText("Riya Sen").waitFor();
+  assert.deepEqual(dr.calls.find((c) => c.fn === "creative_save").a.p_teachers, []);
+});
+await step("a student member adds another student who is not in the teacher's class", async () => {
+  await riya.goto(`${BASE}/creative/`);
+  await riya.getByTestId("creative-card").filter({ hasText: "Gesture glove" }).getByRole("link").click();
+  await riya.getByTestId("cd-tab-members").click();
+  await riya.getByTestId("cd-add-search").fill("a");
+  await riya.getByText("No student to add").waitFor();
+  await riya.getByTestId("cd-add-search").fill("Arun");
+  await riya.getByTestId("cd-add-results").getByLabel(/Arun Das/).check();
+  await riya.getByTestId("cd-add-go").click();
+  await riya.getByTestId("cd-member-list").getByText("Arun Das").waitFor();
+});
+await step("the teacher's My students list shows both, marking who is outside the class", async () => {
+  await dr.goto(`${BASE}/creative/`);
+  await dr.getByTestId("creative-tab-students").click();
+  const list = dr.getByTestId("creative-students");
+  await list.waitFor();
+  const text = await list.innerText();
+  assert.match(text, /Riya Sen[\s\S]*In your class/); assert.match(text, /Arun Das[\s\S]*Added by a group/);
+  assert.match(text, /Gesture glove/);
+});
+const late = await newPage("late"); all.push(late);
+await step("if the site's database was not updated, the page says so plainly", async () => {
+  await late.goto(`${BASE}/creative/`);
+  await late.getByTestId("creative-not-ready").waitFor();
+  assert.match(await late.getByTestId("creative-not-ready").innerText(), /not switched on/);
 });
 await step("no security-policy violations or page errors", async () => assert.deepEqual(all.flatMap((p) => p.problems), []));
 await browser.close(); server.kill();

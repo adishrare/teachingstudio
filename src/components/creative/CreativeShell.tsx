@@ -44,9 +44,13 @@ export function CreativeShell({ title, back, children }: { title: string; back?:
         </div>
       </header>
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
-        {!online || !who ? (
+        {!online ? (
           <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted dark:bg-dark-card" data-testid="creative-offline">
             Creative Design needs the online system. Sign in on the live site with your institute account to share ideas and join groups.
+          </p>
+        ) : !who ? (
+          <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted dark:bg-dark-card" data-testid="creative-not-ready">
+            Creative Design is not switched on for this site yet: its database update has not been applied. Please ask the administrator to apply it, then reload this page.
           </p>
         ) : children({ user, who, online })}
       </main>
