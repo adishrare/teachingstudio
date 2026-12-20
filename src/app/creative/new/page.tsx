@@ -42,9 +42,10 @@ function Form({ who }: { who: Who }) {
   const byDept = useMemo(() => {
     const n = find.trim().toLowerCase();
     const groups = new Map<string, TeacherOption[]>();
+    // The teachers who teach this student come first, in a group of their own; everyone else follows by department.
     for (const t of teachers) {
       if (n && !`${t.name} ${t.department}`.toLowerCase().includes(n) && !picked.includes(t.id)) continue;
-      const k = t.department || "Department not set";
+      const k = t.teachesMe ? "Your teachers: they teach you this semester" : t.department || "Department not set";
       groups.set(k, [...(groups.get(k) ?? []), t]);
     }
     return [...groups.entries()];

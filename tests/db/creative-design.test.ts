@@ -197,6 +197,22 @@ d("Creative Design (migration 079)", () => {
     expect((await rpc(T, "creative_delete", [Q])).ok).toBe(true);
   });
 
+  it("the supervisor list puts the teachers who teach the student first, and counts admins who teach", async () => {
+    const IA = await signUp("ia2@i.edu", "Inst Admin");
+    await sql("update public.profiles set role = 'institute_admin', department = 'ECE' where id = $1", [IA]);
+    // S1 is enrolled with T (set up in the test above); S2 is with nobody. Courses of T2 enrol S2.
+    const ay = (await sql("select id from public.academic_years limit 1")).rows[0].id;
+    const sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, $2, 'Even', '2027-01-15') returning id", [ay, T2])).rows[0].id;
+    const course2 = (await sql("insert into public.courses (semester_id, teacher_id, name, code, semester_number, year_of_study) values ($1, $2, 'DSP', 'EC601', 6, 3) returning id", [sem, T2])).rows[0].id;
+    await sql("insert into public.course_enrollments (course_id, student_id) select $1, id from public.students where user_id = $2", [course2, S2]);
+    const as1 = (await rpc(S1, "creative_teachers")).teachers as R[];
+    expect(as1.map((x) => `${x.name}:${x.teachesMe}`)).toEqual(["Dr T:true", "Dr T2:false", "Inst Admin:false"]);
+    const as2 = (await rpc(S2, "creative_teachers")).teachers as R[];
+    expect(as2.map((x) => `${x.name}:${x.teachesMe}`)).toEqual(["Dr T2:true", "Dr T:false", "Inst Admin:false"]);
+    expect((await rpc(IA, "creative_who")).role).toBe("teacher");
+    expect((await rpc(S3, "creative_teachers")).teachers.every((x: R) => x.teachesMe === false)).toBe(true);
+  });
+
   it("the tables are closed to direct reads and writes", async () => {
     await expect(as(S1, async () => sql("select * from public.creative_projects"))).rejects.toThrow(/permission denied/);
     await expect(as(S1, async () => sql("insert into public.creative_notes (project_id, user_id, body) values (gen_random_uuid(), $1, 'x')", [S1]))).rejects.toThrow(/permission denied/);

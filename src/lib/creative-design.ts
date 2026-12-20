@@ -7,7 +7,7 @@ export type NeedKind = "component" | "equipment" | "instrument" | "software" | "
 export type MyRole = "lead" | "member" | "requested" | "supervisor" | null;
 
 export interface Who { role: "student" | "teacher"; name: string; department: string; pendingRequests: number }
-export interface TeacherOption { id: string; name: string; department: string }
+export interface TeacherOption { id: string; name: string; department: string; teachesMe?: boolean }
 export interface ProjectRow {
   id: string; title: string; summary: string; description: string; field: string; department: string;
   sponsorType: Sponsor; sponsorName: string; visibility: "private" | "institute"; status: ProjectStatus; months: number | null;
