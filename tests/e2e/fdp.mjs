@@ -6,7 +6,6 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { openSection } from "./sidebar.mjs";
 
 const PORT = 4199;
 const BASE = `http://localhost:${PORT}`;
@@ -33,18 +32,27 @@ await page.evaluate(() => {
 await page.goto(`${BASE}/dashboard/`);
 await page.waitForTimeout(800);
 const COURSE = await page.evaluate(() => JSON.parse(localStorage.getItem("ts_workspace_state_v1")).courses[0].id);
-await page.goto(`${BASE}/course/?id=${COURSE}`);
 
-await step("the side panel has an FDP group with Participation, Speaker and Organized", async () => {
+await step("FDP is not under a subject any more", async () => {
+  await page.goto(`${BASE}/course/?id=${COURSE}`);
   await page.getByRole("navigation", { name: "Course sections" }).waitFor();
-  await page.getByRole("navigation", { name: "Course sections" }).getByRole("button", { name: /^FDP/ }).first().click();
-  for (const n of ["Participation", "Speaker", "Organized"]) {
-    assert.ok(await page.getByRole("navigation", { name: "Course sections" }).getByRole("button", { name: n, exact: true }).first().isVisible(), n);
-  }
+  assert.equal(await page.getByRole("navigation", { name: "Course sections" }).getByRole("button", { name: /FDP/ }).count(), 0);
+});
+
+await step("the dashboard has a Teaching profile panel beside the academic years, with the three FDP entries", async () => {
+  await page.goto(`${BASE}/dashboard/`);
+  const panel = page.getByTestId("teaching-profile-panel");
+  await panel.waitFor();
+  for (const n of ["Participation", "Speaker", "Organized"]) assert.ok(await panel.getByRole("link", { name: new RegExp(n) }).isVisible(), n);
+  const years = await page.getByRole("heading", { name: "Academic Years" }).boundingBox();
+  const box = await panel.boundingBox();
+  assert.ok(box.y > years.y && Math.abs(box.x - years.x) < 30, "it sits in the left column under the academic years");
+  await page.getByTestId("tp-fdp-participation").click();
+  await page.waitForURL(/teaching-profile/);
+  await page.getByRole("heading", { name: "Participation" }).waitFor();
 });
 
 await step("Participation: adding without a certificate lists what is missing", async () => {
-  await openSection(page, "Participation");
   await page.getByRole("button", { name: /Add an FDP/i }).click();
   await page.getByLabel("Name of the FDP").fill("AICTE ATAL FDP on Machine Learning");
   await page.getByRole("button", { name: /^Save/ }).click();
@@ -68,11 +76,11 @@ await step("Participation: a record with dates and a certificate is saved and li
 });
 
 await step("Speaker and Organized each start empty and keep their own records", async () => {
-  await openSection(page, "Speaker");
+  await page.getByTestId("attr-fdp-speaker").click();
   assert.equal(await page.getByText("AICTE ATAL FDP on Machine Learning").count(), 0);
-  await openSection(page, "Organized");
+  await page.getByTestId("attr-fdp-organized").click();
   assert.equal(await page.getByText("AICTE ATAL FDP on Machine Learning").count(), 0);
-  await openSection(page, "Participation");
+  await page.getByTestId("attr-fdp-participation").click();
   await page.getByText("AICTE ATAL FDP on Machine Learning").first().waitFor();
 });
 

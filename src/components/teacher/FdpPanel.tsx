@@ -3,7 +3,7 @@
 /**
  * Faculty Development Programmes (FDP): the teacher's own record of FDPs they took part in (Participation), were
  * invited to speak at (Speaker) or organised (Organized), each with its details and the certificate. The records
- * belong to the teacher, so the same list shows in every course.
+ * belong to the teacher alone, not to any course or semester: they live under Teaching profile on the dashboard.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText, Pencil, Plus, Trash2, Upload } from "lucide-react";
@@ -13,7 +13,7 @@ import {
   deleteFdp, listFdps, openCertificate, saveFdp, totalDays, validateFdp,
   type FdpInput, type FdpKind, type FdpMode, type FdpRecord,
 } from "@/lib/fdp";
-import { dangerQuietBtn, inputCls, primaryBtn, quietBtn, secondaryBtn, sectionTitle } from "./ui";
+import { dangerQuietBtn, inputCls, primaryBtn, quietBtn, secondaryBtn, sectionTitle } from "@/components/course/ui";
 
 const label = "mb-1 block text-xs font-bold";
 const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
