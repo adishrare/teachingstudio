@@ -19,6 +19,7 @@ import { AppLock } from "./security/AppLock";
 import { MfaGuard } from "./security/MfaGuard";
 import { AccessGuard } from "./AccessGuard";
 import { clearSessionAndCache } from "@/lib/store";
+import { CreditsChip } from "@/components/CreditsChip";
 import { loadDepartmentSettings } from "@/lib/department-settings";
 import { retrySave, signOut, useSaveStatus, useUnsavedChangesGuard } from "@/lib/workspace";
 
@@ -132,6 +133,7 @@ export function AppShell({
 
           {/* Phones: the bell and one menu; everything else is inside it. */}
           <div className="flex shrink-0 items-center gap-1 sm:hidden">
+            {!guest && <CreditsChip compact />}
             {student && !guest && <NotificationBell />}
             <div ref={menuRef} className="relative">
               <button
@@ -221,6 +223,7 @@ export function AppShell({
                 </button>
               )}
             </span>
+            {!guest && <CreditsChip />}
             <button
               type="button"
               onClick={cycleText}
