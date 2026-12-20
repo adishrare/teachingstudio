@@ -120,4 +120,22 @@ d("Wingfold Control credits", () => {
     expect((await withRole("authenticated", viewer, () => sql("select count(*)::int n from public.credit_ledger"))).rows[0].n).toBeGreaterThan(0);
     await expect(staff(viewer, "cmd_credit_grant", [(await sql("select id from public.customers limit 1")).rows[0].id, 5, "purchased", "x", null])).rejects.toThrow(/not allowed/);
   });
+
+  it("shows credits offered and used by kind of user, to staff only", async () => {
+    const t = await edu("edu_check", ["ov.teacher@college.test", "Ov Teacher", true]);
+    expect(t.known).toBe(true);
+    await edu("edu_spend", ["ov.teacher@college.test", 30, "syllabus_ai", "req-ov-1"]);
+    const ov = await staff(viewer, "cmd_credit_overview", []);
+    const g = Object.fromEntries(ov.groups.map((x: { group: string }) => [x.group, x]));
+    expect(Object.keys(g)).toEqual(["teachers", "students", "promoted", "institutes", "other"]);
+    const all = ov.groups.reduce((a: number, x: { used: number }) => a + x.used, 0);
+    expect(all).toBeGreaterThanOrEqual(30);
+    for (const x of ov.groups) expect(x.left).toBe(Math.max(0, x.offered - x.used));
+    const u = await staff(viewer, "cmd_credit_usage", [null, 50]);
+    expect(u.actions.find((a: { action: string }) => a.action === "syllabus_ai").credits).toBeGreaterThanOrEqual(30);
+    expect(u.recent[0]).toHaveProperty("email");
+    await expect(withRole("anon", null, () => sql("select public.cmd_credit_overview()"))).rejects.toThrow(/permission denied/);
+    const stranger = (await sql("insert into auth.users (email) values ('x@nowhere.test') returning id")).rows[0].id;
+    await expect(staff(stranger, "cmd_credit_overview", [])).rejects.toThrow();
+  });
 });

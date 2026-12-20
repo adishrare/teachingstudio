@@ -38,6 +38,8 @@ export const api = {
   promotedRemove: (customer: string) => cmd("cmd_promoted_remove", { p_customer: customer }),
   promotedList: () => cmd<PromotedRow[]>("promoted_list", {}),
   dashboard: () => cmd<Dashboard>("dashboard_stats", {}),
+  creditOverview: () => cmd<CreditOverview>("cmd_credit_overview", {}),
+  creditUsage: (group: string | null, limit = 100) => cmd<CreditUsage>("cmd_credit_usage", { p_group: group, p_limit: limit }),
   claimInvite: () => cmd<{ ok: boolean; role: string | null }>("claim_staff_invite", {}),
 };
 
@@ -60,4 +62,11 @@ export interface Dashboard {
   inGrace: number;
   pendingPayments: number;
   revenueThisMonth: { currency: string; channel: string; net_minor: number }[];
+}
+
+export type CreditGroup = "teachers" | "students" | "promoted" | "institutes" | "other";
+export interface CreditOverview { groups: { group: CreditGroup; customers: number; offered: number; used: number; left: number }[]; periodStart: string }
+export interface CreditUsage {
+  actions: { action: string; credits: number; calls: number }[];
+  recent: { at: string; customer: string; email: string | null; group: CreditGroup; action: string | null; credits: number; kind: "spend" | "refund" }[];
 }
