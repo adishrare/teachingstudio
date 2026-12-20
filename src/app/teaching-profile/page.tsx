@@ -1,6 +1,6 @@
 "use client";
 
-/** Teaching profile: the teacher's continuing career record (FDP now; invited lectures and projects later). Not tied to any semester or subject. */
+/** Teaching profile: the teacher's continuing career record (FDPs, conferences, patents, books, awards, talks, consultancy, administration; the CV reads from it). Not tied to any semester or subject. */
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,6 +8,7 @@ import { ArrowLeft, ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { FdpPanel } from "@/components/teacher/FdpPanel";
+import { ProfileTextPanel } from "@/components/teacher/ProfileTextPanel";
 import { ATTRIBUTE_GROUPS, findAttribute, firstAttribute } from "@/lib/teaching-profile";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
@@ -48,7 +49,7 @@ function Body({ user }: { user: CurrentUser }) {
               );
             })}
           </nav>
-          <div className="min-w-0 rounded-2xl bg-white p-5 dark:bg-dark-card">{item?.fdp && <FdpPanel kind={item.fdp} />}</div>
+          <div className="min-w-0 rounded-2xl bg-white p-5 dark:bg-dark-card">{item?.fdp && <FdpPanel kind={item.fdp} />}{item?.field && <ProfileTextPanel item={item} />}</div>
         </div>
       </div>
     </AppShell>

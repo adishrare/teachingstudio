@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Award, ChevronDown } from "lucide-react";
 import { listFdps } from "@/lib/fdp";
-import { ATTRIBUTE_GROUPS } from "@/lib/teaching-profile";
+import { ATTRIBUTE_GROUPS, fieldCount } from "@/lib/teaching-profile";
+import { getCurrentUser, loadWorkspace } from "@/lib/workspace";
 
 export function TeachingProfilePanel() {
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -18,6 +19,10 @@ export function TeachingProfilePanel() {
         if (!i.fdp) continue;
         try { next[i.id] = (await listFdps(i.fdp)).length; } catch { /* a count that cannot load is simply not shown */ }
       }
+      try {
+        const u = await getCurrentUser();
+        if (u) { const w = await loadWorkspace(u); for (const g of ATTRIBUTE_GROUPS) for (const i of g.items) if (i.field) next[i.id] = fieldCount(w.profile, i.field); }
+      } catch { /* the counts are only a convenience */ }
       if (live) setCounts(next);
     })();
     return () => { live = false; };

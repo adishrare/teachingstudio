@@ -6,7 +6,10 @@ import { useEffect, useState } from "react";
 import { Eye, X } from "lucide-react";
 import { CV_THEMES, CvDocument, cvTheme } from "@/components/cv/CvDocument";
 import { printReport } from "@/components/reports/print";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { listFdps, type FdpRecord } from "@/lib/fdp";
+import { ATTRIBUTE_GROUPS, fieldCount } from "@/lib/teaching-profile";
 import { Download, Plus, Printer, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
@@ -28,6 +31,7 @@ export default function ProfilePage() {
   const [savedBanner, setSavedBanner] = useState(false);
   const [pubMsg, setPubMsg] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
+  const [fdps, setFdps] = useState<FdpRecord[]>([]);
 
   useEffect(() => {
     async function init() {
@@ -51,6 +55,12 @@ export default function ProfilePage() {
     }
     init();
   }, [router]);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.all((["participation", "speaker", "organized"] as const).map((k) => listFdps(k))).then((a) => { if (live) setFdps(a.flat()); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
 
   useWorkspaceHolder(state, (next) => {
     setState(next);
@@ -137,7 +147,7 @@ export default function ProfilePage() {
   return (
     <AppShell title="Faculty Profile & CV" userName={p.fullName}>
       <div className="hidden" aria-hidden="true">
-        <CvDocument id="cv-print-source" profile={p} courses={state.courses} theme={p.cvTheme} />
+        <CvDocument id="cv-print-source" profile={p} courses={state.courses} theme={p.cvTheme} fdps={fdps} />
       </div>
       {preview && (
         <div role="dialog" aria-modal="true" aria-label="CV preview" className="fixed inset-0 z-50 overflow-auto bg-ink/60 p-3 sm:p-8">
@@ -158,7 +168,7 @@ export default function ProfilePage() {
               </button>
             </div>
             <div className="rounded-xl bg-white shadow-2xl">
-              <CvDocument profile={p} courses={state.courses} theme={p.cvTheme} />
+              <CvDocument profile={p} courses={state.courses} theme={p.cvTheme} fdps={fdps} />
             </div>
           </div>
         </div>
@@ -396,47 +406,18 @@ export default function ProfilePage() {
               <input type="text" placeholder="Vidwan ID" value={p.vidwanId} onChange={(e) => updateField("vidwanId", e.target.value)} className="rounded-xl border border-mist bg-mist/30 px-3 py-2 text-xs dark:border-dark-bg dark:bg-dark-bg" />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-bold mb-1">Patents (Filed / Granted)</label>
-                <textarea rows={2} value={p.patents} onChange={(e) => updateField("patents", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Books &amp; Book Chapters</label>
-                <textarea rows={2} value={p.booksAndChapters} onChange={(e) => updateField("booksAndChapters", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Awards &amp; Honours</label>
-                <textarea rows={2} value={p.awardsAndHonours} onChange={(e) => updateField("awardsAndHonours", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Professional Memberships (IEEE, IETE, etc.)</label>
-                <textarea rows={2} value={p.professionalMemberships} onChange={(e) => updateField("professionalMemberships", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Conferences, FDPs, Workshops, STTPs</label>
-                <textarea rows={2} value={p.conferencesFdps} onChange={(e) => updateField("conferencesFdps", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Invited Talks &amp; Keynote Lectures</label>
-                <textarea rows={2} value={p.invitedTalks} onChange={(e) => updateField("invitedTalks", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Administrative Responsibilities (HoD, NBA/NAAC, etc.)</label>
-                <textarea rows={2} value={p.adminResponsibilities} onChange={(e) => updateField("adminResponsibilities", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Consultancy Work</label>
-                <textarea rows={2} value={p.consultancyWork} onChange={(e) => updateField("consultancyWork", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">Reviewer / Editorial Board Roles</label>
-                <textarea rows={2} value={p.reviewerEditorialRoles} onChange={(e) => updateField("reviewerEditorialRoles", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">M.Tech / UG Projects Supervised</label>
-                <textarea rows={2} value={p.projectsSupervised} onChange={(e) => updateField("projectsSupervised", e.target.value)} className="w-full rounded-xl border border-mist bg-mist/30 p-2.5 text-xs dark:border-dark-bg dark:bg-dark-bg" />
-              </div>
+            <div data-testid="cv-from-profile" className="rounded-xl border border-mist bg-mist/30 p-4 dark:border-dark-bg dark:bg-dark-bg">
+              <p className="text-sm font-bold">These come from your Teaching profile</p>
+              <p className="mt-0.5 text-xs text-muted">Fill them in once in the Teaching profile. They appear in this CV by themselves, and your FDPs are added to Conferences &amp; FDPs ({fdps.length} recorded).</p>
+              <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+                {ATTRIBUTE_GROUPS.flatMap((g) => g.items).filter((i) => i.field).map((i) => (
+                  <li key={i.id}>
+                    <Link href={`/teaching-profile/?section=${i.id}`} data-testid={`cv-link-${i.id}`} className="flex min-h-10 items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold hover:underline dark:bg-dark-card">
+                      <span>{i.label}</span><span className="rounded-full bg-mist px-2 py-0.5 dark:bg-dark-bg">{fieldCount(p, i.field!)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
           </section>
 
