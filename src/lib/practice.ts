@@ -28,28 +28,12 @@ const rpc = async <T,>(fn: string, args: Record<string, unknown> = {}): Promise<
   const { data, error } = await sb.rpc(fn, args);
   return error ? null : (data as T);
 };
-export const walletBalance = async () => { const r = await rpc<Wallet>("wallet_balance"); return r && r.ok ? r : null; };
 export const practiceTargets = async (courseId: string) => { const r = await rpc<Targets>("practice_targets", { p_course: courseId }); return r && r.ok && Array.isArray(r.allCos) ? r : null; };
 export const practiceHistory = async (courseId: string) => { const r = await rpc<HistoryRow[]>("practice_history", { p_course: courseId }); return Array.isArray(r) ? r : []; };
-export const walletPacks = async () => { const r = await rpc<Pack[]>("wallet_packs"); return Array.isArray(r) ? r : []; };
-export const walletOrders = async () => { const r = await rpc<OrderRow[]>("wallet_my_orders"); return Array.isArray(r) ? r : []; };
 export async function startBankPractice(courseId: string, cos: string[], n: number): Promise<{ id?: string; error?: string }> {
   const r = await rpc<{ ok: boolean; id?: string; error?: string }>("practice_start_bank", { p_course: courseId, p_cos: cos, p_n: n });
   return r?.ok ? { id: r.id } : { error: r?.error ?? "failed" };
 }
-export async function startAiPractice(courseId: string, cos: string[], n: number): Promise<{ id?: string; error?: string }> {
-  const sb = getSupabaseClient();
-  if (!sb) return { error: "failed" };
-  const { data, error } = await sb.functions.invoke("practice-gen", { body: { courseId, cos, n } });
-  if (error) {
-    let code = "";
-    try { const ctx = (error as { context?: Response }).context; if (ctx && typeof ctx.json === "function") code = ((await ctx.json()) as { error?: string }).error ?? ""; } catch { /* ignore */ }
-    return { error: code || (/failed to send a request|not found|404/i.test(error.message) ? "ai_not_enabled" : "ai_failed") };
-  }
-  const r = data as { ok: boolean; id?: string; error?: string } | null;
-  return r?.ok ? { id: r.id } : { error: r?.error ?? "ai_failed" };
-}
 export const getPracticeSet = async (id: string) => { const r = await rpc<PracticeSet>("practice_get", { p_set: id }); return r && r.ok ? r : null; };
 export async function submitPractice(id: string, answers: number[]) { const r = await rpc<PracticeSet>("practice_submit", { p_set: id, p_answers: answers }); return r && r.ok ? r : null; }
-export async function orderPack(code: string): Promise<{ ok: boolean; error?: string }> { return (await rpc<{ ok: boolean; error?: string }>("wallet_order_create", { p_pack: code })) ?? { ok: false, error: "failed" }; }
 export async function setPracticeEnabled(courseId: string, on: boolean) { const r = await rpc<{ ok: boolean }>("practice_course_save", { p_course: courseId, p_enabled: on }); if (!r?.ok) throw new Error("Only the course teacher can change this."); }

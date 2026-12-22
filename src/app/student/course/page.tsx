@@ -16,7 +16,6 @@ import { CaPanel } from "@/components/student/panels/CaPanel";
 import { PerformancePanel } from "@/components/student/panels/PerformancePanel";
 import { AttendancePanel } from "@/components/student/panels/AttendancePanel";
 import { DashboardPanel } from "@/components/student/panels/DashboardPanel";
-import { AskPanel } from "@/components/student/panels/AskPanel";
 import { PracticePanel } from "@/components/student/panels/PracticePanel";
 import { AppsPanel } from "@/components/student/panels/AppsPanel";
 import { SupportPanel } from "@/components/student/panels/SupportPanel";
@@ -37,7 +36,7 @@ type Node = Sec | { group: string; label: string; items: Sec[] };
 const TREE: Node[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "online-test", label: "Online test" },
-  { group: "learning", label: "Learning Materials", items: [{ id: "materials", label: "Study materials" }, { id: "ask", label: "Ask my course" }, { id: "practice", label: "Practice" }, { id: "apps", label: "Apps" }] },
+  { group: "learning", label: "Learning Materials", items: [{ id: "materials", label: "Study materials" }, { id: "practice", label: "Practice" }, { id: "apps", label: "Apps" }] },
   {
     group: "assessments",
     label: "Tests and Assessments",
@@ -194,7 +193,6 @@ function Workspace() {
             {active === "dashboard" && <DashboardPanel courseId={course.id} onOpen={show} />}
             {active === "online-test" && <OnlineTestPanel courseId={course.id} />}
             {active === "materials" && <MaterialsPanel courseId={course.id} />}
-            {active === "ask" && <AskPanel courseId={course.id} onForum={() => show("forum")} />}
             {active === "practice" && <PracticePanel courseId={course.id} />}
             {active === "apps" && <AppsPanel courseId={course.id} />}
             {active === "attendance" && <AttendancePanel courseId={course.id} />}

@@ -133,7 +133,7 @@ export function AppShell({
 
           {/* Phones: the bell and one menu; everything else is inside it. */}
           <div className="flex shrink-0 items-center gap-1 sm:hidden">
-            {!guest && <CreditsChip compact />}
+            {!guest && !student && <CreditsChip compact />}
             {student && !guest && <NotificationBell />}
             <div ref={menuRef} className="relative">
               <button
@@ -223,7 +223,7 @@ export function AppShell({
                 </button>
               )}
             </span>
-            {!guest && <CreditsChip />}
+            {!guest && !student && <CreditsChip />}
             <button
               type="button"
               onClick={cycleText}
