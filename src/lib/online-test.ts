@@ -30,7 +30,7 @@ export const MESSAGES: Record<string, string> = {
   not_ready: "The database update for online tests (migration 082) has not been run yet.",
 };
 
-const rpc = async <T,>(fn: string, args: Record<string, unknown>): Promise<(T & { ok: boolean; error?: string; q?: number }) | { ok: false; error: string }> => {
+export const otRpc = async <T,>(fn: string, args: Record<string, unknown>): Promise<(T & { ok: boolean; error?: string; q?: number }) | { ok: false; error: string }> => {
   const sb = getSupabaseClient();
   if (!sb) return { ok: false, error: "offline" };
   const { data, error } = await sb.rpc(fn, args);
@@ -47,11 +47,11 @@ export const errorText = (code: string | undefined, q?: number): string => {
 };
 
 export const listTests = async (course: string) => {
-  const r = await rpc<{ tests: OtTest[] }>("ot_list", { p_course: course });
+  const r = await otRpc<{ tests: OtTest[] }>("ot_list", { p_course: course });
   return r.ok ? { ok: true as const, tests: (r as { tests: OtTest[] }).tests } : { ok: false as const, error: r.error ?? "failed" };
 };
 export const loadTest = async (id: string) => {
-  const r = await rpc<{ test: OtTest; questions: Record<string, unknown>[] }>("ot_get", { p_id: id });
+  const r = await otRpc<{ test: OtTest; questions: Record<string, unknown>[] }>("ot_get", { p_id: id });
   if (!r.ok) return { ok: false as const, error: r.error ?? "failed" };
   const x = r as unknown as { test: OtTest; questions: { id: string; kind: OtKind; text: string; options: string[]; correct: number | null; modelAnswer: string; marks: number; co: string; bloom: number; timeSec: number | null; source: OtSource }[] };
   const questions: OtQuestion[] = x.questions.map((q) => ({
@@ -61,12 +61,12 @@ export const loadTest = async (id: string) => {
 };
 export type TestInput = Pick<OtTest, "title" | "instructions" | "timing" | "durationMin" | "perQuestionSec" | "startAt" | "endAt" | "shuffle">;
 export const saveTest = (course: string, id: string | null, t: TestInput, qs: OtQuestion[]) =>
-  rpc<{ id: string }>("ot_save", {
+  otRpc<{ id: string }>("ot_save", {
     p_course: course, p_id: id, p_test: t,
     p_questions: qs.map((q) => ({ kind: q.kind, text: q.text, options: q.kind === "objective" ? q.options : [], correct: q.kind === "objective" ? q.correct : null, modelAnswer: q.modelAnswer, marks: q.marks, co: q.co || null, bloom: q.bloom || null, timeSec: q.timeSec, source: q.source })),
   });
-export const setTestState = (id: string, state: OtState) => rpc<{ test: OtTest }>("ot_set_state", { p_id: id, p_state: state });
-export const deleteTest = (id: string) => rpc<Record<string, never>>("ot_delete", { p_id: id });
+export const setTestState = (id: string, state: OtState) => otRpc<{ test: OtTest }>("ot_set_state", { p_id: id, p_state: state });
+export const deleteTest = (id: string) => otRpc<Record<string, never>>("ot_delete", { p_id: id });
 
 export const toFour = (o: string[]): [string, string, string, string] => [o[0] ?? "", o[1] ?? "", o[2] ?? "", o[3] ?? ""];
 export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `q${Date.now()}${Math.random().toString(16).slice(2)}`);
