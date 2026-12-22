@@ -81,6 +81,13 @@ export function frameFromMesh(
   const left = (video.width - shown) / 2;
   const top = lm[10]?.y ?? nose.y;
   const chin = lm[152]?.y ?? nose.y;
+  const eyeGaze = (iris: number, a: number, b: number, up: number, lo: number) => {
+    const i = lm[iris], p = lm[a], q = lm[b], u = lm[up], l = lm[lo];
+    if (!i || !p || !q || !u || !l || q.x === p.x || l.y === u.y) return null;
+    return { x: (i.x - Math.min(p.x, q.x)) / Math.abs(q.x - p.x), y: (i.y - u.y) / (l.y - u.y) };
+  };
+  const gl = eyeGaze(468, 33, 133, 159, 145), gr = eyeGaze(473, 362, 263, 386, 374);
+  const gaze = gl && gr ? { x: (gl.x + gr.x) / 2, y: (gl.y + gr.y) / 2 } : null;
   const closed = big.blink ? (big.blink.left + big.blink.right) / 2 : null;
   return {
     faces: faces.length,
@@ -90,6 +97,7 @@ export function frameFromMesh(
     widthRatio: (span * video.width) / shown,
     center: { x: ((minX + span / 2) * video.width - left) / shown, y: (top + chin) / 2 },
     eyeClosed: closed,
+    gaze,
   };
 }
 

@@ -27,6 +27,8 @@ export interface FaceFrame {
   center?: { x: number; y: number } | null;
   /** How far the eyelids are closed, 0 (open) to 1 (shut), from the face mesh model. Absent with the 68-point reader. */
   eyeClosed?: number | null;
+  /** Where the eyes look, from the iris: x and y each about 0.5 when looking at the camera; y rises when looking down. */
+  gaze?: { x: number; y: number } | null;
 }
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
