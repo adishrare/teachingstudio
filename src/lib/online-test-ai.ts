@@ -43,6 +43,7 @@ export function toTestQuestions(qs: QpQuestion[], objectiveGroupId: string | und
       if (!s || k < 0) { dropped++; continue; }
       questions.push({ ...blankQuestion("objective"), ...base, text: s.stem, options: s.options, correct: k, modelAnswer: q.answer });
     } else {
+      if (q.answer.trim().length < 3) { dropped++; continue; }
       questions.push({ ...blankQuestion("descriptive"), ...base, text: q.text, modelAnswer: q.answer });
     }
   }

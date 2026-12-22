@@ -3,6 +3,7 @@
 /** One test question: a summary row that opens into an editor. Bloom's level and CO are required, and say so until chosen. */
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
+import { draftModelAnswer } from "@/lib/assignment-ai";
 import { MathText } from "@/components/MathText";
 import { BLOOM_LEVELS, type BloomLevel } from "@/lib/assessment-framework";
 import type { CourseOutcome } from "@/lib/store";
@@ -11,14 +12,22 @@ import { KIND_LABEL, questionProblem, type OtKind, type OtQuestion } from "@/lib
 const input = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm dark:bg-dark-bg";
 const quiet = "inline-flex min-h-9 items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-semibold hover:bg-mist disabled:opacity-40 dark:hover:bg-dark-bg";
 
-export function OnlineQuestionCard({ q, index, count, cos, perQuestion, locked, onChange, onRemove, onMove, startOpen }: {
-  q: OtQuestion; index: number; count: number; cos: CourseOutcome[]; perQuestion: boolean; locked: boolean;
+export function OnlineQuestionCard({ courseId, q, index, count, cos, perQuestion, locked, onChange, onRemove, onMove, startOpen }: {
+  courseId?: string; q: OtQuestion; index: number; count: number; cos: CourseOutcome[]; perQuestion: boolean; locked: boolean;
   onChange: (q: OtQuestion) => void; onRemove: () => void; onMove: (d: -1 | 1) => void; startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(Boolean(startOpen));
   const problem = questionProblem(q, cos);
   const co = cos.find((c) => c.id === q.co);
   const set = (p: Partial<OtQuestion>) => onChange({ ...q, ...p });
+  const [drafting, setDrafting] = useState(false);
+  const [draftErr, setDraftErr] = useState("");
+  async function draft() {
+    setDrafting(true); setDraftErr("");
+    try { set({ modelAnswer: await draftModelAnswer({ courseId: courseId!, prompt: q.text, marks: Math.min(20, Math.max(1, Math.round(q.marks))), bl: q.bloom || 2 }) }); }
+    catch (e) { setDraftErr(e instanceof Error ? e.message : "The AI could not draft the answer."); }
+    finally { setDrafting(false); }
+  }
   return (
     <li data-testid="ot-question" data-problem={problem ? "yes" : "no"} className={`rounded-2xl border p-3 ${problem ? "border-amber-400 bg-amber-50/60 dark:bg-amber-950/20" : "border-line bg-white dark:bg-dark-card"}`}>
       <div className="flex flex-wrap items-start gap-2">
@@ -53,7 +62,7 @@ export function OnlineQuestionCard({ q, index, count, cos, perQuestion, locked, 
           </label>
           {/[$\\]/.test(q.text) && <div className="rounded-xl bg-mist/60 p-3 text-sm dark:bg-dark-bg" aria-label="Preview"><p className="mb-1 text-[11px] font-bold text-muted">How the student sees it</p><MathText text={q.text} /></div>}
           {q.kind === "objective" ? (
-            <fieldset className="grid gap-2"><legend className="text-xs font-bold">Options. Mark the correct one.</legend>
+            <fieldset className="grid gap-2"><legend className="text-xs font-bold">Options. Mark the correct one (required).</legend>
               {q.options.map((o, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <input type="radio" name={`ans-${q.key}`} checked={q.correct === i} onChange={() => set({ correct: i })} aria-label={`Option ${"ABCD"[i]} is correct`} />
@@ -63,9 +72,14 @@ export function OnlineQuestionCard({ q, index, count, cos, perQuestion, locked, 
               ))}
             </fieldset>
           ) : (
-            <label className="grid gap-1 text-xs font-bold">Model answer or marking points (only you see this)
-              <textarea rows={3} value={q.modelAnswer} onChange={(e) => set({ modelAnswer: e.target.value })} className={`${input} font-normal`} />
-            </label>
+            <div className="grid gap-1">
+              <label className="grid gap-1 text-xs font-bold">Correct answer: model answer or marking points (required; students never see it before you release their result)
+                <textarea data-testid="ot-model" rows={4} value={q.modelAnswer} onChange={(e) => set({ modelAnswer: e.target.value })} className={`${input} font-normal`} />
+              </label>
+              {courseId && q.text.trim().length > 4 && !q.modelAnswer.trim() && (
+                <button type="button" data-testid="ot-draft-answer" disabled={drafting} className={quiet} onClick={() => void draft()}>{drafting ? "Drafting…" : "Draft the answer with AI (you can edit it)"}</button>)}
+              {draftErr && <p role="alert" className="text-xs font-bold text-red-800">{draftErr}</p>}
+            </div>
           )}
           <div className="grid gap-3 sm:grid-cols-4">
             <label className="grid gap-1 text-xs font-bold">Course Outcome (required)

@@ -27,6 +27,7 @@ export const MESSAGES: Record<string, string> = {
   no_questions: "Add at least one question before publishing.", no_window: "Set when the test opens and closes before publishing.", window_past: "The closing time is already over. Choose a later time.",
   no_duration: "Set the total time in minutes.", no_question_time: "Set the default seconds per question, or give every question its own time.", published: "Take the test back to draft or close it before deleting.",
   state: "That change is not possible for a test in this state.", failed: "That did not work. Please try again.",
+  no_answer_publish: "Every written question needs a model answer before the test can be published.",
   has_attempts: "Students have already taken this test, so it cannot be taken back or deleted.",
   not_ready: "The database update for online tests (migration 082) has not been run yet.",
 };
@@ -35,6 +36,7 @@ export const otRpc = async <T,>(fn: string, args: Record<string, unknown>): Prom
   const sb = getSupabaseClient();
   if (!sb) return { ok: false, error: "offline" };
   const { data, error } = await sb.rpc(fn, args);
+  if (error && /no_answer/.test(error.message)) return { ok: false, error: "no_answer_publish" };
   if (error && /has_attempts/.test(error.message)) return { ok: false, error: "has_attempts" };
   if (error) return { ok: false, error: /could not find the function|does not exist|42883|PGRST202/i.test(`${error.code} ${error.message}`) ? "not_ready" : "failed" };
   return data as T & { ok: boolean; error?: string; q?: number };
@@ -44,6 +46,7 @@ export const errorText = (code: string | undefined, q?: number): string => {
   if (code === "untagged_co") return `Question ${q}: choose its Course Outcome (CO).`;
   if (code === "options") return `Question ${q}: an objective question needs four filled options and one correct answer.`;
   if (code === "marks") return `Question ${q}: marks must be more than zero.`;
+  if (code === "no_answer") return `Question ${q}: write the model answer. Every question needs its correct answer.`;
   if (code === "text") return `Question ${q}: the question is empty.`;
   return MESSAGES[code ?? ""] ?? MESSAGES.failed!;
 };
@@ -57,7 +60,7 @@ export const loadTest = async (id: string) => {
   if (!r.ok) return { ok: false as const, error: r.error ?? "failed" };
   const x = r as unknown as { test: OtTest; questions: { id: string; kind: OtKind; text: string; options: string[]; correct: number | null; modelAnswer: string; marks: number; co: string; bloom: number; timeSec: number | null; source: OtSource }[] };
   const questions: OtQuestion[] = x.questions.map((q) => ({
-    key: q.id, kind: q.kind, text: q.text, options: toFour(q.options), correct: q.correct ?? 0, modelAnswer: q.modelAnswer ?? "", marks: Number(q.marks), co: q.co, bloom: q.bloom, timeSec: q.timeSec, source: q.source,
+    key: q.id, kind: q.kind, text: q.text, options: toFour(q.options), correct: q.correct ?? -1, modelAnswer: q.modelAnswer ?? "", marks: Number(q.marks), co: q.co, bloom: q.bloom, timeSec: q.timeSec, source: q.source,
   }));
   return { ok: true as const, test: x.test, questions };
 };
@@ -72,7 +75,7 @@ export const deleteTest = (id: string) => otRpc<Record<string, never>>("ot_delet
 
 export const toFour = (o: string[]): [string, string, string, string] => [o[0] ?? "", o[1] ?? "", o[2] ?? "", o[3] ?? ""];
 export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `q${Date.now()}${Math.random().toString(16).slice(2)}`);
-export const blankQuestion = (kind: OtKind = "objective"): OtQuestion => ({ key: newKey(), kind, text: "", options: ["", "", "", ""], correct: 0, modelAnswer: "", marks: kind === "objective" ? 1 : 5, co: "", bloom: 0, timeSec: null, source: "typed" });
+export const blankQuestion = (kind: OtKind = "objective"): OtQuestion => ({ key: newKey(), kind, text: "", options: ["", "", "", ""], correct: -1, modelAnswer: "", marks: kind === "objective" ? 1 : 5, co: "", bloom: 0, timeSec: null, source: "typed" });
 
 /** What is still missing on a question (empty when it can be saved). Bloom's level and CO are never optional. */
 export function questionProblem(q: OtQuestion, cos: Pick<CourseOutcome, "id">[]): string {
@@ -81,6 +84,8 @@ export function questionProblem(q: OtQuestion, cos: Pick<CourseOutcome, "id">[])
   if (!q.co || !cos.some((c) => c.id === q.co)) return "choose the CO";
   if (!(q.marks > 0)) return "set the marks";
   if (q.kind === "objective" && q.options.some((o) => !o.trim())) return "fill all four options";
+  if (q.kind === "objective" && !(q.correct >= 0 && q.correct <= 3)) return "mark the correct option";
+  if (q.kind === "descriptive" && !q.modelAnswer.trim()) return "write the model answer";
   return "";
 }
 /** Why the test cannot be published yet (empty when it can). */
@@ -106,7 +111,7 @@ export const coMix = (qs: OtQuestion[], cos: CourseOutcome[]) => cos.map((c) => 
 export function fromText(raw: string, defaults: { co: string; bloom: number }) {
   const r = parseQuestions(raw, 0);
   const questions = r.questions.map((p: ParsedQuestion): OtQuestion => ({
-    ...blankQuestion("objective"), text: p.text, options: [p.options[0] ?? "", p.options[1] ?? "", p.options[2] ?? "", p.options[3] ?? ""], correct: Math.max(0, p.correct), modelAnswer: p.explanation,
+    ...blankQuestion("objective"), text: p.text, options: [p.options[0] ?? "", p.options[1] ?? "", p.options[2] ?? "", p.options[3] ?? ""], correct: p.correct, modelAnswer: p.explanation,
     co: defaults.co, bloom: p.bloom >= 1 && p.bloom <= 6 ? p.bloom : defaults.bloom, source: "upload",
   }));
   return { questions, problems: r.problems };

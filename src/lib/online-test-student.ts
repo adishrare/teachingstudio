@@ -2,7 +2,7 @@
 import { otRpc, MESSAGES } from "./online-test";
 
 export type StudentStatus = "upcoming" | "open" | "ended" | "closed";
-export interface StudentTestRow { id: string; title: string; startAt: string | null; endAt: string | null; minutes: number; questionCount: number; totalMarks: number; status: StudentStatus }
+export interface StudentTestRow { id: string; title: string; startAt: string | null; endAt: string | null; minutes: number; questionCount: number; totalMarks: number; status: StudentStatus; attempt: "in_progress" | "paused" | "submitted" | "blocked" | null; released: boolean }
 export interface StudentTestInfo {
   id: string; title: string; instructions: string; courseName: string; courseCode: string; timing: "total" | "per_question"; minutes: number; perQuestionSec: number | null;
   startAt: string | null; endAt: string | null; status: StudentStatus; questionCount: number; totalMarks: number;
