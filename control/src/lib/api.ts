@@ -40,6 +40,9 @@ export const api = {
   dashboard: () => cmd<Dashboard>("dashboard_stats", {}),
   creditOverview: () => cmd<CreditOverview>("cmd_credit_overview", {}),
   creditUsage: (group: string | null, limit = 100) => cmd<CreditUsage>("cmd_credit_usage", { p_group: group, p_limit: limit }),
+  researchSave: (category: string, rows: unknown[]) => cmd<{ ok: boolean; received?: number; added?: number; error?: string }>("cmd_research_save", { p_category: category, p_rows: rows }),
+  researchSummary: () => cmd<ResearchSummary>("cmd_research_summary", {}),
+  researchPage: (category: string, after: string, limit = 1000) => cmd<Record<string, unknown>[]>("cmd_research_page", { p_category: category, p_after: after, p_limit: limit }),
   claimInvite: () => cmd<{ ok: boolean; role: string | null }>("claim_staff_invite", {}),
 };
 
@@ -69,4 +72,10 @@ export interface CreditOverview { groups: { group: CreditGroup; customers: numbe
 export interface CreditUsage {
   actions: { action: string; credits: number; calls: number }[];
   recent: { at: string; customer: string; email: string | null; group: CreditGroup; action: string | null; credits: number; kind: "spend" | "refund" }[];
+}
+
+export interface ResearchSummary {
+  categories: Record<string, number>;
+  institutes: { institute: string; category: string; rows: number; students: number }[];
+  lastImports: { category: string; received: number; added: number; at: string }[];
 }

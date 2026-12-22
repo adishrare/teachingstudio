@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { Coins } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLoad } from "@/lib/hooks";
-import { BarChart3, ClipboardList, CreditCard, LogOut, Menu, Settings, ShieldCheck, Users, Layers, Sparkles, Star, UserCog, LayoutGrid } from "lucide-react";
+import { BarChart3, ClipboardList, CreditCard, LogOut, Menu, Settings, ShieldCheck, Users, Layers, Sparkles, Star, UserCog, LayoutGrid, FlaskConical } from "lucide-react";
 import type { Me } from "./AuthGate";
 
 const NAV = [
@@ -18,6 +18,7 @@ const NAV = [
   { href: "/payments/", label: "Payments", icon: CreditCard },
   { href: "/admins/", label: "Edu administrators", icon: UserCog },
   { href: "/store/", label: "App Store", icon: LayoutGrid },
+  { href: "/research/", label: "Research data", icon: FlaskConical },
   { href: "/staff/", label: "Staff", icon: ShieldCheck },
   { href: "/audit/", label: "Audit log", icon: ClipboardList },
   { href: "/settings/", label: "Settings", icon: Settings },
