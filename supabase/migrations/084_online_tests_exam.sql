@@ -29,7 +29,7 @@ create table if not exists public.online_test_answers (
   primary key (attempt_id, question_id)
 );
 create table if not exists public.online_test_events (
-  id bigserial primary key,
+  id uuid primary key default gen_random_uuid(),
   attempt_id uuid not null references public.online_test_attempts(id) on delete cascade,
   at timestamptz not null default now(),
   kind text not null check (kind in ('head_out', 'object', 'voice', 'window_left', 'device_lost', 'gaze_away', 'paste', 'started', 'resumed', 'submitted')),
@@ -40,7 +40,9 @@ create index if not exists online_test_events_attempt on public.online_test_even
 alter table public.online_test_attempts enable row level security;
 alter table public.online_test_answers enable row level security;
 alter table public.online_test_events enable row level security;
-revoke all on public.online_test_attempts, public.online_test_answers, public.online_test_events from anon, authenticated;
+revoke all on public.online_test_attempts from anon, authenticated;
+revoke all on public.online_test_answers from anon, authenticated;
+revoke all on public.online_test_events from anon, authenticated;
 
 -- A test with attempts cannot be taken back to draft or deleted.
 create or replace function public.ot_no_change_after_attempts() returns trigger language plpgsql as $$
@@ -236,7 +238,7 @@ begin
     'answers', coalesce((select jsonb_agg(jsonb_build_object('questionId', q.id, 'position', q.position, 'kind', q.kind, 'text', q.text, 'options', q.options, 'correct', q.correct_index,
         'modelAnswer', q.model_answer, 'marks', q.marks, 'answerIndex', x.answer_index, 'answerText', x.answer_text, 'awarded', x.marks_awarded) order by q.position)
       from public.online_test_questions q left join public.online_test_answers x on x.question_id = q.id and x.attempt_id = p_attempt where q.test_id = a.test_id), '[]'::jsonb),
-    'events', coalesce((select jsonb_agg(jsonb_build_object('at', e.at, 'kind', e.kind, 'detail', e.detail, 'action', e.action) order by e.at, e.id) from public.online_test_events e where e.attempt_id = p_attempt), '[]'::jsonb));
+    'events', coalesce((select jsonb_agg(jsonb_build_object('at', e.at, 'kind', e.kind, 'detail', e.detail, 'action', e.action) order by e.at) from public.online_test_events e where e.attempt_id = p_attempt), '[]'::jsonb));
 end $$;
 
 create or replace function public.ot_grade(p_attempt uuid, p_question uuid, p_marks numeric) returns jsonb language plpgsql security definer set search_path = public as $$
