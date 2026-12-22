@@ -3,10 +3,11 @@
 /** The three ways to bring questions into a test besides typing: a Word, PDF or text file, the AI, and the course question bank. */
 import { useMemo, useState } from "react";
 import { Sparkles, Upload } from "lucide-react";
-import { AiError, existingStems, generateSet, MESSAGES as AI_MESSAGES, sourceLabeller, toDraftQuestions, topicChoices } from "@/lib/ai-questions";
+import { MESSAGES as AI_MESSAGES } from "@/lib/ai-questions";
+import { generatePaper, type PaperPlan } from "@/lib/online-test-ai";
 import { BLOOM_LEVELS, type BloomLevel } from "@/lib/assessment-framework";
 import { fromBank, fromText, type OtQuestion } from "@/lib/online-test";
-import { createId, type Course, type WorkspaceState } from "@/lib/store";
+import type { Course, WorkspaceState } from "@/lib/store";
 import { extractSyllabusFile } from "@/lib/syllabus-parser";
 
 const input = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm dark:bg-dark-bg";
@@ -68,46 +69,49 @@ export function UploadQuestions({ course, state, onAdd }: { course: Course; stat
   );
 }
 
-export function AiQuestions({ course, state, onAdd, onNotes }: { course: Course; state: WorkspaceState; onAdd: (q: OtQuestion[]) => void; onNotes: (n: Awaited<ReturnType<typeof generateSet>>["notes"]) => void }) {
-  const topics = useMemo(() => topicChoices(state, course.id).filter((t) => t.usable), [state, course.id]);
+export function AiQuestions({ course, state, onAdd }: { course: Course; state: WorkspaceState; onAdd: (q: OtQuestion[]) => void }) {
+  const topics = useMemo(() => state.topics.filter((t) => t.courseId === course.id && t.kind !== "lab"), [state.topics, course.id]);
   const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [count, setCount] = useState(5);
-  const [busy, setBusy] = useState("");
+  const modules = useMemo(() => [...new Set(topics.map((t) => t.moduleName.trim() || "Topics"))], [topics]);
+  const [picked, setPicked] = useState<string[]>(modules);
+  const [plan, setPlan] = useState<PaperPlan>({ objective: 10, objectiveMarks: 1, descriptive: 4, descriptiveMarks: 5 });
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const total = plan.objective * plan.objectiveMarks + plan.descriptive * plan.descriptiveMarks;
+  const num = (k: keyof PaperPlan, max: number) => (e: { target: { value: string } }) => setPlan((p) => ({ ...p, [k]: Math.min(max, Math.max(0, Number(e.target.value) || 0)) }));
   async function go() {
-    setMsg("");
-    setBusy("Starting…");
+    setMsg(""); setBusy(true);
     try {
-      const r = await generateSet(
-        { courseId: course.id, topicIds: picked, count, maxLowPct: 40, coCodes: [], avoid: existingStems(state, course.id, picked), fresh: true },
-        new Map(topics.map((t) => [t.id, t.title])),
-        (s) => setBusy(s.step === "wait" ? `The free AI is busy. Trying again in ${s.seconds}s…` : s.step === "notes" ? `Reading ${s.topic} (${s.index} of ${s.of})…` : "Writing the questions…")
-      );
-      const made = toDraftQuestions(r.items, { courseId: course.id, cos, topicIds: picked, syllabusTopicIds: new Set(state.topics.map((t) => t.id)), newId: createId, sourceLabel: sourceLabeller(state, course.id) });
-      if (!made.length) throw new Error("The AI did not return a usable question. Try again, or type the questions.");
-      onNotes(r.notes);
-      onAdd(made.map((q) => fromBank(q, "ai")));
-      setMsg(`${made.length} question${made.length === 1 ? "" : "s"} added, each with a CO and Bloom's level. Check them before publishing.`);
+      const use = topics.filter((t) => picked.includes(t.moduleName.trim() || "Topics"));
+      const r = await generatePaper(course.id, plan, use, cos, []);
+      if (!r.questions.length) throw new Error("The AI did not return a usable question. Try again, or type the questions.");
+      onAdd(r.questions);
+      const lack = r.shortBy + r.dropped;
+      setMsg(`${r.questions.length} question${r.questions.length === 1 ? "" : "s"} added, each with a CO and a Bloom's level.${lack ? ` ${lack} could not be made, so press Generate again for the rest.` : ""} Read them before publishing.`);
     } catch (e) {
-      setMsg(e instanceof AiError ? (AI_MESSAGES as Record<string, string>)[e.code] ?? e.message ?? AI_MESSAGES.ai_failed : e instanceof Error ? e.message : AI_MESSAGES.ai_failed);
-    } finally { setBusy(""); }
+      setMsg(e instanceof Error && e.message ? e.message : AI_MESSAGES.ai_failed);
+    } finally { setBusy(false); }
   }
   return (
     <div data-testid="ot-ai" className="grid gap-3 rounded-2xl border border-line bg-mist/40 p-4 dark:bg-dark-bg">
-      <p className="text-sm font-bold"><Sparkles className="mr-1 inline h-4 w-4" aria-hidden /> Generate objective questions with AI</p>
-      <p className="text-xs text-muted">The AI reads your study materials for the topics you choose. It only sees course content, never student names or marks. It tags each question with a CO and a Bloom&apos;s level, and you can change both. It uses AI credits.</p>
-      {topics.length === 0 ? <p className="text-sm">No topic has readable study material yet. Add material under Study materials first.</p> : (
-        <fieldset className="grid gap-1"><legend className="text-xs font-bold">Topics</legend>
-          {topics.map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={picked.includes(t.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, t.id] : picked.filter((x) => x !== t.id))} /> {t.title} <span className="text-xs text-muted">({t.module})</span></label>
+      <p className="text-sm font-bold"><Sparkles className="mr-1 inline h-4 w-4" aria-hidden /> Generate a full question paper with AI</p>
+      <p className="text-xs text-muted">Say how many objective and how many descriptive questions you want. The AI writes them from your syllabus topics, spreads them over the COs, and tags each with a CO and a Bloom&apos;s level, with a model answer. It only sees course content, never student names or marks. It uses AI credits.</p>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <label className="grid gap-1 text-xs font-bold">Objective questions<input data-testid="ot-ai-obj" type="number" min={0} max={40} value={plan.objective} onChange={num("objective", 40)} className={input} /></label>
+        <label className="grid gap-1 text-xs font-bold">Marks each<input type="number" min={1} max={5} value={plan.objectiveMarks} onChange={num("objectiveMarks", 5)} className={input} /></label>
+        <label className="grid gap-1 text-xs font-bold">Descriptive questions<input data-testid="ot-ai-desc" type="number" min={0} max={20} value={plan.descriptive} onChange={num("descriptive", 20)} className={input} /></label>
+        <label className="grid gap-1 text-xs font-bold">Marks each<input type="number" min={1} max={20} value={plan.descriptiveMarks} onChange={num("descriptiveMarks", 20)} className={input} /></label>
+      </div>
+      <p className="text-sm font-bold" data-testid="ot-ai-total">{plan.objective} objective and {plan.descriptive} descriptive, {total} marks in all</p>
+      {modules.length === 0 ? <p className="text-sm">Add the syllabus topics and COs first (Syllabus section).</p> : (
+        <fieldset className="grid gap-1"><legend className="text-xs font-bold">Parts of the syllabus to draw from</legend>
+          {modules.map((m) => (
+            <label key={m} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={picked.includes(m)} onChange={(e) => setPicked(e.target.checked ? [...picked, m] : picked.filter((x) => x !== m))} /> {m}</label>
           ))}
         </fieldset>
       )}
-      <label className="grid max-w-[10rem] gap-1 text-xs font-bold">How many questions
-        <input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))} className={input} />
-      </label>
-      <button type="button" data-testid="ot-ai-go" className={btn} disabled={!picked.length || Boolean(busy)} onClick={() => void go()}>{busy || "Generate questions"}</button>
+      <button type="button" data-testid="ot-ai-go" className={btn} disabled={busy || !picked.length || total === 0 || cos.length === 0} onClick={() => void go()}>{busy ? "Writing the questions… this can take a minute" : "Generate the paper"}</button>
+      {cos.length === 0 && <p className="text-xs font-bold text-amber-900">This course has no COs yet. Add them under Syllabus first.</p>}
       {msg && <p role="status" className="text-sm font-semibold">{msg}</p>}
     </div>
   );
