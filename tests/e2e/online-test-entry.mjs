@@ -47,7 +47,8 @@ async function newPage({ noCamera = false } = {}) {
   });
   const page = await ctx.newPage();
   page.problems = [];
-  page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && page.problems.push(m.text()));
+  page.sent = [];
+  page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && !/odml\.pa\.googleapis/.test(m.text()) && page.problems.push(m.text()));
   page.on("pageerror", (e) => page.problems.push(`pageerror: ${e.message}`));
   await page.route(`${SB}/**`, async (route) => {
     const req = route.request();
@@ -63,6 +64,26 @@ async function newPage({ noCamera = false } = {}) {
     const a = req.postDataJSON() ?? {};
     if (fn === "ot_student_list") { rpcCalls.push(fn); return send({ ok: true, now: new Date().toISOString(), tests: Object.values(TESTS) }); }
     if (fn === "ot_student_info") { rpcCalls.push(fn); const t = Object.values(TESTS).find((x) => x.id === a.p_test); return send(t ? info(t) : { ok: false, error: "not_found" }); }
+    const ex = page.ex ??= { level: 0, answered: [], state: "in_progress", pauseUntil: null };
+    const view = () => {
+      if (ex.state === "paused" && Date.now() >= ex.pauseUntil) ex.state = "in_progress";
+      return { now: new Date().toISOString(), state: ex.state, level: ex.level, deadlineAt: future(45), pauseUntil: ex.pauseUntil ? new Date(ex.pauseUntil).toISOString() : null, answered: ex.answered };
+    };
+    if (fn === "ot_begin") return send({ ok: true, attemptId: "att-1", title: "Unit test 1", view: view(), questions: ex.state === "blocked" ? [] : [
+      { id: "q1", kind: "objective", text: "Pick the unit of $C$", options: ["H", "F", "Ohm", "S"], marks: 1, timeSec: null },
+      { id: "q2", kind: "descriptive", text: "Derive the result.", options: null, marks: 5, timeSec: null }] });
+    if (fn === "ot_answer") { ex.answered.push(a.p_question); return send({ ok: true, view: view() }); }
+    if (fn === "ot_finish") { ex.state = "submitted"; return send({ ok: true, view: view() }); }
+    if (fn === "ot_state") return send({ ok: true, view: view() });
+    if (fn === "ot_event") {
+      page.sent.push(a.p_kind);
+      let action = "none";
+      if (a.p_kind === "window_left" && ex.state === "in_progress") {
+        ex.n = (ex.n ?? 0) + 1;
+        if (ex.n === 1) { action = "warn"; ex.level = 1; } else if (ex.n === 2) { action = "pause"; ex.level = 2; ex.state = "paused"; ex.pauseUntil = Date.now() + 3000; } else { action = "block"; ex.state = "blocked"; }
+      }
+      return send({ ok: true, action, cause: a.p_kind, view: view() });
+    }
     return send(null);
   });
   return page;
@@ -99,13 +120,43 @@ await step("after Are you ready, the course, time, marks, division and COs are s
   const samples = await p.getByTestId("ot-samples").innerText();
   assert.match(samples, /objective question/i); assert.match(samples, /descriptive question/i);
 });
-await step("Start is allowed for an open test and says the exam page is not released yet; nothing is recorded", async () => {
+await step("Start opens the exam: one question at a time, no sample questions, answers cannot be revisited", async () => {
   assert.equal(await p.getByTestId("ot-start").isDisabled(), false);
   await p.getByTestId("ot-start").click();
-  assert.match(await p.getByTestId("ot-start-note").innerText(), /not released yet/);
+  await p.getByTestId("ot-exam").waitFor({ timeout: 20000 });
+  assert.match(await p.getByTestId("ot-progress").innerText(), /Question 1 of 2/);
+  assert.doesNotMatch(await p.getByTestId("ot-exam").innerText(), /Sample|SI unit of electric current|Ohm's law/);
+  assert.equal(await p.getByTestId("ot-submit").isDisabled(), true);
+  await p.getByTestId("ot-pick-1").check();
+  await p.getByTestId("ot-submit").click();
+  await p.getByText("Question 2 of 2").waitFor();
 });
-await step("Cancel goes back to the course's Online test list", async () => {
-  await p.getByTestId("ot-cancel").click();
+await step("leaving the window gives a warning that names the cause", async () => {
+  await p.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await p.getByTestId("ot-warning").waitFor();
+  assert.match(await p.getByTestId("ot-warning-cause").innerText(), /left the exam window/);
+  await p.getByRole("button", { name: "I understand" }).click();
+});
+await step("the next one pauses the exam, and after the pause it says the student can continue", async () => {
+  await p.waitForTimeout(2700);
+  await p.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await p.getByTestId("ot-paused").waitFor();
+  assert.match(await p.getByTestId("ot-paused").innerText(), /15 minutes/);
+  await p.getByTestId("ot-resumed").waitFor({ timeout: 15000 });
+  assert.match(await p.getByTestId("ot-resumed").innerText(), /You can now continue your exam/);
+  await p.getByRole("button", { name: "Continue" }).click();
+});
+await step("pasting an answer is refused and reported; the last question finishes the test", async () => {
+  await p.getByTestId("ot-answer-text").waitFor();
+  await p.getByTestId("ot-answer-text").evaluate((el) => el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true })));
+  await p.waitForTimeout(800);
+  assert.ok(p.sent.includes("paste"));
+  await p.getByTestId("ot-answer-text").fill("My answer");
+  await p.getByTestId("ot-submit").click();
+  await p.getByTestId("ot-done").waitFor();
+});
+await step("Back to my course returns to the Online test list", async () => {
+  await p.getByRole("button", { name: "Back to my course" }).click();
   await p.getByTestId("student-ot-panel").waitFor();
 });
 await step("a test that has not opened shows when it opens and Start stays disabled", async () => {
@@ -120,6 +171,22 @@ await step("the exam samples never appear outside the instructions page", async 
   assert.deepEqual(fs2.map(String).sort(), ["components/student/OnlineTestEntry.tsx".replace(/\//g, "/")].sort());
 });
 
+const z = await newPage();
+await step("a third violation after the pause blocks the test and locks the marks", async () => {
+  await z.goto(`${BASE}/student/online-test/?course=${COURSE}&test=t-open`);
+  await z.getByTestId("ot-ready").waitFor({ timeout: 15000 });
+  await z.getByTestId("ot-ready").click();
+  await z.getByTestId("ot-start").click();
+  await z.getByTestId("ot-exam").waitFor({ timeout: 20000 });
+  const blur = () => z.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await blur(); await z.getByTestId("ot-warning").waitFor(); await z.getByRole("button", { name: "I understand" }).click();
+  await z.waitForTimeout(2700); await blur(); await z.getByTestId("ot-resumed").waitFor({ timeout: 15000 });
+  await z.getByRole("button", { name: "Continue" }).click();
+  await z.waitForTimeout(2700); await blur();
+  await z.getByTestId("ot-blocked").waitFor();
+  assert.match(await z.getByTestId("ot-blocked").innerText(), /marks stay as they were/);
+});
+
 const q = await newPage({ noCamera: true });
 await step("with no camera the student is not eligible and cannot reach the instructions", async () => {
   await q.goto(`${BASE}/student/online-test/?course=${COURSE}&test=t-open`);
@@ -130,7 +197,7 @@ await step("with no camera the student is not eligible and cannot reach the inst
   assert.equal(await q.getByTestId("ot-instructions").count(), 0);
 });
 
-for (const pg of [p, q]) if (pg.problems.length) { failed++; console.log("  \u2717 browser problems:", pg.problems.slice(0, 3)); }
+for (const pg of [p, q, z]) if (pg.problems.length) { failed++; console.log("  \u2717 browser problems:", pg.problems.slice(0, 3)); }
 await browser.close(); server.kill();
 console.log(failed ? `${failed} failed` : "All passed");
 process.exit(failed ? 1 : 0);

@@ -10,6 +10,7 @@ import {
   type OtQuestion, type OtTest, type TestInput,
 } from "@/lib/online-test";
 import { OnlineQuestionCard } from "./online/OnlineQuestionCard";
+import { OnlineTestResults } from "./online/OnlineTestResults";
 import { AiQuestions, BankQuestions, UploadQuestions } from "./online/OnlineQuestionAdders";
 
 const input = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm dark:bg-dark-bg";
@@ -29,6 +30,7 @@ export function OnlineTestPanel({ course, state, onUpdateState }: { course: Cour
   const [adder, setAdder] = useState<Adder>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<{ id: string; title: string } | null>(null);
   const [startNow, setStartNow] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -106,6 +108,7 @@ export function OnlineTestPanel({ course, state, onUpdateState }: { course: Cour
   );
   const banner = note && <p role={note.ok ? "status" : "alert"} data-testid="ot-note" className={`rounded-xl p-3 text-sm font-bold ${note.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>{note.text}</p>;
 
+  if (results) return <section className="grid gap-4"><OnlineTestResults testId={results.id} title={results.title} onBack={() => setResults(null)} /></section>;
   if (!editing) {
     return (
       <section className="grid gap-4" aria-labelledby="ot-h">
@@ -118,7 +121,8 @@ export function OnlineTestPanel({ course, state, onUpdateState }: { course: Cour
               <li key={x.id}><button type="button" onClick={() => void open(x.id)} data-testid="ot-row" className="w-full rounded-2xl border border-line bg-white p-4 text-left hover:bg-mist dark:bg-dark-card dark:hover:bg-dark-bg">
                 <span className="flex flex-wrap items-center justify-between gap-2"><span className="font-black">{x.title}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${x.state === "published" ? "bg-green-100 text-green-900" : x.state === "closed" ? "bg-stone-200" : "bg-amber-100 text-amber-900"}`}>{STATE_LABEL[x.state]}</span></span>
                 <span className="mt-1 block text-xs text-muted">{x.questionCount} questions, {x.totalMarks} marks. Opens {whenText(x.startAt)}, closes {whenText(x.endAt)}.</span>
-              </button></li>
+              </button>
+              {x.state !== "draft" && <button type="button" data-testid="ot-results-btn" onClick={() => setResults({ id: x.id, title: x.title })} className="mt-1 text-xs font-bold underline">Results and warnings</button>}</li>
             ))}
           </ul>
         )}

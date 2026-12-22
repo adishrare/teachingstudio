@@ -159,3 +159,100 @@ d("Online tests, student entry (migration 083)", () => {
     expect((await rpc(S, "ot_student_info", [id])).test.minutes).toBe(5); // 3 x 90 s = 270 s, rounded up
   });
 });
+
+d("Online tests, the exam (migration 084)", () => {
+  let T: string, S: string, S2: string, course: string, id: string, attempt: string, qs: R[];
+  const future = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+  const ev = (kind: string, n = 1) => (async () => { let r: R = {}; for (let i = 0; i < n; i++) r = await rpc(S, "ot_event", [attempt, kind, "test"]); return r; })();
+  beforeAll(async () => {
+    const fresh = await freshDatabase();
+    db = fresh.db; dropDb = fresh.drop;
+    await sql("insert into public.role_grants (email, role) values ('t@i.edu', 'teacher')");
+    T = await signUp("t@i.edu", "Dr T"); S = await signUp("s@i.edu", "Stu"); S2 = await signUp("s2@i.edu", "Other");
+    await sql("update public.profiles set role = 'student' where id in ($1, $2)", [S, S2]);
+    const ay = (await sql("insert into public.academic_years (teacher_id, label) values ($1, '2026-2027') returning id", [T])).rows[0].id;
+    const sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, $2, 'Odd', '2026-07-15') returning id", [ay, T])).rows[0].id;
+    course = (await sql("insert into public.courses (semester_id, teacher_id, name, code, semester_number, year_of_study) values ($1, $2, 'EM', 'EC301', 3, 2) returning id", [sem, T])).rows[0].id;
+    const co1 = (await sql("insert into public.course_outcomes (course_id, code, statement, bloom_level) values ($1, 'CO1', 'a', 2) returning id", [course])).rows[0].id;
+    const st = (await sql("insert into public.students (user_id, name, institute_roll_no, university_roll_no, email, created_by) values ($1, 'Stu', '1', '1', 's@i.edu', $2) returning id", [S, T])).rows[0].id;
+    await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2)", [course, st]);
+    const mk = (kind: string, marks: number) => kind === "objective"
+      ? { kind, text: "Pick", options: ["a", "b", "c", "d"], correct: 2, marks, co: co1, bloom: 2 } : { kind, text: "Explain", modelAnswer: "KEY", marks, co: co1, bloom: 4 };
+    const sv = await rpc(T, "ot_save", [course, null, { title: "Exam test", instructions: "", timing: "total", durationMin: 30, startAt: future(1), endAt: future(3), shuffle: false }, [mk("objective", 1), mk("objective", 2), mk("descriptive", 5)]]); if (!sv.ok) throw new Error("save: " + JSON.stringify(sv)); id = sv.id;
+    const pub = await rpc(T, "ot_set_state", [id, "published"]); if (!pub.ok) throw new Error("publish: " + JSON.stringify(pub) + " id=" + id);
+  });
+  afterAll(async () => { await db?.end(); await dropDb?.(); });
+
+  it("will not start before the test opens", async () => {
+    expect(await rpc(S, "ot_begin", [id])).toMatchObject({ ok: false, error: "not_open" });
+    await sql("update public.online_tests set start_at = now() - interval '1 minute' where id = $1", [id]);
+  });
+  it("starts once, gives the questions without answers, and returns the same attempt on coming back", async () => {
+    const r = await rpc(S, "ot_begin", [id]);
+    expect(r.ok).toBe(true);
+    attempt = r.attemptId; qs = r.questions;
+    expect(qs.map((q) => q.kind)).toEqual(["objective", "objective", "descriptive"]);
+    expect(JSON.stringify(r)).not.toMatch(/correct|modelAnswer|KEY/);
+    expect((await rpc(S, "ot_begin", [id])).attemptId).toBe(attempt);
+    expect(await rpc(S2, "ot_begin", [id])).toMatchObject({ ok: false, error: "not_allowed" });
+    expect(await rpc(S2, "ot_state", [attempt])).toMatchObject({ ok: false, error: "not_allowed" });
+  });
+  it("keeps the first answer to a question and lets only the student answer", async () => {
+    expect((await rpc(S, "ot_answer", [attempt, qs[0]!.id, 2, null])).ok).toBe(true);
+    await rpc(S, "ot_answer", [attempt, qs[0]!.id, 0, null]); // a second try changes nothing
+    expect((await sql("select answer_index from public.online_test_answers where question_id = $1", [qs[0]!.id])).rows[0].answer_index).toBe(2);
+    expect(await rpc(S2, "ot_answer", [attempt, qs[1]!.id, 1, null])).toMatchObject({ ok: false, error: "not_allowed" });
+  });
+  it("counts ordinary events quietly; the 5th head-out is a warning, nothing before it is", async () => {
+    const early = await ev("head_out", 4);
+    expect(early.action).toBe("none");
+    const fifth = await ev("head_out");
+    expect(fifth).toMatchObject({ action: "warn", cause: "head_out" });
+    expect(fifth.view.state).toBe("in_progress");
+  });
+  it("pauses for 15 minutes on the next violation, ignores events while paused, then resumes with the clock moved on", async () => {
+    const r = await ev("voice");
+    expect(r).toMatchObject({ action: "pause", cause: "voice" });
+    expect(r.view.state).toBe("paused");
+    const until = Date.parse(r.view.pauseUntil) - Date.parse(r.view.now);
+    expect(until).toBeGreaterThan(14.9 * 60_000); expect(until).toBeLessThan(15.1 * 60_000);
+    expect((await rpc(S, "ot_answer", [attempt, qs[1]!.id, 1, null]))).toMatchObject({ ok: false, error: "not_running" });
+    expect((await ev("voice")).action).toBe("none");
+    const before = (await sql("select deadline_at from public.online_test_attempts where id = $1", [attempt])).rows[0].deadline_at;
+    await sql("update public.online_test_attempts set pause_until = now() - interval '1 second' where id = $1", [attempt]);
+    const s = await rpc(S, "ot_state", [attempt]);
+    expect(s.view.state).toBe("in_progress");
+    const after = (await sql("select deadline_at from public.online_test_attempts where id = $1", [attempt])).rows[0].deadline_at;
+    expect(after.getTime() - before.getTime()).toBe(15 * 60_000);
+  });
+  it("blocks the test on the next violation after the pause and locks the marks as they stand", async () => {
+    await rpc(S, "ot_answer", [attempt, qs[1]!.id, 2, null]);
+    await rpc(S, "ot_answer", [attempt, qs[2]!.id, null, "my written answer"]);
+    const r = await ev("window_left");
+    expect(r).toMatchObject({ action: "block", cause: "window_left" });
+    expect(r.view.state).toBe("blocked");
+    const row = (await sql("select objective_marks, state from public.online_test_attempts where id = $1", [attempt])).rows[0];
+    expect(Number(row.objective_marks)).toBe(3); // both right: 1 + 2
+    expect(await rpc(S, "ot_answer", [attempt, qs[2]!.id, null, "late"])).toMatchObject({ ok: false });
+    expect((await rpc(S, "ot_begin", [id])).questions).toEqual([]);
+  });
+  it("lets the teacher see results and the event log, grade the written answer, and nobody else", async () => {
+    const res = await rpc(T, "ot_results", [id]);
+    expect(res.rows[0]).toMatchObject({ name: "Stu", state: "blocked", objective: 3, ungraded: 1 });
+    const det = await rpc(T, "ot_attempt_detail", [attempt]);
+    expect(det.events.filter((e: R) => ["warn", "pause", "block"].includes(e.action)).map((e: R) => e.action)).toEqual(["warn", "pause", "block"]);
+    expect(det.answers[2]).toMatchObject({ answerText: "my written answer", modelAnswer: "KEY" });
+    expect(await rpc(T, "ot_grade", [attempt, qs[2]!.id, 6])).toMatchObject({ ok: false, error: "marks" });
+    expect((await rpc(T, "ot_grade", [attempt, qs[2]!.id, 4])).ok).toBe(true);
+    expect((await rpc(T, "ot_results", [id])).rows[0].descriptive).toBe(4);
+    expect(await rpc(S, "ot_results", [id])).toMatchObject({ ok: false });
+    expect(await rpc(S, "ot_attempt_detail", [attempt])).toMatchObject({ ok: false });
+  });
+  it("submits by itself when the time is up, and a test with attempts cannot be taken back or deleted", async () => {
+    await sql("update public.online_test_attempts set state = 'in_progress', deadline_at = now() - interval '1 second' where id = $1", [attempt]);
+    expect((await rpc(S, "ot_state", [attempt])).view.state).toBe("submitted");
+    expect(await rpc(T, "ot_set_state", [id, "draft"]).catch((e) => ({ ok: false, error: String(e) }))).toMatchObject({ ok: false });
+    await rpc(T, "ot_set_state", [id, "closed"]);
+    expect(await rpc(T, "ot_delete", [id])).toMatchObject({ ok: false, error: "has_attempts" });
+  });
+});

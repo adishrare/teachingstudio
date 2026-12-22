@@ -10,9 +10,9 @@ import { checkDevices, stopStream, type DeviceResult } from "@/lib/device-check"
 import { durationText, studentTestInfo, untilText, type StudentTestInfo } from "@/lib/online-test-student";
 import { SAMPLE_DESCRIPTIVE, SAMPLE_OBJECTIVE } from "@/lib/online-test-samples";
 import { whenText } from "@/lib/online-test";
+import { loadFaceMesh } from "@/lib/face-mesh";
+import { OnlineTestExam } from "@/components/student/OnlineTestExam";
 
-/** Flip to true when the exam page (stage 3) is released. Until then Start only confirms and records nothing. */
-export const EXAM_PAGE_READY = false;
 
 function MicMeter({ stream }: { stream: MediaStream }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -47,6 +47,7 @@ export function OnlineTestEntry({ testId, onCancel }: { testId: string; onCancel
   const [checking, setChecking] = useState(false);
   const [step, setStep] = useState<"devices" | "instructions">("devices");
   const [started, setStarted] = useState(false);
+  const [monitorOk, setMonitorOk] = useState<boolean | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const devRef = useRef<DeviceResult | null>(null);
 
@@ -62,9 +63,10 @@ export function OnlineTestEntry({ testId, onCancel }: { testId: string; onCancel
     devRef.current = r.ok ? r : null;
     setDev(r); setChecking(false);
   }, [release]);
-  useEffect(() => { void check(); }, [check]);
+  useEffect(() => { void check(); void loadFaceMesh().then(setMonitorOk); }, [check]);
   useEffect(() => { if (video.current && dev?.video) { video.current.srcObject = dev.video; void video.current.play().catch(() => {}); } }, [dev]);
 
+  if (started && devRef.current?.video && devRef.current.audio) return <OnlineTestExam testId={testId} video={devRef.current.video} audio={devRef.current.audio} onLeave={() => { release(); onCancel(); }} />;
   if (error) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">{error}</p>;
   if (!info) return <p className="text-sm text-muted">Loading…</p>;
 
@@ -112,7 +114,7 @@ export function OnlineTestEntry({ testId, onCancel }: { testId: string; onCancel
 
       {step === "instructions" && (
         <section aria-label="Before you start" className="space-y-5" data-testid="ot-instructions">
-          <p className="text-sm">Step 2 of 2. Read this carefully. Once you press Start the timer runs.</p>
+          <p className="text-sm">Step 2 of 2. Read this carefully. Once you press Start the timer runs and the screen goes full size.</p>
           <dl className="grid gap-x-6 gap-y-2 rounded-2xl border border-line p-4 text-sm sm:grid-cols-2">
             <div><dt className="text-xs font-bold text-muted">Course</dt><dd data-testid="ot-i-course">{info.courseCode}: {info.courseName}</dd></div>
             <div><dt className="text-xs font-bold text-muted">Duration</dt><dd data-testid="ot-i-duration">{durationText(info.minutes)}{info.timing === "per_question" && info.perQuestionSec ? ` (${info.perQuestionSec} s for each question)` : ""}</dd></div>
@@ -148,9 +150,9 @@ export function OnlineTestEntry({ testId, onCancel }: { testId: string; onCancel
             <p className="text-sm font-bold">Are you ready?</p>
             {status === "upcoming" && <p className="mt-1 text-sm" data-testid="ot-opens-in">This test opens in {untilText(opensIn)}. Start becomes available then.</p>}
             {status === "ended" && <p className="mt-1 text-sm font-semibold text-red-800">This test has closed.</p>}
-            {started && <p role="status" data-testid="ot-start-note" className="mt-2 text-sm font-semibold text-amber-900">The exam page is not released yet. Nothing was started or recorded. Your teacher will tell you when it opens.</p>}
+            {monitorOk === false && <p role="alert" className="mt-2 text-sm font-semibold text-red-800">The camera monitoring could not start in this browser, so the test cannot begin. Use the latest Chrome or Edge.</p>}
             <div className="mt-3 flex flex-wrap gap-3">
-              <button type="button" data-testid="ot-start" disabled={!canStart} onClick={() => { if (EXAM_PAGE_READY) return; release(); setStarted(true); }} className="min-h-11 rounded-xl bg-ink px-6 py-2 text-sm font-bold text-white hover:opacity-90 disabled:opacity-40">Start</button>
+              <button type="button" data-testid="ot-start" disabled={!canStart || monitorOk !== true} onClick={() => { void document.documentElement.requestFullscreen?.().catch(() => {}); setStarted(true); }} className="min-h-11 rounded-xl bg-ink px-6 py-2 text-sm font-bold text-white hover:opacity-90 disabled:opacity-40">Start</button>
               <button type="button" data-testid="ot-cancel" onClick={() => { release(); onCancel(); }} className="min-h-11 rounded-xl border border-line px-6 py-2 text-sm font-bold hover:bg-sand/30">Cancel</button>
             </div>
           </div>

@@ -27,6 +27,7 @@ export const MESSAGES: Record<string, string> = {
   no_questions: "Add at least one question before publishing.", no_window: "Set when the test opens and closes before publishing.", window_past: "The closing time is already over. Choose a later time.",
   no_duration: "Set the total time in minutes.", no_question_time: "Set the default seconds per question, or give every question its own time.", published: "Take the test back to draft or close it before deleting.",
   state: "That change is not possible for a test in this state.", failed: "That did not work. Please try again.",
+  has_attempts: "Students have already taken this test, so it cannot be taken back or deleted.",
   not_ready: "The database update for online tests (migration 082) has not been run yet.",
 };
 
@@ -34,6 +35,7 @@ export const otRpc = async <T,>(fn: string, args: Record<string, unknown>): Prom
   const sb = getSupabaseClient();
   if (!sb) return { ok: false, error: "offline" };
   const { data, error } = await sb.rpc(fn, args);
+  if (error && /has_attempts/.test(error.message)) return { ok: false, error: "has_attempts" };
   if (error) return { ok: false, error: /could not find the function|does not exist|42883|PGRST202/i.test(`${error.code} ${error.message}`) ? "not_ready" : "failed" };
   return data as T & { ok: boolean; error?: string; q?: number };
 };
