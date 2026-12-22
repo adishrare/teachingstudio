@@ -61,7 +61,7 @@ interface Draft {
   part: "text" | "option" | "explanation";
 }
 
-export function parseQuestions(raw: string): ParseResult {
+export function parseQuestions(raw: string, defaultBloom = 2): ParseResult {
   const lines = raw.replace(/\r/g, "").replace(/ /g, " ").split("\n");
   const drafts: Draft[] = [];
   let cur: Draft | null = null;
@@ -97,7 +97,7 @@ export function parseQuestions(raw: string): ParseResult {
       cur.options.push([opt[2] ?? ""]);
       cur.part = "option";
     } else if (start && !(cur && cur.part === "option" && /^\d/.test(line.trim()) && false)) {
-      cur = { number: Number(start[1]), text: [start[2] ?? ""], options: [], answer: null, explanation: [], bloom: 2, part: "text" };
+      cur = { number: Number(start[1]), text: [start[2] ?? ""], options: [], answer: null, explanation: [], bloom: defaultBloom, part: "text" };
       drafts.push(cur);
     } else if (cur) {
       if (cur.part === "text") cur.text.push(line);
