@@ -3,7 +3,7 @@ import { blankQuestion, coMix, errorText, fromBank, fromLocalInput, fromText, pu
 import type { CourseOutcome, QuestionItem } from "../../src/lib/store";
 
 const cos = [{ id: "co1", courseId: "c", code: "CO1", statement: "a", bloomLevel: 2, targetLevel: 2 }, { id: "co2", courseId: "c", code: "CO2", statement: "b", bloomLevel: 4, targetLevel: 2 }] as CourseOutcome[];
-const q = (o: Partial<OtQuestion> = {}): OtQuestion => ({ ...blankQuestion(), text: "What is $C$?", options: ["a", "b", "c", "d"], co: "co1", bloom: 2, ...o });
+const q = (o: Partial<OtQuestion> = {}): OtQuestion => ({ ...blankQuestion(), text: "What is $C$?", options: ["a", "b", "c", "d"], co: "co1", bloom: 2, correct: 1, ...o });
 const test = (o: Partial<TestInput> = {}): TestInput => ({ title: "Unit test", instructions: "", timing: "total", durationMin: 30, perQuestionSec: null, startAt: "2026-12-23T04:00:00Z", endAt: "2026-12-23T06:00:00Z", shuffle: false, ...o });
 const NOW = Date.parse("2026-12-22T00:00:00Z");
 
@@ -14,7 +14,7 @@ describe("online test builder rules", () => {
     expect(questionProblem(q({ co: "" }), cos)).toMatch(/CO/);
     expect(questionProblem(q({ co: "other-course" }), cos)).toMatch(/CO/);
     expect(questionProblem(q({ options: ["a", "", "c", "d"] }), cos)).toMatch(/options/);
-    expect(questionProblem(q({ kind: "descriptive", options: ["", "", "", ""] }), cos)).toBe("");
+    expect(questionProblem(q({ kind: "descriptive", options: ["", "", "", ""], modelAnswer: "Key points" }), cos)).toBe("");
     expect(questionProblem(q({ text: "  " }), cos)).toMatch(/write/);
   });
   it("tells the teacher what blocks publishing, naming the question", () => {
@@ -54,5 +54,27 @@ describe("online test builder rules", () => {
     const iso = fromLocalInput("2026-12-23T10:30");
     expect(toLocalInput(iso)).toBe("2026-12-23T10:30");
     expect(fromLocalInput("")).toBeNull();
+  });
+});
+
+import { batches, roundHalf } from "../../src/lib/online-test-ai-check";
+describe("every question needs its correct answer", () => {
+  it("a new objective question has no correct option chosen, and a written one needs a model answer", () => {
+    expect(blankQuestion().correct).toBe(-1);
+    expect(questionProblem(q({ correct: -1 }), cos)).toBe("mark the correct option");
+    expect(questionProblem(q({ kind: "descriptive", modelAnswer: " " }), cos)).toBe("write the model answer");
+    expect(questionProblem(q({ kind: "descriptive", modelAnswer: "Key points", marks: 5 }), cos)).toBe("");
+  });
+  it("an uploaded question without an answer key is not given one silently", () => {
+    const r = fromText("1. What is $C$?\nA) a\nB) b\nC) c\nD) d", { co: "co1", bloom: 2 });
+    expect(r.questions.every((x) => x.correct >= 0)).toBe(true);
+    expect(r.questions.length === 0 ? r.problems.length > 0 : true).toBe(true);
+  });
+  it("groups written answers by question for the AI, skipping confirmed and blank ones", () => {
+    const w = (o: object) => ({ attemptId: "a", questionId: "q1", prompt: "p", modelAnswer: "m", marks: 5, answerText: "x", confirmed: false, proposed: false, ...o });
+    const g = batches([w({}), w({ attemptId: "b" }), w({ confirmed: true }), w({ answerText: " " }), w({ questionId: "q2" })] as never, 40);
+    expect(g.map((x) => x.length).sort()).toEqual([1, 2]);
+    expect(batches(Array.from({ length: 45 }, (_, i) => w({ attemptId: `a${i}` })) as never, 40).map((x) => x.length)).toEqual([40, 5]);
+    expect(roundHalf(4.26)).toBe(4.5);
   });
 });

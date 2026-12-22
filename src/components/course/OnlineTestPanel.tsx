@@ -108,7 +108,7 @@ export function OnlineTestPanel({ course, state, onUpdateState }: { course: Cour
   );
   const banner = note && <p role={note.ok ? "status" : "alert"} data-testid="ot-note" className={`rounded-xl p-3 text-sm font-bold ${note.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>{note.text}</p>;
 
-  if (results) return <section className="grid gap-4"><OnlineTestResults testId={results.id} title={results.title} onBack={() => setResults(null)} /></section>;
+  if (results) return <section className="grid gap-4"><OnlineTestResults courseId={course.id} testId={results.id} title={results.title} onBack={() => setResults(null)} /></section>;
   if (!editing) {
     return (
       <section className="grid gap-4" aria-labelledby="ot-h">
@@ -189,7 +189,7 @@ export function OnlineTestPanel({ course, state, onUpdateState }: { course: Cour
         {qs.length === 0 ? <p className="text-sm text-muted">No question yet.</p> : (
           <ol className="grid gap-2">
             {qs.map((q, i) => (
-              <OnlineQuestionCard key={q.key} q={q} index={i} count={qs.length} cos={cos} perQuestion={perQuestion} locked={locked} startOpen={q.text === "" && q.source === "typed"}
+              <OnlineQuestionCard key={q.key} courseId={course.id} q={q} index={i} count={qs.length} cos={cos} perQuestion={perQuestion} locked={locked} startOpen={q.text === "" && q.source === "typed"}
                 onChange={(n) => setQs((p) => p.map((x) => (x.key === q.key ? n : x)))} onRemove={() => setQs((p) => p.filter((x) => x.key !== q.key))}
                 onMove={(d) => setQs((p) => { const a = [...p]; const j = i + d; [a[i], a[j]] = [a[j]!, a[i]!]; return a; })} />
             ))}

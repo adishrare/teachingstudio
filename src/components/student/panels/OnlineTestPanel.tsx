@@ -10,6 +10,8 @@ import { whenText } from "@/lib/online-test";
 
 const STATUS = { upcoming: "Opens later", open: "Open now", ended: "Closed", closed: "Closed" } as const;
 
+const badge = (t: StudentTestRow) => t.released ? "Result ready" : t.attempt === "submitted" || t.attempt === "blocked" ? "Done, result pending" : t.attempt ? "In progress" : STATUS[t.status];
+
 export function OnlineTestPanel({ courseId }: { courseId: string }) {
   const [rows, setRows] = useState<StudentTestRow[] | null>(null);
   const [error, setError] = useState("");
@@ -25,13 +27,13 @@ export function OnlineTestPanel({ courseId }: { courseId: string }) {
       <ul className="space-y-2">
         {rows?.map((t) => (
           <li key={t.id}>
-            <Link data-testid="student-ot-row" href={`/student/online-test/?course=${courseId}&test=${t.id}`} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line px-4 py-3 hover:bg-sand/20">
+            <Link data-testid="student-ot-row" href={`/student/online-test/?course=${courseId}&test=${t.id}${t.released || t.attempt === "submitted" || t.attempt === "blocked" ? "&view=result" : ""}`} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line px-4 py-3 hover:bg-sand/20">
               <MonitorPlay className="h-5 w-5 shrink-0 text-clay" aria-hidden />
               <span className="min-w-0 flex-1">
                 <strong className="block truncate text-sm">{t.title}</strong>
                 <span className="text-xs text-muted">{t.questionCount} questions · {t.totalMarks} marks · {durationText(t.minutes)} · opens {whenText(t.startAt)}, closes {whenText(t.endAt)}</span>
               </span>
-              <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${t.status === "open" ? "bg-deep-sage/15 text-deep-sage" : "bg-sand/50 text-ink"}`}>{STATUS[t.status]}</span>
+              <span data-testid="student-ot-badge" className={`rounded-full px-2.5 py-1 text-xs font-bold ${t.status === "open" && !t.attempt ? "bg-deep-sage/15 text-deep-sage" : "bg-sand/50 text-ink"}`}>{badge(t)}</span>
             </Link>
           </li>
         ))}

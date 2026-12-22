@@ -242,8 +242,8 @@ d("Online tests, the exam (migration 084)", () => {
     const det = await rpc(T, "ot_attempt_detail", [attempt]);
     expect(det.events.filter((e: R) => ["warn", "pause", "block"].includes(e.action)).map((e: R) => e.action)).toEqual(["warn", "pause", "block"]);
     expect(det.answers[2]).toMatchObject({ answerText: "my written answer", modelAnswer: "KEY" });
-    expect(await rpc(T, "ot_grade", [attempt, qs[2]!.id, 6])).toMatchObject({ ok: false, error: "marks" });
-    expect((await rpc(T, "ot_grade", [attempt, qs[2]!.id, 4])).ok).toBe(true);
+    expect(await rpc(T, "ot_grade", [attempt, qs[2]!.id, 6, ""])).toMatchObject({ ok: false, error: "marks" });
+    expect((await rpc(T, "ot_grade", [attempt, qs[2]!.id, 4, "ok"])).ok).toBe(true);
     expect((await rpc(T, "ot_results", [id])).rows[0].descriptive).toBe(4);
     expect(await rpc(S, "ot_results", [id])).toMatchObject({ ok: false });
     expect(await rpc(S, "ot_attempt_detail", [attempt])).toMatchObject({ ok: false });
@@ -254,5 +254,72 @@ d("Online tests, the exam (migration 084)", () => {
     expect(await rpc(T, "ot_set_state", [id, "draft"]).catch((e) => ({ ok: false, error: String(e) }))).toMatchObject({ ok: false });
     await rpc(T, "ot_set_state", [id, "closed"]);
     expect(await rpc(T, "ot_delete", [id])).toMatchObject({ ok: false, error: "has_attempts" });
+  });
+});
+
+d("Online tests, answers, AI proposals and release (migration 085)", () => {
+  let T: string, S: string, course: string, id: string, attempt: string, qs: R[], co1: string;
+  const future = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+  const head = { title: "Graded test", instructions: "", timing: "total", durationMin: 30, startAt: future(1), endAt: future(3), shuffle: false };
+  const obj = { kind: "objective", text: "Pick", options: ["a", "b", "c", "d"], correct: 2, marks: 1, bloom: 2 } as R;
+  const desc = (over: R = {}) => ({ kind: "descriptive", text: "Explain", modelAnswer: "THE MODEL", marks: 6, bloom: 4, ...over });
+  beforeAll(async () => {
+    const fresh = await freshDatabase();
+    db = fresh.db; dropDb = fresh.drop;
+    await sql("insert into public.role_grants (email, role) values ('t@i.edu', 'teacher')");
+    T = await signUp("t@i.edu", "Dr T"); S = await signUp("s@i.edu", "Stu");
+    await sql("update public.profiles set role = 'student' where id = $1", [S]);
+    const ay = (await sql("insert into public.academic_years (teacher_id, label) values ($1, '2026-2027') returning id", [T])).rows[0].id;
+    const sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, $2, 'Odd', '2026-07-15') returning id", [ay, T])).rows[0].id;
+    course = (await sql("insert into public.courses (semester_id, teacher_id, name, code, semester_number, year_of_study) values ($1, $2, 'EM', 'EC301', 3, 2) returning id", [sem, T])).rows[0].id;
+    co1 = (await sql("insert into public.course_outcomes (course_id, code, statement, bloom_level) values ($1, 'CO1', 'a', 2) returning id", [course])).rows[0].id;
+    const st = (await sql("insert into public.students (user_id, name, institute_roll_no, university_roll_no, email, created_by) values ($1, 'Stu', '1', '1', 's@i.edu', $2) returning id", [S, T])).rows[0].id;
+    await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2)", [course, st]);
+  });
+  afterAll(async () => { await db?.end(); await dropDb?.(); });
+
+  it("refuses a written question without its model answer, on save and on publish", async () => {
+    expect(await rpc(T, "ot_save", [course, null, head, [{ ...obj, co: co1 }, desc({ co: co1, modelAnswer: "  " })]])).toMatchObject({ ok: false, error: "no_answer", q: 2 });
+    const r = await rpc(T, "ot_save", [course, null, head, [{ ...obj, co: co1 }, desc({ co: co1 })]]);
+    id = r.id;
+    await sql("update public.online_test_questions set model_answer = '' where test_id = $1 and kind = 'descriptive'", [id]);
+    await expect(rpc(T, "ot_set_state", [id, "published"])).rejects.toThrow(/no_answer/);
+    await sql("update public.online_test_questions set model_answer = 'THE MODEL' where test_id = $1 and kind = 'descriptive'", [id]);
+    expect((await rpc(T, "ot_set_state", [id, "published"])).ok).toBe(true);
+    await sql("update public.online_tests set start_at = now() - interval '1 minute' where id = $1", [id]);
+  });
+  it("a student takes the test; nothing of the result is visible until it is released", async () => {
+    const b = await rpc(S, "ot_begin", [id]);
+    attempt = b.attemptId; qs = b.questions;
+    await rpc(S, "ot_answer", [attempt, qs[0]!.id, 2, null]);
+    await rpc(S, "ot_answer", [attempt, qs[1]!.id, null, "my written answer"]);
+    await rpc(S, "ot_finish", [attempt]);
+    expect(await rpc(S, "ot_my_result", [id])).toEqual({ ok: true, released: false, state: "submitted" });
+    expect(JSON.stringify(await rpc(S, "ot_student_list", [course]))).not.toMatch(/THE MODEL|modelAnswer/);
+    expect((await rpc(S, "ot_student_list", [course])).tests[0]).toMatchObject({ attempt: "submitted", released: false });
+  });
+  it("the AI's proposal is stored apart, clamped, and does not count until the teacher confirms", async () => {
+    expect((await rpc(T, "ot_written_answers", [id])).answers[0]).toMatchObject({ answerText: "my written answer", modelAnswer: "THE MODEL", confirmed: false, proposed: false });
+    expect(await rpc(S, "ot_written_answers", [id])).toMatchObject({ ok: false });
+    expect((await rpc(T, "ot_ai_save", [attempt, [{ questionId: qs[1]!.id, marks: 99, comment: "Covers the idea" }]])).saved).toBe(1);
+    const det = await rpc(T, "ot_attempt_detail", [attempt]);
+    expect(det.answers[1]).toMatchObject({ aiMarks: 6, aiComment: "Covers the idea", awarded: null });
+    expect(det.descriptive).toBeNull();
+    expect(await rpc(S, "ot_ai_save", [attempt, []])).toMatchObject({ ok: false });
+  });
+  it("cannot be released while a written answer is unmarked; then the student sees marks, corrections and comments", async () => {
+    expect(await rpc(T, "ot_release", [attempt, true])).toMatchObject({ ok: false, error: "ungraded", n: 1 });
+    expect((await rpc(T, "ot_grade", [attempt, qs[1]!.id, 4.5, "Add the derivation."])).ok).toBe(true);
+    expect((await rpc(T, "ot_release", [attempt, true])).ok).toBe(true);
+    const r = await rpc(S, "ot_my_result", [id]);
+    expect(r).toMatchObject({ released: true, objective: 1, descriptive: 4.5, total: 5.5, totalMarks: 7 });
+    expect(r.answers[1]).toMatchObject({ modelAnswer: "THE MODEL", awarded: 4.5, feedback: "Add the derivation.", answerText: "my written answer" });
+    expect(JSON.stringify(r)).not.toMatch(/aiMarks|aiComment|Covers the idea/);
+    expect((await rpc(S, "ot_student_list", [course])).tests[0]).toMatchObject({ released: true });
+  });
+  it("the teacher can take a released result back, and no one else can release", async () => {
+    expect(await rpc(S, "ot_release", [attempt, false])).toMatchObject({ ok: false });
+    expect((await rpc(T, "ot_release", [attempt, false])).ok).toBe(true);
+    expect((await rpc(S, "ot_my_result", [id])).released).toBe(false);
   });
 });

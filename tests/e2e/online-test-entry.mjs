@@ -72,6 +72,9 @@ async function newPage({ noCamera = false } = {}) {
     if (fn === "ot_begin") return send({ ok: true, attemptId: "att-1", title: "Unit test 1", view: view(), questions: ex.state === "blocked" ? [] : [
       { id: "q1", kind: "objective", text: "Pick the unit of $C$", options: ["H", "F", "Ohm", "S"], marks: 1, timeSec: null },
       { id: "q2", kind: "descriptive", text: "Derive the result.", options: null, marks: 5, timeSec: null }] });
+    if (fn === "ot_my_result") return send(page.released === false ? { ok: true, released: false, state: "submitted" } : { ok: true, released: true, state: "submitted", title: "Unit test 1", objective: 1, descriptive: 4.5, total: 5.5, totalMarks: 7, answers: [
+      { position: 1, kind: "objective", text: "Pick the unit of $C$", options: ["H", "F", "Ohm", "S"], correct: 1, marks: 1, answerIndex: 1, answerText: null, awarded: 1, feedback: null, modelAnswer: "" },
+      { position: 2, kind: "descriptive", text: "Derive the result.", options: null, correct: null, marks: 5, answerIndex: null, answerText: "My answer", awarded: 4.5, feedback: "Add the derivation.", modelAnswer: "THE MODEL ANSWER" }] });
     if (fn === "ot_answer") { ex.answered.push(a.p_question); return send({ ok: true, view: view() }); }
     if (fn === "ot_finish") { ex.state = "submitted"; return send({ ok: true, view: view() }); }
     if (fn === "ot_state") return send({ ok: true, view: view() });
@@ -187,6 +190,20 @@ await step("a third violation after the pause blocks the test and locks the mark
   assert.match(await z.getByTestId("ot-blocked").innerText(), /marks stay as they were/);
 });
 
+const w = await newPage();
+await step("before release the student sees only that the teacher is checking; after release, marks, correct answers and comments", async () => {
+  w.released = false;
+  await w.goto(`${BASE}/student/online-test/?course=${COURSE}&test=t-open&view=result`);
+  await w.getByTestId("ot-result-pending").waitFor();
+  assert.doesNotMatch(await w.locator("body").innerText(), /THE MODEL ANSWER/);
+  w.released = true;
+  await w.reload();
+  await w.getByTestId("ot-my-result").waitFor();
+  assert.match(await w.getByTestId("ot-my-total").innerText(), /5\.5.*out of 7/);
+  const t = await w.getByTestId("ot-my-result").innerText();
+  assert.match(t, /THE MODEL ANSWER/); assert.match(t, /Add the derivation\./);
+});
+
 const q = await newPage({ noCamera: true });
 await step("with no camera the student is not eligible and cannot reach the instructions", async () => {
   await q.goto(`${BASE}/student/online-test/?course=${COURSE}&test=t-open`);
@@ -197,7 +214,7 @@ await step("with no camera the student is not eligible and cannot reach the inst
   assert.equal(await q.getByTestId("ot-instructions").count(), 0);
 });
 
-for (const pg of [p, q, z]) if (pg.problems.length) { failed++; console.log("  \u2717 browser problems:", pg.problems.slice(0, 3)); }
+for (const pg of [p, q, z, w]) if (pg.problems.length) { failed++; console.log("  \u2717 browser problems:", pg.problems.slice(0, 3)); }
 await browser.close(); server.kill();
 console.log(failed ? `${failed} failed` : "All passed");
 process.exit(failed ? 1 : 0);
