@@ -175,12 +175,12 @@ export function OnlineTestPanel({ course, state, onUpdateState }: { course: Cour
             <button type="button" className={quiet} data-testid="ot-add-type" onClick={() => { const q = blankQuestion(); setQs((p) => [...p, q]); setAdder(null); }}><Plus aria-hidden className="mr-1 inline h-4 w-4" /> Type a question</button>
             <button type="button" className={quiet} data-testid="ot-add-descriptive" onClick={() => setQs((p) => [...p, blankQuestion("descriptive")])}><Plus aria-hidden className="mr-1 inline h-4 w-4" /> Descriptive question</button>
             <button type="button" className={quiet} data-testid="ot-add-upload" onClick={() => setAdder(adder === "upload" ? null : "upload")}><FileUp aria-hidden className="mr-1 inline h-4 w-4" /> Upload a file</button>
-            <button type="button" className={quiet} data-testid="ot-add-ai" onClick={() => setAdder(adder === "ai" ? null : "ai")}><Sparkles aria-hidden className="mr-1 inline h-4 w-4" /> Generate with AI</button>
+            <button type="button" className={quiet} data-testid="ot-add-ai" onClick={() => setAdder(adder === "ai" ? null : "ai")}><Sparkles aria-hidden className="mr-1 inline h-4 w-4" /> Generate a paper with AI</button>
             <button type="button" className={quiet} data-testid="ot-add-bank" onClick={() => setAdder(adder === "bank" ? null : "bank")}><Library aria-hidden className="mr-1 inline h-4 w-4" /> From question bank</button>
           </div>
         )}
         {!locked && adder === "upload" && <UploadQuestions course={course} state={state} onAdd={add} />}
-        {!locked && adder === "ai" && <AiQuestions course={course} state={state} onAdd={(m) => setQs((p) => [...p, ...m])} onNotes={(n) => onUpdateState({ ...state, topicNotes: [...state.topicNotes.filter((x) => !n.some((m) => m.courseId === x.courseId && m.topicId === x.topicId)), ...n] })} />}
+        {!locked && adder === "ai" && <AiQuestions course={course} state={state} onAdd={(m) => setQs((p) => [...p, ...m])} />}
         {!locked && adder === "bank" && <BankQuestions course={course} state={state} taken={qs.map((q) => q.text)} onAdd={add} />}
         {qs.length === 0 ? <p className="text-sm text-muted">No question yet.</p> : (
           <ol className="grid gap-2">
