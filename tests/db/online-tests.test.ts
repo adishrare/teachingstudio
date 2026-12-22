@@ -103,3 +103,59 @@ d("Online tests, builder (migration 082)", () => {
     await expect(as(T, () => sql("select * from public.online_test_questions"))).rejects.toThrow(/permission denied/);
   });
 });
+
+d("Online tests, student entry (migration 083)", () => {
+  let T: string, S: string, S2: string, course: string, co1: string, id: string, draftId: string;
+  const future = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+  beforeAll(async () => {
+    const fresh = await freshDatabase();
+    db = fresh.db; dropDb = fresh.drop;
+    await sql("insert into public.role_grants (email, role) values ('t@i.edu', 'teacher')");
+    T = await signUp("t@i.edu", "Dr T"); S = await signUp("s@i.edu", "Stu"); S2 = await signUp("s2@i.edu", "Other");
+    await sql("update public.profiles set role = 'student' where id in ($1, $2)", [S, S2]);
+    const ay = (await sql("insert into public.academic_years (teacher_id, label) values ($1, '2026-2027') returning id", [T])).rows[0].id;
+    const sem = (await sql("insert into public.semesters (academic_year_id, teacher_id, name, commencement_date) values ($1, $2, 'Odd', '2026-07-15') returning id", [ay, T])).rows[0].id;
+    course = (await sql("insert into public.courses (semester_id, teacher_id, name, code, semester_number, year_of_study) values ($1, $2, 'EM', 'EC301', 3, 2) returning id", [sem, T])).rows[0].id;
+    co1 = (await sql("insert into public.course_outcomes (course_id, code, statement, bloom_level) values ($1, 'CO1', 'a', 2) returning id", [course])).rows[0].id;
+    const co2 = (await sql("insert into public.course_outcomes (course_id, code, statement, bloom_level) values ($1, 'CO2', 'b', 4) returning id", [course])).rows[0].id;
+    const st = (await sql("insert into public.students (user_id, name, institute_roll_no, university_roll_no, email, created_by) values ($1, 'Stu', '1', '1', 's@i.edu', $2) returning id", [S, T])).rows[0].id;
+    await sql("insert into public.course_enrollments (course_id, student_id) values ($1, $2)", [course, st]);
+    const q = (kind: string, marks: number, co: string) => kind === "objective"
+      ? { kind, text: "SECRET stem?", options: ["a", "b", "c", "d"], correct: 2, marks, co, bloom: 2 }
+      : { kind, text: "SECRET descriptive", modelAnswer: "SECRET model", marks, co, bloom: 4 };
+    const t = { title: "Unit test 1", instructions: "", timing: "total", durationMin: 45, startAt: future(1), endAt: future(3), shuffle: false };
+    id = (await rpc(T, "ot_save", [course, null, t, [q("objective", 1, co1), q("objective", 1, co1), q("descriptive", 5, co2)]])).id;
+    draftId = (await rpc(T, "ot_save", [course, null, { ...t, title: "Draft" }, [q("objective", 1, co1)]])).id;
+    expect((await rpc(T, "ot_set_state", [id, "published"])).ok).toBe(true);
+  });
+  afterAll(async () => { await db?.end(); await dropDb?.(); });
+
+  it("shows an enrolled student the published test, upcoming, with time, marks, division and COs", async () => {
+    const l = await rpc(S, "ot_student_list", [course]);
+    expect(l.tests).toHaveLength(1);
+    expect(l.tests[0]).toMatchObject({ id, status: "upcoming", minutes: 45, questionCount: 3, totalMarks: 7 });
+    const i = await rpc(S, "ot_student_info", [id]);
+    expect(i.test).toMatchObject({ courseCode: "EC301", courseName: "EM", minutes: 45, totalMarks: 7, status: "upcoming" });
+    expect(i.test.division).toEqual([{ kind: "objective", count: 2, marks: 2 }, { kind: "descriptive", count: 1, marks: 5 }]);
+    expect(i.test.cos).toEqual([{ code: "CO1", count: 2, marks: 2 }, { code: "CO2", count: 1, marks: 5 }]);
+  });
+  it("never returns question text, options or answers", async () => {
+    const all = JSON.stringify([await rpc(S, "ot_student_list", [course]), await rpc(S, "ot_student_info", [id])]);
+    expect(all).not.toMatch(/SECRET|options|correct|modelAnswer/);
+  });
+  it("keeps drafts, other students and the teacher's builder apart", async () => {
+    expect(await rpc(S, "ot_student_info", [draftId])).toMatchObject({ ok: false, error: "not_found" });
+    expect(await rpc(S2, "ot_student_list", [course])).toMatchObject({ ok: false, error: "not_allowed" });
+    expect(await rpc(S2, "ot_student_info", [id])).toMatchObject({ ok: false, error: "not_allowed" });
+    expect(await rpc(S, "ot_get", [id])).toMatchObject({ ok: false });
+    await expect(sql("select * from public.online_test_questions")).resolves.toBeTruthy(); // superuser here; students are covered by the RLS allowlist test
+  });
+  it("reports open and ended by the clock, and counts per-question time", async () => {
+    await sql("update public.online_tests set start_at = now() - interval '1 minute' where id = $1", [id]);
+    expect((await rpc(S, "ot_student_info", [id])).test.status).toBe("open");
+    await sql("update public.online_tests set end_at = now() - interval '1 second' where id = $1", [id]);
+    expect((await rpc(S, "ot_student_info", [id])).test.status).toBe("ended");
+    await sql("update public.online_tests set timing = 'per_question', per_question_sec = 90 where id = $1", [id]);
+    expect((await rpc(S, "ot_student_info", [id])).test.minutes).toBe(5); // 3 x 90 s = 270 s, rounded up
+  });
+});
