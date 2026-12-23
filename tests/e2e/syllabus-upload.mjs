@@ -103,9 +103,9 @@ await step("scanned PDF asks for pages, then OCR reads them", async () => {
 
 await step("clear all topics moves this course's topics to the Trash, and Undo brings them back", async () => {
   await page.getByRole("button", { name: /Clear all topics/ }).click();
-  await page.getByText(/All topics of this course were moved to the Trash/).waitFor();
+  await page.getByText(/Theory syllabus: \d+ topics.* moved to the Trash/).first().waitFor();
   const toast = page.getByRole("status").filter({ hasText: "moved to the Trash" });
-  await toast.getByText(/syllabus topics/).waitFor();
+  await toast.getByText(/Theory syllabus: \d+ topics/).waitFor();
   await toast.getByRole("button", { name: "Undo" }).click();
   await page.getByRole("button", { name: /Clear all topics/ }).waitFor();
 });

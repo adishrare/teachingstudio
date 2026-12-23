@@ -54,16 +54,29 @@ export function codeToSend(text: string, courseCode: string | undefined): { code
   return inText.includes(want) ? { code: courseCode, other: [] } : { code: undefined, other: inText };
 }
 
+/** Largest PDF sent for direct reading (the server accepts about this much); a bigger file is read from its text instead. */
+export const MAX_PDF_BYTES = 6_000_000;
+
+async function toBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 export async function structureSyllabusWithAI(
   text: string,
   courseCode?: string,
-  courseTitle?: string
+  courseTitle?: string,
+  pdf?: File | null
 ): Promise<{ syllabus: StructuredSyllabus; provider: string }> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("AI structuring needs the online system (Supabase is not configured).");
-  const sent = codeToSend(text, courseCode);
+  // A PDF is read directly by the AI. A paper's own code may differ from the course's (a lab paper), so the course code is a hint, not a filter.
+  const sent = pdf ? { code: courseCode, other: [] as string[] } : codeToSend(text, courseCode);
+  const pdfBase64 = pdf && pdf.size <= MAX_PDF_BYTES ? await toBase64(pdf) : undefined;
   const { data, error } = await supabase.functions.invoke("syllabus-structure", {
-    body: { text, courseCode: sent.code, courseTitle: sent.code ? courseTitle : undefined },
+    body: { text, pdfBase64, courseCode: sent.code, courseTitle: sent.code ? courseTitle : undefined },
   });
   if (error) {
     // Non-2xx: read the function's JSON error if there is one
@@ -85,8 +98,10 @@ export async function structureSyllabusWithAI(
   const r = data as { ok?: boolean; error?: string; syllabus?: StructuredSyllabus; provider?: string };
   if (!r?.ok || !r.syllabus) throw new Error(MESSAGES[r?.error ?? ""] ?? "AI structuring failed.");
   const syllabus = r.syllabus;
-  if (sent.other.length > 0 && courseCode) {
-    const note = `The text is for ${sent.other.slice(0, 3).join(" / ")}, not ${courseCode}. Check that it is the right paper before you add it.`;
+  const norm = (x: string) => x.toUpperCase().replace(/[\s-]/g, "");
+  const found = syllabus.courseCode ? [syllabus.courseCode] : sent.other;
+  if (courseCode && found.length > 0 && !found.some((c) => norm(c) === norm(courseCode))) {
+    const note = `The paper is for ${found.slice(0, 3).join(" / ")}, not ${courseCode}. Check that it is the right paper before you add it.`;
     syllabus.notes = syllabus.notes ? `${note} ${syllabus.notes}` : note;
   }
   return { syllabus, provider: r.provider ?? "ai" };
