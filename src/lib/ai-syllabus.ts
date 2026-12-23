@@ -33,6 +33,25 @@ MESSAGES.function_unreachable =
   "Could not reach the AI function. In Supabase, open Edge Functions and check that a function named exactly " +
   "\"syllabus-structure\" is listed, and that its Logs show no start-up error. Meanwhile, use Extract without AI.";
 
+/** Course codes written in a text, upper case without spaces or dashes ("ECE 2151" and "ECE-2151" both become ECE2151). */
+export function codesInText(text: string): string[] {
+  const found = new Set<string>();
+  for (const m of text.matchAll(/\b([A-Z]{2,5})[\s-]?(\d{3,4}[A-Z]?)\b/g)) found.add(`${m[1]}${m[2]}`);
+  return [...found];
+}
+
+/**
+ * The course code to send to the AI. A syllabus often carries its own code (a lab paper has a code of its own, different from the theory paper's),
+ * so the course's code is sent only when the text contains it; otherwise the AI reads whatever single course the text holds.
+ * "other" lists the codes that were in the text instead, so the teacher can be told.
+ */
+export function codeToSend(text: string, courseCode: string | undefined): { code: string | undefined; other: string[] } {
+  const want = (courseCode ?? "").toUpperCase().replace(/[\s-]/g, "");
+  if (!want) return { code: undefined, other: [] };
+  const inText = codesInText(text);
+  return inText.includes(want) ? { code: courseCode, other: [] } : { code: undefined, other: inText };
+}
+
 export async function structureSyllabusWithAI(
   text: string,
   courseCode?: string,
@@ -40,8 +59,9 @@ export async function structureSyllabusWithAI(
 ): Promise<{ syllabus: StructuredSyllabus; provider: string }> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("AI structuring needs the online system (Supabase is not configured).");
+  const sent = codeToSend(text, courseCode);
   const { data, error } = await supabase.functions.invoke("syllabus-structure", {
-    body: { text, courseCode, courseTitle },
+    body: { text, courseCode: sent.code, courseTitle: sent.code ? courseTitle : undefined },
   });
   if (error) {
     // Non-2xx: read the function's JSON error if there is one
@@ -59,7 +79,12 @@ export async function structureSyllabusWithAI(
   }
   const r = data as { ok?: boolean; error?: string; syllabus?: StructuredSyllabus; provider?: string };
   if (!r?.ok || !r.syllabus) throw new Error(MESSAGES[r?.error ?? ""] ?? "AI structuring failed.");
-  return { syllabus: r.syllabus, provider: r.provider ?? "ai" };
+  const syllabus = r.syllabus;
+  if (sent.other.length > 0 && courseCode) {
+    const note = `The text is for ${sent.other.slice(0, 3).join(" / ")}, not ${courseCode}. Check that it is the right paper before you add it.`;
+    syllabus.notes = syllabus.notes ? `${note} ${syllabus.notes}` : note;
+  }
+  return { syllabus, provider: r.provider ?? "ai" };
 }
 
 /**
