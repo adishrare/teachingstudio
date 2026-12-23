@@ -14,6 +14,7 @@ import {
   type WorkspaceState,
   outcomesOfKind,
 } from "@/lib/store";
+import { splitOutcomes } from "@/lib/co-clear";
 import {
   MAX_OCR_PAGES,
   extractSyllabusFile,
@@ -23,7 +24,7 @@ import {
 } from "@/lib/syllabus-parser";
 import { courseTopicsOf } from "@/lib/lab-syllabus";
 import { posForCos } from "@/lib/co-coverage";
-import { mapCosWithAI, structureSyllabusWithAI, syllabusToDrafts, type CoDraft, type StructuredSyllabus, type TopicDraft } from "@/lib/ai-syllabus";
+import { MAX_PDF_BYTES, mapCosWithAI, structureSyllabusWithAI, syllabusToDrafts, type CoDraft, type StructuredSyllabus, type TopicDraft } from "@/lib/ai-syllabus";
 
 /** The syllabus of a course: Theory and Laboratory, each added and mapped to COs the same way. */
 export function SyllabusPanel({ course, state, onUpdateState }: { course: Course; state: WorkspaceState; onUpdateState: (next: WorkspaceState) => void }) {
@@ -72,6 +73,9 @@ function SyllabusEditor({
   // Source of the text in the review box, recorded with the syllabus when topics are extracted
   const [source, setSource] = useState<{ fileName: string; fileType: "pdf" | "docx" | "text"; scanned: boolean } | null>(null);
   // A PDF without readable text: the teacher chooses which pages to OCR (3.10.1)
+  // The uploaded PDF itself: when there is one, the AI reads it directly and the text box (OCR or pasted) is only the fallback.
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [useTextInstead, setUseTextInstead] = useState(false);
   const [ocrFile, setOcrFile] = useState<{ file: File; pageCount: number } | null>(null);
   const [ocrFrom, setOcrFrom] = useState(1);
   const [ocrTo, setOcrTo] = useState(1);
@@ -110,6 +114,8 @@ function SyllabusEditor({
     setStatusMsg(null);
     setScannedWarning(false);
     setOcrFile(null);
+    setUseTextInstead(false);
+    setPdfFile(/\.pdf$/i.test(file.name) && file.size <= MAX_PDF_BYTES ? file : null);
     setProgressLabel("Reading file…");
     setExtracting(true);
     try {
@@ -119,9 +125,10 @@ function SyllabusEditor({
         setOcrFile({ file, pageCount: res.pageCount });
         setOcrFrom(1);
         setOcrTo(Math.min(res.pageCount, 5));
+        setSource({ fileName: file.name, fileType: "pdf", scanned: true });
         setStatusMsg({
           type: "err",
-          text: `This PDF has no readable text (it is scanned, or its fonts have no text mapping). Choose the pages of your course's syllabus below and run OCR.`,
+          text: `This PDF has no readable text (it is scanned, or its fonts have no text mapping). You can click Structure with AI now: it reads the PDF itself, without OCR. Or choose the pages below and run OCR to get text you can copy.`,
         });
         return;
       }
@@ -194,10 +201,13 @@ function SyllabusEditor({
     applyParsedSyllabus(pasteText, source?.fileName, source?.fileType, source?.scanned ?? false);
   }
 
+  const usePdf = Boolean(pdfFile) && !useTextInstead;
+
   async function handleStructureWithAI() {
     setStatusMsg(null);
     setAiPreview(null);
-    if (isGarbledText(pasteText)) {
+    // Unreadable text only matters when the text is what the AI will read.
+    if (!usePdf && isGarbledText(pasteText)) {
       setStatusMsg({
         type: "err",
         text: "This text is unreadable (garbled characters). Run OCR on the PDF or paste the syllabus text first.",
@@ -206,16 +216,21 @@ function SyllabusEditor({
     }
     setAiBusy(true);
     try {
-      const { syllabus, provider } = await structureSyllabusWithAI(pasteText, course.code, course.name);
-      const drafts = syllabusToDrafts(syllabus);
+      let result = await structureSyllabusWithAI(pasteText, course.code, course.name, usePdf ? pdfFile : null);
+      let drafts = syllabusToDrafts(result.syllabus);
+      // The PDF gave nothing (for instance several courses and none matched): try the checked text of the same file.
+      if (usePdf && drafts.topics.length === 0 && drafts.cos.length === 0 && pasteText.trim().length >= 40 && !isGarbledText(pasteText)) {
+        result = await structureSyllabusWithAI(pasteText, course.code, course.name, null);
+        drafts = syllabusToDrafts(result.syllabus);
+      }
       if (drafts.topics.length === 0 && drafts.cos.length === 0) {
         setStatusMsg({
           type: "err",
-          text: `The AI found no modules or Course Outcomes for ${course.code} in this text. Check that the text contains this course's syllabus.`,
+          text: `The AI found no modules or Course Outcomes for ${course.code} in ${usePdf ? "this PDF" : "this text"}. Check that it contains this course's syllabus.`,
         });
         return;
       }
-      setAiPreview({ syllabus, provider, ...drafts });
+      setAiPreview({ syllabus: result.syllabus, provider: result.provider, ...drafts });
     } catch (err) {
       setStatusMsg({ type: "err", text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -283,18 +298,33 @@ function SyllabusEditor({
     });
   }
 
-  function handleClearAllTopics() {
-    if (courseTopics.length === 0) return;
+  /** Clears the topics (when asked) and the Course Outcomes of this syllabus that nothing else uses. Everything goes to the Trash first. */
+  function clearSyllabus(withTopics: boolean) {
+    const { clear, kept } = splitOutcomes(state, course.id, isLab);
+    if ((!withTopics || courseTopics.length === 0) && clear.length === 0) {
+      setStatusMsg({ type: "err", text: kept.length ? "These Course Outcomes are used by questions, tests, assignments or rubrics, so they were kept." : "Nothing to clear." });
+      return;
+    }
+    const gone = new Set(clear.map((c) => c.id));
+    const what = [withTopics && courseTopics.length ? `${courseTopics.length} ${isLab ? "experiments" : "topics"}` : "", clear.length ? `${clear.length} Course Outcome${clear.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ");
     const { state: next, item } = moveToTrash(state, {
-      kind: "all_topics",
-      label: `All ${courseTopics.length} ${isLab ? "lab experiments" : "syllabus topics"}`,
+      kind: withTopics ? "all_topics" : "course_outcomes",
+      label: `${isLab ? "Laboratory" : "Theory"} syllabus: ${what}`,
       courseId: course.id,
-      take: { topics: (t: SyllabusTopic) => t.courseId === course.id && (t.kind === "lab") === isLab },
+      take: {
+        ...(withTopics ? { topics: (t: SyllabusTopic) => t.courseId === course.id && (t.kind === "lab") === isLab } : {}),
+        courseOutcomes: (c: CourseOutcome) => gone.has(c.id),
+        coPoMappings: (m: { coId: string }) => gone.has(m.coId),
+      },
     });
     onUpdateState(next);
-    setStatusMsg({ type: "ok", text: `All ${isLab ? "lab experiments" : "topics"} of this course were moved to the Trash. Course Outcomes are kept.` });
+    setStatusMsg({
+      type: "ok",
+      text: `${what} moved to the Trash.${kept.length ? ` ${kept.length} Course Outcome${kept.length === 1 ? " was" : "s were"} kept because questions, tests, assignments or rubrics use ${kept.length === 1 ? "it" : "them"}.` : ""}`,
+    });
     announceTrashed(item);
   }
+  const handleClearAllTopics = () => clearSyllabus(true);
 
   function applyParsedSyllabus(
     raw: string,
@@ -606,6 +636,17 @@ function SyllabusEditor({
             />
           </div>
 
+          {pdfFile && (
+            <p className="rounded-lg bg-mist px-3 py-2 text-sm text-muted dark:bg-dark-bg">
+              <b className="text-ink dark:text-dark-text">{useTextInstead ? "AI will read the text above." : `AI will read the PDF itself (${pdfFile.name}), not the text above.`}</b>{" "}
+              The text above is for copying and as a back-up.{" "}
+              <label className="ml-1 inline-flex items-center gap-1.5">
+                <input type="checkbox" checked={useTextInstead} onChange={(e) => setUseTextInstead(e.target.checked)} className="h-4 w-4 rounded accent-[var(--color-clay)]" />
+                Use the text instead
+              </label>
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex items-center gap-2 text-sm text-muted">
               <input
@@ -622,7 +663,7 @@ function SyllabusEditor({
               </button>
               <button
                 type="button"
-                disabled={!pasteText.trim() || aiBusy}
+                disabled={(!pasteText.trim() && !usePdf) || aiBusy}
                 onClick={handleStructureWithAI}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40"
               >
@@ -871,7 +912,12 @@ function SyllabusEditor({
       {/* Course outcomes with Bloom's levels */}
       {!coNotApplicable && courseCos.length > 0 && (
         <section aria-labelledby="syl-cos">
-          <h2 id="syl-cos" className="text-base font-bold">Course outcomes</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="syl-cos" className="text-base font-bold">Course outcomes</h2>
+            <button type="button" onClick={() => clearSyllabus(false)} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-peach-tint hover:text-rose">
+              <Trash2 className="h-3.5 w-3.5" /> Clear these Course Outcomes
+            </button>
+          </div>
           <dl className="mt-2 divide-y divide-line">
             {courseCos.map((co) => (
               <div key={co.id} className="grid gap-1 py-3 sm:grid-cols-[4rem_1fr_auto] sm:gap-4">
@@ -893,7 +939,7 @@ function SyllabusEditor({
             onClick={handleClearAllTopics}
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-peach-tint hover:text-rose"
           >
-            <Trash2 className="h-3.5 w-3.5" /> {isLab ? "Clear all experiments" : "Clear all topics"}
+            <Trash2 className="h-3.5 w-3.5" /> {isLab ? "Clear all experiments and Course Outcomes" : "Clear all topics and Course Outcomes"}
           </button>
         </div>
       )}

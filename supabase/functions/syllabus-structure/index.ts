@@ -59,6 +59,16 @@ export function buildUserPrompt(text: string, courseCode?: string, courseTitle?:
   return `${target ? `Extract the syllabus of the course with ${target}.` : "Extract the syllabus."}\n\nSYLLABUS TEXT:\n"""\n${text.slice(0, MAX_INPUT_CHARS)}\n"""`;
 }
 
+/** The request when the syllabus is the attached PDF itself (read by the model directly, with no OCR step in between). */
+export function buildPdfPrompt(courseCode?: string, courseTitle?: string): string {
+  const target = [courseCode && `course code ${courseCode}`, courseTitle && `title "${courseTitle}"`].filter(Boolean).join(", ");
+  return `${target ? `Extract the syllabus of the course with ${target}` : "Extract the syllabus"} from the attached PDF. Read the pages as they are, including scanned pages and tables.`;
+}
+
+/** The largest PDF accepted, as base64 characters (about 6 MB of file). */
+export const MAX_PDF_BASE64 = 8_400_000;
+export const isPdfBase64 = (b: unknown): b is string => typeof b === "string" && b.length > 100 && b.length <= MAX_PDF_BASE64 && b.startsWith("JVBER") && /^[A-Za-z0-9+/=]+$/.test(b);
+
 /** JSON schema in the OpenAPI subset that Gemini's responseSchema accepts. */
 export const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -293,16 +303,16 @@ const json = (body: unknown, status = 200) =>
 /** Longest wait for one AI answer before the next provider is tried. Without a limit a slow answer can hold the teacher for minutes. */
 const AI_TIMEOUT_MS = 40000;
 
-async function callGemini(key: string, model: string, user: string): Promise<unknown> {
+async function callGemini(key: string, model: string, user: string, pdf?: string): Promise<unknown> {
   // Structuring text needs no step-by-step reasoning; switching "thinking" off is what makes the answer fast and steady.
   const post = (thinkingOff: boolean) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      signal: AbortSignal.timeout(pdf ? AI_TIMEOUT_MS * 2 : AI_TIMEOUT_MS),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
+        contents: [{ role: "user", parts: [...(pdf ? [{ inlineData: { mimeType: "application/pdf", data: pdf } }] : []), { text: user }] }],
         generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, ...(thinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
       }),
     });
@@ -405,7 +415,7 @@ async function handler(req: Request): Promise<Response> {
   });
   if (!check.ok || (await check.json()) !== true) return json({ ok: false, error: "teachers_only" }, 403);
 
-  let body: { text?: string; courseCode?: string; courseTitle?: string; task?: string; topics?: CoMapInput["topics"]; cos?: ArticulationInput["cos"]; pos?: ArticulationInput["pos"]; instruction?: string };
+  let body: { pdfBase64?: string; text?: string; courseCode?: string; courseTitle?: string; task?: string; topics?: CoMapInput["topics"]; cos?: ArticulationInput["cos"]; pos?: ArticulationInput["pos"]; instruction?: string };
   try {
     body = await req.json();
   } catch {
@@ -437,8 +447,11 @@ async function handler(req: Request): Promise<Response> {
     }
   }
   const text = String(body.text ?? "").trim();
-  if (text.length < 40) return json({ ok: false, error: "text_too_short" }, 400);
-  const user = buildUserPrompt(text, clean(body.courseCode, 30), clean(body.courseTitle, 200));
+  const pdf = isPdfBase64(body.pdfBase64) ? body.pdfBase64 : undefined;
+  if (text.length < 40 && !pdf) return json({ ok: false, error: "text_too_short" }, 400);
+  const code = clean(body.courseCode, 30);
+  const title = clean(body.courseTitle, 200);
+  const user = buildUserPrompt(text, code, title);
 
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   const groqKey = Deno.env.get("GROQ_API_KEY");
@@ -447,13 +460,20 @@ async function handler(req: Request): Promise<Response> {
   const errors: string[] = [];
   if (geminiKey) {
     try {
-      const raw = await callGemini(geminiKey, Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest", user);
-      return json({ ok: true, provider: "gemini", syllabus: normaliseStructure(raw) });
+      const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
+      if (pdf) {
+        try {
+          return json({ ok: true, provider: "gemini-pdf", syllabus: normaliseStructure(await callGemini(geminiKey, model, buildPdfPrompt(code, title), pdf)) });
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : String(e)); // fall through to the text of the same file
+        }
+      }
+      if (text.length >= 40) return json({ ok: true, provider: "gemini", syllabus: normaliseStructure(await callGemini(geminiKey, model, user)) });
     } catch (e) {
       errors.push(e instanceof Error ? e.message : String(e));
     }
   }
-  if (groqKey) {
+  if (groqKey && text.length >= 40) {
     try {
       const raw = await callGroq(groqKey, Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b", user);
       return json({ ok: true, provider: "groq", syllabus: normaliseStructure(raw) });

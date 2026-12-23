@@ -24,6 +24,7 @@ export const TRASH_KIND_LABEL: Record<TrashKind, string> = {
   attendance_day: "Attendance day",
   topic: "Syllabus topic",
   all_topics: "Syllabus topics",
+  course_outcomes: "Course Outcomes",
   program_outcome: "PO / PSO",
   attainment_action: "Attainment action",
   rubric: "Rubric",
@@ -101,7 +102,7 @@ export function restoreFromTrash(state: WorkspaceState, itemId: string): { state
   const studentIds = new Set(state.students.filter((s) => s.courseId === item.courseId).map((s) => s.id));
   const sessionIds = new Set([...state.attendanceSessions, ...back<{ id: string }>("attendanceSessions")].map((s) => s.id));
   const rubricIds = new Set([...state.rubrics, ...back<{ id: string }>("rubrics")].map((r) => r.id));
-  const coIds = new Set(state.courseOutcomes.map((c) => c.id));
+  const coIds = new Set([...state.courseOutcomes, ...back<{ id: string }>("courseOutcomes")].map((c) => c.id));
   const poIds = new Set([...state.programOutcomes, ...back<{ id: string }>("programOutcomes")].map((p) => p.id));
   const materialIds = new Set([...state.materials, ...back<{ id: string }>("materials")].map((m) => m.id));
   const materialTopicIds = new Set([...state.materialTopics, ...back<{ id: string }>("materialTopics")].map((t) => t.id));
