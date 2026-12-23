@@ -29,6 +29,8 @@ const MESSAGES: Record<string, string> = {
   ai_failed: "The free AI service did not answer (it may be busy or its daily limit reached). Try again later or use “Extract without AI”.",
 };
 
+MESSAGES.gateway_refused =
+  "Supabase refused the request before the AI function ran. In Supabase, open Edge Functions, syllabus-structure, Settings, and turn OFF \u201cVerify JWT with legacy secret\u201d, then save. The function checks that the person is a teacher itself.";
 MESSAGES.function_unreachable =
   "Could not reach the AI function. In Supabase, open Edge Functions and check that a function named exactly " +
   "\"syllabus-structure\" is listed, and that its Logs show no start-up error. Meanwhile, use Extract without AI.";
@@ -72,6 +74,9 @@ export async function structureSyllabusWithAI(
     } catch {
       /* ignore */
     }
+    // A refusal that did not come from the function itself (it answers with JSON): Supabase turned the sign-in away before the function ran.
+    const status = (error as { context?: Response }).context?.status;
+    if (!code && (status === 401 || status === 403)) code = "gateway_refused";
     if (!code && /not found|404/i.test(error.message)) code = "ai_not_configured";
     // The request never reached a running function: not deployed under this name, or it failed to start.
     if (!code && /failed to send a request/i.test(error.message)) code = "function_unreachable";
