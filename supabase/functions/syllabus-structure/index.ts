@@ -37,17 +37,19 @@ The text may come from OCR and may contain line-break errors, page headers, foot
 tables flattened into lines, and several courses one after another.
 
 Rules:
-1. If a course code or course title is given, extract ONLY that course's syllabus. Ignore all other courses.
+1. If a course code or course title is given, extract ONLY that course's syllabus. Ignore all other courses. If the given code does not appear in the text but the text holds exactly one course (for example a laboratory paper whose own code differs), extract that one course and say so in "notes".
 2. Keep the syllabus's own order and its own module/unit names (e.g. "Module 1", "Unit II", "Module III").
 3. A topic is a teachable item listed under a module. Split long lines into separate topics at semicolons,
    commas between distinct concepts, or full stops, but keep a concept and its qualifier together
    (e.g. "FIR filter design using windowing methods" is one topic). Do not invent topics.
 4. Module hours: the lecture hours or "L" stated for the module (e.g. "8L", "(8 hours)", "8 Hrs"); null if not stated.
    Topic hours only if the syllabus states hours for that topic, else null.
+4b. Follow the syllabus's own structure; institutes differ. If it has modules, units or groups (a sub-heading such as "Experiments using discrete components" counts as a group), use them as modules. If it has none (for example a laboratory paper with only a "List of experiments"), return exactly ONE module whose label and title are both empty strings, holding every item as a topic. Never invent a module name. A numbered experiment or lesson is a topic; keep its number out of the title.
 5. Never treat these as topics: course code/title lines, credit/contact-hour tables (L-T-P), prerequisites,
    course objectives, text books, reference books, assessment schemes, page headers/footers, university names.
 6. Course Outcomes: the numbered outcomes (CO1, CO2, … or "On completion, students will be able to: 1. …").
    Give each a code CO1, CO2, … in order and the statement starting with its action verb. Empty list if none.
+   Outcomes written with the course code, such as "ECE2151.1." or "EC2151.2", are CO1, CO2 and so on. If the text lists course outcomes twice (a repeated heading), use each outcome once.
 7. Fix obvious OCR errors in words (e.g. "Z-transfonn" -> "Z-transform") but do not change meaning.
 8. "notes": one short sentence about anything the teacher should check (e.g. "Hours for Module 3 not stated").
 Return only JSON matching the schema.`;
@@ -111,7 +113,8 @@ const hoursOf = (v: unknown): number | null => {
 /** Validate and tidy the model's JSON so the app only ever receives well-formed data. */
 export function normaliseStructure(raw: unknown): StructuredSyllabus {
   const r = (raw ?? {}) as Record<string, unknown>;
-  const modules: StructuredModule[] = (Array.isArray(r.modules) ? r.modules : [])
+  const arr = Array.isArray(r.modules) ? r.modules : [];
+  const modules: StructuredModule[] = arr
     .slice(0, 30)
     .map((m, i) => {
       const mm = (m ?? {}) as Record<string, unknown>;
@@ -121,7 +124,7 @@ export function normaliseStructure(raw: unknown): StructuredSyllabus {
         .map((t) => ({ title: clean(t.title), hours: hoursOf(t.hours) }))
         .filter((t) => t.title.length >= 3);
       return {
-        label: clean(mm.label, 40) || `Module ${i + 1}`,
+        label: clean(mm.label, 40) || (arr.length === 1 && !clean(mm.title, 200) ? "" : `Module ${i + 1}`),
         title: clean(mm.title, 200),
         hours: hoursOf(mm.hours),
         topics,
