@@ -290,16 +290,24 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
+/** Longest wait for one AI answer before the next provider is tried. Without a limit a slow answer can hold the teacher for minutes. */
+const AI_TIMEOUT_MS = 40000;
+
 async function callGemini(key: string, model: string, user: string): Promise<unknown> {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA },
-    }),
-  });
+  // Structuring text needs no step-by-step reasoning; switching "thinking" off is what makes the answer fast and steady.
+  const post = (thinkingOff: boolean) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, ...(thinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
+      }),
+    });
+  let res = await post(true);
+  if (res.status === 400) res = await post(false); // a model that cannot switch thinking off
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
@@ -307,11 +315,13 @@ async function callGemini(key: string, model: string, user: string): Promise<unk
 }
 
 async function callGroq(key: string, model: string, user: string): Promise<unknown> {
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const post = (low: boolean) => fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     body: JSON.stringify({
       model,
+      ...(low && /gpt-oss/.test(model) ? { reasoning_effort: "low" } : {}),
       temperature: 0,
       response_format: { type: "json_object" },
       messages: [
@@ -323,6 +333,8 @@ async function callGroq(key: string, model: string, user: string): Promise<unkno
       ],
     }),
   });
+  let res = await post(true);
+  if (res.status === 400) res = await post(false);
   if (!res.ok) throw new Error(`Groq ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
   return parseModelJson(data?.choices?.[0]?.message?.content ?? "");
