@@ -17,6 +17,7 @@ import {
   type RubricTab,
   type StudentRecord,
   type WorkspaceState,
+  outcomesOfKind,
 } from "@/lib/store";
 import {
   KIND_LABEL,
@@ -73,7 +74,8 @@ export function RubricsPanel({ course, state, onUpdateState }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const settings = getSettings(state, course);
   const students = state.students.filter((s) => s.courseId === course.id);
-  const cos = state.courseOutcomes.filter((c) => c.courseId === course.id);
+  // Lab rubrics tag the laboratory syllabus's own Course Outcomes; theory rubrics the theory ones.
+  const cos = outcomesOfKind(state.courseOutcomes, course.id, tab === "lab");
   const allRubrics = courseRubrics(state, course.id);
 
   return (
