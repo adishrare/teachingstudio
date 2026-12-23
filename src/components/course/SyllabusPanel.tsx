@@ -12,6 +12,7 @@ import {
   type SyllabusKind,
   type SyllabusTopic,
   type WorkspaceState,
+  outcomesOfKind,
 } from "@/lib/store";
 import {
   MAX_OCR_PAGES,
@@ -99,7 +100,9 @@ function SyllabusEditor({
   const courseTopics = courseTopicsOf(state, course.id, kind);
   /** Fields every new topic of this syllabus carries: lab experiments are marked "lab". */
   const kindField = isLab ? { kind: "lab" as const } : {};
-  const courseCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
+  // The theory syllabus and the laboratory syllabus each have their own Course Outcomes; a lab shows none until its own syllabus gives them.
+  const courseCos = outcomesOfKind(state.courseOutcomes, course.id, isLab);
+  const coCode = (code: string) => (isLab ? `L${code.replace(/^L/i, "")}` : code);
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -222,15 +225,16 @@ function SyllabusEditor({
 
   function handleAddAiPreview() {
     if (!aiPreview) return;
-    const existingCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
+    const existingCos = courseCos;
     const addedCos: CourseOutcome[] = coNotApplicable
       ? []
       : aiPreview.cos
-          .filter((c) => !existingCos.some((e) => e.code.toUpperCase() === c.code.toUpperCase()))
+          .filter((c) => !existingCos.some((e) => e.code.toUpperCase() === coCode(c.code).toUpperCase()))
           .map((c) => ({
             id: createId(),
             courseId: course.id,
-            code: c.code,
+            ...(isLab ? { kind: "lab" as const } : {}),
+            code: coCode(c.code),
             statement: cleanText(c.statement),
             bloomLevel: c.bloomLevel,
             targetLevel: 2,
@@ -307,15 +311,16 @@ function SyllabusEditor({
       return;
     }
 
-    const existingCos = state.courseOutcomes.filter((c) => c.courseId === course.id);
+    const existingCos = courseCos;
     const addedCos: CourseOutcome[] = [];
     if (!coNotApplicable) {
       for (const co of parsed.courseOutcomes) {
-        if (!existingCos.some((e) => e.code.toUpperCase() === co.code.toUpperCase())) {
+        if (!existingCos.some((e) => e.code.toUpperCase() === coCode(co.code).toUpperCase())) {
           addedCos.push({
             id: createId(),
             courseId: course.id,
-            code: co.code,
+            ...(isLab ? { kind: "lab" as const } : {}),
+            code: coCode(co.code),
             statement: co.statement,
             bloomLevel: co.proposedBloomLevel,
             targetLevel: 2,

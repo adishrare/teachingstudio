@@ -188,6 +188,8 @@ export const courseOutcomes: TableSpec<CourseOutcome> = {
     statement: x.statement,
     bloom_level: x.bloomLevel,
     target_level: x.targetLevel,
+    // Sent only for lab outcomes, so theory outcomes keep saving even before migration 088 is run.
+    ...(x.kind === "lab" ? { kind: "lab" } : {}),
   }),
   fromRow: (r) => ({
     id: str(r.id),
@@ -196,6 +198,7 @@ export const courseOutcomes: TableSpec<CourseOutcome> = {
     statement: str(r.statement),
     bloomLevel: num(r.bloom_level, 1) as BloomLevel,
     targetLevel: num(r.target_level, 2),
+    ...(r.kind === "lab" ? { kind: "lab" as const } : {}),
   }),
   deleteMatch: (x) => ({ id: x.id }),
 };

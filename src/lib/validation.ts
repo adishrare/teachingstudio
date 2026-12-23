@@ -66,7 +66,7 @@ export const studentSchema = z.object({
 });
 
 export const courseOutcomeSchema = z.object({
-  code: z.string().regex(/^CO\d+$/i, "Use format CO1, CO2, ..."),
+  code: z.string().regex(/^L?CO\d+$/i, "Use format CO1, CO2, ..."),
   statement: z.string().min(5, "CO statement is required").max(500),
   bloomLevel: z.number().int().min(1).max(6),
   targetLevel: z.number().min(0).max(3).default(2),

@@ -86,6 +86,13 @@ export interface CourseOutcome {
   statement: string;
   bloomLevel: BloomLevel;
   targetLevel: number;
+  /** "lab" for the Course Outcomes of the laboratory syllabus of the course (coded LCO1, LCO2…); absent or "theory" for the theory syllabus. */
+  kind?: "theory" | "lab";
+}
+
+/** The Course Outcomes of one syllabus of a course: theory, or its laboratory part. */
+export function outcomesOfKind(all: CourseOutcome[], courseId: string, lab: boolean): CourseOutcome[] {
+  return all.filter((c) => c.courseId === courseId && (c.kind === "lab") === lab);
 }
 
 export interface PublicationEntry {

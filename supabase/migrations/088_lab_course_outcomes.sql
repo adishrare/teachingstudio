@@ -1,0 +1,3 @@
+-- A course's laboratory syllabus has Course Outcomes of its own (coded LCO1, LCO2 ...), separate from the theory syllabus's CO1, CO2 ...
+-- Existing outcomes stay theory outcomes.
+alter table public.course_outcomes add column if not exists kind text not null default 'theory' check (kind in ('theory', 'lab'));
