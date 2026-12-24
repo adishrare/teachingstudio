@@ -60,7 +60,7 @@ export function compileCourseFile(state: WorkspaceState, course: Course, order: 
         ["Semester number, year of study, section", `${course.semesterNumber}, ${course.yearOfStudy}${course.section ? `, ${course.section}` : ""}`],
         ["Type", course.courseType === "theory" ? "Theory" : course.courseType === "sessional" ? "Laboratory" : "Laboratory integrated"],
         ["Credits", `Theory ${course.theoryCredits ?? "–"}, lab ${course.labCredits ?? "–"}`],
-        ["Marks", `Internal ${course.internalFullMarks ?? "–"}, external ${course.externalFullMarks ?? "–"}`],
+        ["Marks", marksText(course)],
         ["Students enrolled", String(students.length)],
       ] }],
     }),
@@ -218,4 +218,12 @@ export async function courseFilePdf(sections: CourseFileSection[], course: Cours
     }
   }
   return doc.output("blob");
+}
+
+/** "Theory: internal 40, external 60; laboratory: internal 25, external 25" - what the course's marks are for, by course type. */
+export function marksText(course: { courseType: "theory" | "sessional" | "integrated"; internalFullMarks?: number; externalFullMarks?: number; labInternalFullMarks?: number; labExternalFullMarks?: number }): string {
+  const pair = (i?: number, e?: number) => `internal ${i ?? "–"}, external ${e ?? "–"}`;
+  if (course.courseType === "sessional") return `Laboratory: ${pair(course.internalFullMarks, course.externalFullMarks)}`;
+  if (course.courseType === "integrated") return `Theory: ${pair(course.internalFullMarks, course.externalFullMarks)}; laboratory: ${pair(course.labInternalFullMarks ?? course.internalFullMarks, course.labExternalFullMarks ?? course.externalFullMarks)}`;
+  return `Theory: ${pair(course.internalFullMarks, course.externalFullMarks)}`;
 }

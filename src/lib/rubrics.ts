@@ -37,8 +37,10 @@ export function defaultSettings(course: Course): AttainmentSettings {
   const external = course.externalFullMarks ?? 60;
   const sectionFullMarks: Record<string, number> = {};
   for (const tab of tabsForCourse(course)) {
-    sectionFullMarks[sectionKey(tab, "internal")] = internal;
-    sectionFullMarks[sectionKey(tab, "external")] = external;
+    // An integrated course's laboratory part has its own marks when they were entered; otherwise it follows the theory pair.
+    const own = tab === "lab" && course.courseType === "integrated";
+    sectionFullMarks[sectionKey(tab, "internal")] = own ? (course.labInternalFullMarks ?? internal) : internal;
+    sectionFullMarks[sectionKey(tab, "external")] = own ? (course.labExternalFullMarks ?? external) : external;
   }
   return {
     courseId: course.id,

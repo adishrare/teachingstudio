@@ -43,6 +43,8 @@ export const courseSchema = z
     weeklySchedule: z.array(scheduleSlotSchema).min(1, "Add at least one weekly class slot and room"),
     internalFullMarks: z.number().min(0).max(500).optional(),
     externalFullMarks: z.number().min(0).max(500).optional(),
+    labInternalFullMarks: z.number().min(0).max(500).optional(),
+    labExternalFullMarks: z.number().min(0).max(500).optional(),
     theoryCredits: credit.optional(),
     labCredits: credit.optional(),
   })

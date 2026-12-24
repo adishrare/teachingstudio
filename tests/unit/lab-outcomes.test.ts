@@ -17,3 +17,20 @@ describe("theory and laboratory Course Outcomes", () => {
     expect(courseOutcomes.fromRow({ id: "1", course_id: "a", code: "CO1", statement: "x", bloom_level: 2, target_level: 2, kind: "theory" }).kind).toBeUndefined();
   });
 });
+
+import { marksText } from "../../src/lib/course-file";
+import { defaultSettings } from "../../src/lib/rubrics";
+describe("marks of a course, by part", () => {
+  const base = { id: "c", internalFullMarks: 40, externalFullMarks: 60 };
+  it("says which part the marks are for", () => {
+    expect(marksText({ ...base, courseType: "theory" })).toBe("Theory: internal 40, external 60");
+    expect(marksText({ ...base, courseType: "sessional" })).toBe("Laboratory: internal 40, external 60");
+    expect(marksText({ ...base, courseType: "integrated", labInternalFullMarks: 25, labExternalFullMarks: 25 })).toBe("Theory: internal 40, external 60; laboratory: internal 25, external 25");
+  });
+  it("gives an integrated course's lab its own marks, or the theory ones when blank", () => {
+    const own = defaultSettings({ ...base, courseType: "integrated", labInternalFullMarks: 25, labExternalFullMarks: 25 } as never);
+    expect(own.sectionFullMarks).toMatchObject({ "theory:internal": 40, "theory:external": 60, "lab:internal": 25, "lab:external": 25 });
+    const blank = defaultSettings({ ...base, courseType: "integrated" } as never);
+    expect(blank.sectionFullMarks).toMatchObject({ "lab:internal": 40, "lab:external": 60 });
+  });
+});

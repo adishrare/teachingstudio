@@ -74,6 +74,8 @@ export default function DashboardPage() {
   const [theoryCredit, setTheoryCredit] = useState("");
   const [labCredit, setLabCredit] = useState("");
   const [externalMarks, setExternalMarks] = useState("70");
+  const [labInternalMarks, setLabInternalMarks] = useState("");
+  const [labExternalMarks, setLabExternalMarks] = useState("");
   const [scheduleSlots, setScheduleSlots] = useState<ScheduleSlot[]>([
     { day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" },
   ]);
@@ -341,6 +343,8 @@ export default function DashboardPage() {
     setLabCredit(c.labCredits !== undefined ? String(c.labCredits) : "");
     setInternalMarks(c.internalFullMarks !== undefined ? String(c.internalFullMarks) : "");
     setExternalMarks(c.externalFullMarks !== undefined ? String(c.externalFullMarks) : "");
+    setLabInternalMarks(c.labInternalFullMarks !== undefined ? String(c.labInternalFullMarks) : "");
+    setLabExternalMarks(c.labExternalFullMarks !== undefined ? String(c.labExternalFullMarks) : "");
     setScheduleSlots(c.weeklySchedule.length ? c.weeklySchedule.map((x) => ({ ...x })) : [DEFAULT_SLOT]);
     setError(null);
     setShowCourseForm(true);
@@ -369,6 +373,8 @@ export default function DashboardPage() {
       })),
       internalFullMarks: internalMarks ? Number(internalMarks) : undefined,
       externalFullMarks: externalMarks ? Number(externalMarks) : undefined,
+      labInternalFullMarks: courseType === "integrated" && labInternalMarks ? Number(labInternalMarks) : undefined,
+      labExternalFullMarks: courseType === "integrated" && labExternalMarks ? Number(labExternalMarks) : undefined,
       // Only the credits that belong to the course type are kept.
       theoryCredits: creditFields(courseType).theory && theoryCredit.trim() ? Number(theoryCredit) : undefined,
       labCredits: creditFields(courseType).lab && labCredit.trim() ? Number(labCredit) : undefined,
@@ -403,6 +409,8 @@ export default function DashboardPage() {
       weeklySchedule: parsed.data.weeklySchedule,
       internalFullMarks: parsed.data.internalFullMarks,
       externalFullMarks: parsed.data.externalFullMarks,
+      labInternalFullMarks: parsed.data.labInternalFullMarks,
+      labExternalFullMarks: parsed.data.labExternalFullMarks,
       theoryCredits: parsed.data.theoryCredits,
       labCredits: parsed.data.labCredits,
       // Linked to a department offering (DA-7). Cleared only if it was linked before.
@@ -841,26 +849,34 @@ export default function DashboardPage() {
                   </label>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold mb-1">Internal Marks</label>
-                  <input
-                    type="number"
-                    value={internalMarks}
-                    onChange={(e) => setInternalMarks(e.target.value)}
-                    className="w-full rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold mb-1">External Marks</label>
-                  <input
-                    type="number"
-                    value={externalMarks}
-                    onChange={(e) => setExternalMarks(e.target.value)}
-                    className="w-full rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card"
-                  />
-                </div>
-              </div>
+              {(() => {
+                const field = (label: string, value: string, set: (v: string) => void, hint?: string) => (
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">{label}</label>
+                    <input type="number" value={value} onChange={(e) => set(e.target.value)} placeholder={hint} className="w-full rounded-lg bg-white px-2 py-1.5 text-xs dark:bg-dark-card" />
+                  </div>
+                );
+                const part = courseType === "sessional" ? "Laboratory" : "Theory";
+                return (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold">{part} marks</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {field("Internal (full marks)", internalMarks, setInternalMarks)}
+                      {field("External (full marks)", externalMarks, setExternalMarks)}
+                    </div>
+                    {courseType === "integrated" && (
+                      <>
+                        <p className="pt-1 text-[11px] font-bold">Laboratory marks</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {field("Internal (full marks)", labInternalMarks, setLabInternalMarks, "same as theory")}
+                          {field("External (full marks)", labExternalMarks, setLabExternalMarks, "same as theory")}
+                        </div>
+                        <p className="text-[10px] text-muted">Leave the laboratory marks blank to use the theory marks for the laboratory too.</p>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="sm:col-span-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-bold">Weekly Timetable &amp; Rooms *</label>
