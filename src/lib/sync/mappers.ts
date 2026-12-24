@@ -222,6 +222,8 @@ export const syllabusDocs: TableSpec<SyllabusDoc> = {
     co_not_applicable: x.coNotApplicable,
     // Sent only for lab rows, so theory syncing works before migration 046 is run.
     ...(x.kind === "lab" ? { kind: "lab" } : {}),
+    // Sent only when there are some, so syncing works before migration 090 is run.
+    ...(x.references && x.references.length ? { references: x.references } : {}),
     created_by: ctx.userId,
     created_at: nul(x.uploadedAt),
   }),
@@ -233,6 +235,17 @@ export const syllabusDocs: TableSpec<SyllabusDoc> = {
     isScannedWarning: Boolean(r.is_scanned_warning),
     coNotApplicable: Boolean(r.co_not_applicable),
     ...(r.kind === "lab" ? { kind: "lab" as const } : {}),
+    ...(Array.isArray(r.references) && r.references.length
+      ? {
+          references: (r.references as { kind?: string; citation?: unknown }[])
+            .filter((x) => typeof x?.citation === "string")
+            .slice(0, 40)
+            .map((x) => ({
+              kind: (x.kind === "text" || x.kind === "link" ? x.kind : "reference") as "text" | "reference" | "link",
+              citation: String(x.citation).slice(0, 500),
+            })),
+        }
+      : {}),
     uploadedAt: str(r.created_at),
   }),
   deleteMatch: (x) => ({ id: x.id }),

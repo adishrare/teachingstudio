@@ -22,12 +22,49 @@ export interface StructuredModule {
   hours: number | null;
   topics: StructuredTopic[];
 }
+export type ReferenceKind = "text" | "reference" | "link";
+export interface StructuredReference {
+  kind: ReferenceKind;
+  citation: string;
+}
+
 export interface StructuredSyllabus {
   courseCode: string;
   courseTitle: string;
   modules: StructuredModule[];
   courseOutcomes: { code: string; statement: string }[];
+  references: StructuredReference[];
   notes: string;
+}
+
+/**
+ * The hours of a module are a budget the syllabus fixes. Topics usually outnumber them, so topics are combined (their names joined with "; ")
+ * until they fit, or the hours are shared out when there are fewer topics than hours. Topics that already carry their own stated hours are left alone.
+ * (The same logic is in src/lib/syllabus-hours.ts for the app; this file must stay one self-contained piece.)
+ */
+export function fitModuleHours(moduleHours: number | null, input: { title: string; hours: number | null }[]): { title: string; hours: number | null }[] {
+  const H = moduleHours !== null && Number.isFinite(moduleHours) ? Math.round(moduleHours) : 0;
+  let topics = input;
+  if (H <= 0 || topics.length === 0) return topics;
+  const stated = topics.reduce((n, t) => n + (t.hours ?? 0), 0);
+  if (topics.every((t) => t.hours !== null) && stated === H) return topics; // the syllabus (or the model) already adds up
+  topics = topics.map((t) => ({ title: t.title, hours: null })); // anything else is not trusted: re-fit to the module's hours
+  const N = topics.length;
+  if (N > H) {
+    const out: { title: string; hours: number | null }[] = [];
+    const base = Math.floor(N / H);
+    let extra = N % H;
+    let i = 0;
+    for (let g = 0; g < H; g++) {
+      const size = base + (extra-- > 0 ? 1 : 0);
+      out.push({ title: topics.slice(i, i + size).map((t) => t.title).join("; "), hours: 1 });
+      i += size;
+    }
+    return out;
+  }
+  const base = Math.floor(H / N);
+  let extra = H % N;
+  return topics.map((t) => ({ title: t.title, hours: base + (extra-- > 0 ? 1 : 0) }));
 }
 
 export const MAX_INPUT_CHARS = 60000;
@@ -41,15 +78,17 @@ Rules:
 2. Keep the syllabus's own order and its own module/unit names (e.g. "Module 1", "Unit II", "Module III").
 3. A topic is a teachable item listed under a module. Split long lines into separate topics at semicolons,
    commas between distinct concepts, or full stops, but keep a concept and its qualifier together
-   (e.g. "FIR filter design using windowing methods" is one topic). Do not invent topics.
+   (e.g. "FIR filter design using windowing methods" is one topic). Do not invent topics. Rule 4c may then combine them again.
 4. Module hours: the lecture hours or "L" stated for the module (e.g. "8L", "(8 hours)", "8 Hrs"); null if not stated.
    Topic hours only if the syllabus states hours for that topic, else null.
+4c. LECTURE HOURS ARE A BUDGET. When a module states its hours (for example "[6]", "8L", "(10 hours)"), the hours of its topics must add up to EXACTLY that number, never more. A module usually lists more concepts than it has hours, so combine related concepts that one lecture period can cover into ONE topic entry (join their names with "; "), until there are no more entries than hours; then give each entry its hours (1 for a normal period, 2 or more for a heavy one) so that the total equals the module's hours. Keep every concept of the syllabus in some entry; combine, never drop. Example: a module of 6 hours listing 10 concepts becomes 6 entries of 1 hour, each holding one or two related concepts. Before answering, add up each module's topic hours and regroup if the sum is not the module's hours. If a module states no hours, give its topics hours null.
 4b. Follow the syllabus's own structure; institutes differ. If it has modules, units or groups (a sub-heading such as "Experiments using discrete components" counts as a group), use them as modules. If it has none (for example a laboratory paper with only a "List of experiments"), return exactly ONE module whose label and title are both empty strings, holding every item as a topic. Never invent a module name. A numbered experiment or lesson is a topic; keep its number out of the title.
 5. Never treat these as topics: course code/title lines, credit/contact-hour tables (L-T-P), prerequisites,
    course objectives, text books, reference books, assessment schemes, page headers/footers, university names.
 6. Course Outcomes: the numbered outcomes (CO1, CO2, … or "On completion, students will be able to: 1. …").
    Give each a code CO1, CO2, … in order and the statement starting with its action verb. Empty list if none.
    Outcomes written with the course code, such as "ECE2151.1." or "EC2151.2", are CO1, CO2 and so on. If the text lists course outcomes twice (a repeated heading), use each outcome once.
+6b. References: near the end of a syllabus, text books, reference books and web links or online courses (NPTEL, SWAYAM, websites) are listed. Return each as an entry of "references": kind "text" for text books, "reference" for reference books, "link" for web pages and online courses; "citation" is that one entry complete and as printed (authors, title, edition, publisher, year, or the web address), with line breaks repaired. Leave out the headings and numbering. Empty list if there are none. They are never topics.
 7. Fix obvious OCR errors in words (e.g. "Z-transfonn" -> "Z-transform") but do not change meaning.
 8. "notes": one short sentence about anything the teacher should check (e.g. "Hours for Module 3 not stated").
 Return only JSON matching the schema.`;
@@ -95,6 +134,14 @@ export const RESPONSE_SCHEMA = {
         required: ["label", "title", "topics"],
       },
     },
+    references: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { kind: { type: "STRING", enum: ["text", "reference", "link"] }, citation: { type: "STRING" } },
+        required: ["kind", "citation"],
+      },
+    },
     courseOutcomes: {
       type: "ARRAY",
       items: {
@@ -133,11 +180,12 @@ export function normaliseStructure(raw: unknown): StructuredSyllabus {
         .map((t) => (typeof t === "string" ? { title: t, hours: null } : (t as Record<string, unknown>)))
         .map((t) => ({ title: clean(t.title), hours: hoursOf(t.hours) }))
         .filter((t) => t.title.length >= 3);
+      const moduleHours = hoursOf(mm.hours);
       return {
         label: clean(mm.label, 40) || (arr.length === 1 && !clean(mm.title, 200) ? "" : `Module ${i + 1}`),
         title: clean(mm.title, 200),
-        hours: hoursOf(mm.hours),
-        topics,
+        hours: moduleHours,
+        topics: fitModuleHours(moduleHours, topics),
       };
     })
     .filter((m) => m.topics.length > 0);
@@ -151,11 +199,21 @@ export function normaliseStructure(raw: unknown): StructuredSyllabus {
     })
     .filter((c) => c.statement.length >= 8);
 
+  const references: StructuredReference[] = (Array.isArray(r.references) ? r.references : [])
+    .slice(0, 40)
+    .map((x) => {
+      const o = (x ?? {}) as Record<string, unknown>;
+      const kind: ReferenceKind = o.kind === "text" || o.kind === "link" ? o.kind : "reference";
+      return { kind, citation: clean(o.citation, 500) };
+    })
+    .filter((x) => x.citation.length >= 8);
+
   return {
     courseCode: clean(r.courseCode, 30),
     courseTitle: clean(r.courseTitle, 200),
     modules,
     courseOutcomes,
+    references,
     notes: clean(r.notes, 300),
   };
 }
@@ -337,7 +395,7 @@ async function callGroq(key: string, model: string, user: string): Promise<unkno
       messages: [
         {
           role: "system",
-          content: `${SYSTEM_PROMPT}\nJSON shape: {"courseCode": string, "courseTitle": string, "modules": [{"label": string, "title": string, "hours": number|null, "topics": [{"title": string, "hours": number|null}]}], "courseOutcomes": [{"code": string, "statement": string}], "notes": string}`,
+          content: `${SYSTEM_PROMPT}\nJSON shape: {"courseCode": string, "courseTitle": string, "modules": [{"label": string, "title": string, "hours": number|null, "topics": [{"title": string, "hours": number|null}]}], "courseOutcomes": [{"code": string, "statement": string}], "references": [{"kind": "text"|"reference"|"link", "citation": string}], "notes": string}`,
         },
         { role: "user", content: user },
       ],

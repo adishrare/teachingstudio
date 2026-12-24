@@ -2,7 +2,7 @@
 
 import { announceTrashed, moveToTrash } from "@/lib/trash";
 import { useState } from "react";
-import { AlertTriangle, BookOpen, Check, CheckCircle2, FileUp, FlaskConical, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { AlertTriangle, BookOpen, BookMarked, Check, CheckCircle2, FileUp, FlaskConical, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BLOOM_LEVELS, deriveBand, type BloomLevel } from "@/lib/assessment-framework";
 import {
   cleanText,
@@ -83,6 +83,7 @@ function SyllabusEditor({
   const [ocrAbort, setOcrAbort] = useState<AbortController | null>(null);
   // AI structuring (3.10): preview before anything is added to the course
   const [aiBusy, setAiBusy] = useState(false);
+  const [refsOpen, setRefsOpen] = useState(false);
   const [aiPreview, setAiPreview] = useState<{
     syllabus: StructuredSyllabus;
     topics: TopicDraft[];
@@ -103,6 +104,9 @@ function SyllabusEditor({
 
   const courseTopics = courseTopicsOf(state, course.id, kind);
   /** Fields every new topic of this syllabus carries: lab experiments are marked "lab". */
+  const refs = state.syllabusDocs
+    .filter((d) => d.courseId === course.id && (d.kind === "lab") === isLab)
+    .flatMap((d) => d.references ?? []);
   const kindField = isLab ? { kind: "lab" as const } : {};
   // The theory syllabus and the laboratory syllabus each have their own Course Outcomes; a lab shows none until its own syllabus gives them.
   const courseCos = outcomesOfKind(state.courseOutcomes, course.id, isLab);
@@ -271,7 +275,10 @@ function SyllabusEditor({
       courseOutcomes: [...state.courseOutcomes, ...addedCos],
       topics: [...state.topics, ...newTopics],
       syllabusDocs: [
-        ...state.syllabusDocs,
+        // A new syllabus with books replaces the books saved by an earlier upload of the same part.
+        ...(aiPreview.syllabus.references?.length
+          ? state.syllabusDocs.map((d) => (d.courseId === course.id && (d.kind === "lab") === isLab && d.references ? { ...d, references: undefined } : d))
+          : state.syllabusDocs),
         {
           id: createId(),
           courseId: course.id,
@@ -280,6 +287,7 @@ function SyllabusEditor({
           fileType: source?.fileType ?? "text",
           isScannedWarning: source?.scanned ?? false,
           coNotApplicable,
+          ...(aiPreview.syllabus.references?.length ? { references: aiPreview.syllabus.references } : {}),
           uploadedAt: new Date().toISOString(),
         },
       ],
@@ -716,6 +724,9 @@ function SyllabusEditor({
               </li>
             ))}
           </ol>
+          {(aiPreview.syllabus.references?.length ?? 0) > 0 && (
+            <p className="text-muted">{aiPreview.syllabus.references.length} text and reference book(s) or link(s) found; they are kept under "Text and References" at the bottom.</p>
+          )}
           {aiPreview.cos.length > 0 && (
             <div>
               <p className="font-semibold">Course outcomes</p>
@@ -931,6 +942,38 @@ function SyllabusEditor({
           </dl>
         </section>
       )}
+
+      <section aria-labelledby="syl-refs" className="border-t border-line pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="syl-refs" className="sr-only">Text and References</h2>
+          <button type="button" onClick={() => setRefsOpen((v) => !v)} aria-expanded={refsOpen} className={secondaryBtn}>
+            <BookMarked className="h-4 w-4" /> Text and References{refs.length ? ` (${refs.length})` : ""}
+          </button>
+        </div>
+        {refsOpen &&
+          (refs.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">
+              No text books or references are saved for this syllabus. They are picked up when the syllabus is read with "Structure with AI" and its text includes the books and links listed at the end.
+            </p>
+          ) : (
+            <div className="mt-3 space-y-4 text-sm">
+              {(["text", "reference", "link"] as const).map((k) => {
+                const items = refs.filter((r) => r.kind === k);
+                if (!items.length) return null;
+                return (
+                  <div key={k}>
+                    <p className="font-semibold">{k === "text" ? "Text books" : k === "reference" ? "Reference books" : "Links and online resources"}</p>
+                    <ol className="ml-5 mt-1 list-decimal space-y-1 text-muted">
+                      {items.map((r, i) => (
+                        <li key={i} className="break-words">{r.citation}</li>
+                      ))}
+                    </ol>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+      </section>
 
       {courseTopics.length > 0 && (
         <div className="flex justify-end border-t border-line pt-4">
