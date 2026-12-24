@@ -42,8 +42,12 @@ export interface Course {
   section?: string;
   courseType: "theory" | "sessional" | "integrated";
   weeklySchedule: ScheduleSlot[];
+  /** Full marks of the theory part (of a laboratory course: of the laboratory itself). */
   internalFullMarks?: number;
   externalFullMarks?: number;
+  /** Laboratory part of an integrated course, which has theory and laboratory marks of its own; blank = same as the theory part. */
+  labInternalFullMarks?: number;
+  labExternalFullMarks?: number;
   /** Credit points: theory for theory and integrated courses; lab (sessional) for sessional and integrated. */
   theoryCredits?: number;
   labCredits?: number;

@@ -8,6 +8,7 @@
 import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
 import { useMemo } from "react";
 import { BAND_NORMS } from "@/lib/assessment-framework";
+import { marksText } from "@/lib/course-file";
 import { courseLabGroups } from "@/lib/lab-groups";
 import { groupLabPlan, labProgress, labTopics } from "@/lib/lab-syllabus";
 import { lessonPlan, slotHours } from "@/lib/lesson-plan";
@@ -122,7 +123,7 @@ export function CourseOverview({ course, state, top }: { course: Course; state: 
           )}
           <dt className="text-muted">Marks</dt>
           <dd className="font-semibold">
-            {course.internalFullMarks ?? "–"} internal · {course.externalFullMarks ?? "–"} external
+            {marksText(course)}
           </dd>
           {semester?.commencementDate && (
             <>

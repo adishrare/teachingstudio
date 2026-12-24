@@ -150,6 +150,10 @@ export const courses: TableSpec<Course> = {
     weekly_schedule: x.weeklySchedule ?? [],
     internal_full_marks: x.internalFullMarks ?? null,
     external_full_marks: x.externalFullMarks ?? null,
+    // Sent only where they apply, so other courses keep saving before migration 089 is run.
+    ...(x.courseType === "integrated" || x.labInternalFullMarks !== undefined || x.labExternalFullMarks !== undefined
+      ? { lab_internal_full_marks: x.labInternalFullMarks ?? null, lab_external_full_marks: x.labExternalFullMarks ?? null }
+      : {}),
     theory_credits: x.courseType !== "sessional" ? (x.theoryCredits ?? null) : null,
     lab_credits: x.courseType !== "theory" ? (x.labCredits ?? null) : null,
     // Sent only when the teacher changed the zones, so sync works before migration 048 is run.
@@ -169,6 +173,8 @@ export const courses: TableSpec<Course> = {
     weeklySchedule: (r.weekly_schedule as Course["weeklySchedule"]) ?? [],
     internalFullMarks: optNum(r.internal_full_marks),
     externalFullMarks: optNum(r.external_full_marks),
+    labInternalFullMarks: optNum(r.lab_internal_full_marks),
+    labExternalFullMarks: optNum(r.lab_external_full_marks),
     theoryCredits: optNum(r.theory_credits),
     labCredits: optNum(r.lab_credits),
     learnerCuts: (r.learner_cuts as Course["learnerCuts"] | null) ?? undefined,
