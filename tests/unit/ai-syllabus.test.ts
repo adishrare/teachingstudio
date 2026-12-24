@@ -57,7 +57,7 @@ describe("AI syllabus structuring (3.10)", () => {
     });
     expect(s.modules[0]!.title).toBe("bSignals/b");
     expect(s.modules[0]!.hours).toBe(8);
-    expect(s.modules[0]!.topics[0]!.hours).toBeNull();
+    expect(s.modules[0]!.topics[0]!.hours).toBe(8); // the nonsense 9999 is dropped and the topic takes the module's hours
     expect(s.modules[0]!.topics[0]!.title).not.toContain("<");
   });
 

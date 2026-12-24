@@ -8,6 +8,7 @@ import { proposeBloomLevelFromText } from "./syllabus-parser";
 import type { BloomLevel } from "./assessment-framework";
 
 export type { StructuredSyllabus };
+export type { StructuredReference } from "../../supabase/functions/syllabus-structure/index";
 
 export interface TopicDraft {
   moduleName: string;

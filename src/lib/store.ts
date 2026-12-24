@@ -167,7 +167,14 @@ export interface SyllabusDoc {
   fileType: "pdf" | "docx" | "text";
   isScannedWarning: boolean;
   coNotApplicable: boolean;
+  /** Text books, reference books and links listed at the end of the syllabus (read by AI). Left out when none. */
+  references?: SyllabusReference[];
   uploadedAt: string;
+}
+
+export interface SyllabusReference {
+  kind: "text" | "reference" | "link";
+  citation: string;
 }
 
 export interface SyllabusTopic {
