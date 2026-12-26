@@ -125,12 +125,12 @@ d("App Store (migration 076)", () => {
     expect(((await rpc(S3, "store_access", ["adv_sim", course2])) as R).ok).toBe(false); // not enrolled there
     const view = (await rpc(S3, "course_apps", [course])) as R;
     expect(view.mode).toBe("student");
-    expect((view.apps as R[]).map((a) => a.code).sort()).toEqual(["adv_sim", "circuit_lab", "photonforge"]);
+    expect((view.apps as R[]).map((a) => a.code).sort()).toEqual(["adv_sim", "circuit_lab", "photonforge", "virtual_lab"]);
     expect(((await rpc(S3, "course_apps_save", [course, "adv_sim", false])) as R).error).toBe("not_yours");
     expect(((await rpc(T2, "course_apps_save", [course, "circuit_lab", false])) as R).error).toBe("not_yours");
     // switch a free app off: a student no longer sees it in the course
     await rpc(T, "course_apps_save", [course, "circuit_lab", false]);
-    expect(((await rpc(S3, "course_apps", [course])) as R).apps.map((a: R) => a.code).sort()).toEqual(["adv_sim", "photonforge"]);
+    expect(((await rpc(S3, "course_apps", [course])) as R).apps.map((a: R) => a.code).sort()).toEqual(["adv_sim", "photonforge", "virtual_lab"]);
     const tv = (await rpc(T, "course_apps", [course])) as R;
     expect(tv.mode).toBe("teacher");
     expect(tv.apps.find((a: R) => a.code === "circuit_lab").enabled).toBe(false);

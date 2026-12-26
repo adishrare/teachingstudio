@@ -52,7 +52,7 @@ export async function loadStore(): Promise<StoreView | null> {
 }
 /** What a visitor who is not signed in sees in the shop window. */
 export interface PublicApp { code: string; name: string; tagline: string; description: string; category: StoreApp["category"]; icon: string; price: number; audience: "student" | "teacher" | "both" }
-const LOCAL_APPS: PublicApp[] = [{ code: "circuit_lab", name: "Circuit lab", tagline: "Draw a circuit and simulate it.", description: "Build circuits on a canvas and run a real SPICE simulation in the browser.", category: "simulator", icon: "circuit", price: 0, audience: "both" }];
+const LOCAL_APPS: PublicApp[] = [{ code: "circuit_lab", name: "Circuit lab", tagline: "Draw a circuit and simulate it.", description: "Build circuits on a canvas and run a real SPICE simulation in the browser.", category: "simulator", icon: "circuit", price: 0, audience: "both" }, { code: "virtual_lab", name: "Virtual lab", tagline: "Interactive experiments you can try on screen.", description: "Try experiments on screen: change things, watch what happens and see why. Starts with classes 6 to 8; more are added for higher classes and college.", category: "simulator", icon: "flask", price: 0, audience: "both" }];
 export async function loadPublicStore(): Promise<PublicApp[]> {
   if (!getSupabaseClient()) return LOCAL_APPS;
   return (await rpc<PublicApp[]>("store_public_list")) ?? [];
