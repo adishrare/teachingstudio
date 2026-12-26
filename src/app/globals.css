@@ -539,3 +539,10 @@ html.dark .side-panel-admin { background: #2F3C55; --color-white: #2F3C55; }
 .side-special { display: flex; flex-direction: column; gap: .125rem; border-radius: .875rem; padding: .375rem; border: 1px solid color-mix(in srgb, var(--color-sand) 85%, transparent); background: color-mix(in srgb, var(--color-sand) 40%, transparent); }
 .dark .side-special { background: color-mix(in srgb, var(--color-sand) 14%, transparent); border-color: color-mix(in srgb, var(--color-sand) 30%, transparent); }
 .side-panel-admin .side-special { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); }
+
+/* Virtual lab animations */
+@keyframes vlab-jig { from { transform: translate(0, 0); } to { transform: translate(2.5px, -2px); } }
+@keyframes vlab-rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.8; } 100% { transform: translateY(-80px); opacity: 0; } }
+@keyframes vlab-fall { 0% { transform: translateY(-40px) rotate(0deg); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(120px) rotate(220deg); opacity: 1; } }
+@keyframes vlab-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes vlab-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }

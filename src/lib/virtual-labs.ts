@@ -6,6 +6,11 @@ export type LabLevel = "6-8" | "9-10" | "11-12" | "undergraduate" | "postgraduat
 
 export interface LabExperiment {
   id: string;
+  /** Experiments of one topic are listed together, in `order`. */
+  group: string;
+  order: number;
+  /** Listed but not built yet. */
+  soon?: boolean;
   /** Subject of the experiment: Physics, Chemistry, Biology, Mathematics, or a department subject. */
   subject: string;
   topic: string;
@@ -22,13 +27,49 @@ export const LEVEL_NAMES: Record<LabLevel, string> = {
   postgraduate: "Postgraduate",
 };
 
+export const PARTICLES_GROUP = "Characteristics of particles of matter";
+
 export const EXPERIMENTS: LabExperiment[] = [
   {
     id: "particles-small",
+    group: PARTICLES_GROUP,
+    order: 1,
     subject: "Chemistry",
     topic: "Matter around us: characteristics of particles of matter",
     title: "Particles of matter are very small",
     summary: "Dissolve potassium permanganate and dilute it again and again. The colour fades, yet one crystal can colour a huge volume of water.",
+    levels: ["6-8"],
+  },
+  {
+    id: "particles-spaces",
+    group: PARTICLES_GROUP,
+    order: 2,
+    subject: "Chemistry",
+    topic: "Matter around us: characteristics of particles of matter",
+    title: "Particles of matter have spaces between them",
+    summary: "Dissolve salt in water, zoom in to the particles and see the salt fit into the gaps between the water molecules, until the water can take no more.",
+    levels: ["6-8"],
+  },
+  {
+    id: "particles-motion",
+    group: PARTICLES_GROUP,
+    order: 3,
+    soon: true,
+    subject: "Chemistry",
+    topic: "Matter around us: characteristics of particles of matter",
+    title: "Particles of matter are continuously moving",
+    summary: "Coming soon.",
+    levels: ["6-8"],
+  },
+  {
+    id: "particles-attract",
+    group: PARTICLES_GROUP,
+    order: 4,
+    soon: true,
+    subject: "Chemistry",
+    topic: "Matter around us: characteristics of particles of matter",
+    title: "Particles of matter attract each other",
+    summary: "Coming soon.",
     levels: ["6-8"],
   },
 ];
@@ -118,4 +159,87 @@ export function plainNumber(n: number): string {
   const digits = Math.round(Number(mantissa) * 10);
   const s = String(digits) + "0".repeat(Math.max(0, exponent - 1));
   return s.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Experiment 2: salt dissolving in water (spaces between particles)
+// ---------------------------------------------------------------------------------------------
+
+export const WATER_CHOICES = [10, 50, 100] as const;
+export const SALT_SCOOPS = [1, 2, 5, 10] as const;
+/** NaCl dissolves up to about 36 g in 100 ml of water at room temperature. */
+export const SALT_SOLUBILITY_G_PER_ML = 0.36;
+const NACL_MOLAR_MASS = 58.44;
+/** How much volume a mole of dissolved NaCl adds to the solution (about 17 ml/mol). */
+const NACL_ADDED_ML_PER_MOLE = 17;
+const NACL_CRYSTAL_G_PER_ML = 2.165;
+/** The beaker is drawn for up to this many ml. */
+export const BEAKER_SCALE_ML = 150;
+
+export const saltCapacityGrams = (waterMl: number) => SALT_SOLUBILITY_G_PER_ML * waterMl;
+export const dissolvedGrams = (addedGrams: number, waterMl: number) => Math.min(addedGrams, saltCapacityGrams(waterMl));
+/** How much the water level rises when this much salt has dissolved: far less than the salt's own volume. */
+export const levelRiseMl = (dissolved: number) => (dissolved / NACL_MOLAR_MASS) * NACL_ADDED_ML_PER_MOLE;
+/** The volume the same salt takes as crystals. */
+export const crystalVolumeMl = (grams: number) => grams / NACL_CRYSTAL_G_PER_ML;
+/** Share of the gaps that salt can use which are filled (0 to 1). */
+export const gapsFilled = (addedGrams: number, waterMl: number) => Math.min(1, addedGrams / saltCapacityGrams(waterMl));
+
+/** Ions shown in the molecular picture when the gaps are completely filled (6 NaCl, 12 ions). */
+export const SATURATED_IONS = 12;
+export const ionsShown = (filled: number) => Math.round(Math.min(1, Math.max(0, filled)) * SATURATED_IONS);
+
+export interface FieldPoint { x: number; y: number }
+export interface WaterMolecule extends FieldPoint { rot: number; delay: number }
+export interface WaterField { width: number; height: number; water: WaterMolecule[]; /** The gaps that salt ions use, in the order they get filled. */ sites: FieldPoint[] }
+
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A picture of pure water: 9 by 6 molecules a little apart, and the gaps between them. Always the same picture. */
+export function buildWaterField(): WaterField {
+  const rand = rng(2026);
+  const COLS = 9, ROWS = 6, DX = 40, DY = 42;
+  const pos = (r: number, c: number): FieldPoint => ({ x: 34 + c * DX + (r % 2) * (DX / 2), y: 34 + r * DY });
+  const water: WaterMolecule[] = [];
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++) {
+      const p = pos(r, c);
+      water.push({ x: p.x + (rand() - 0.5) * 5, y: p.y + (rand() - 0.5) * 5, rot: Math.round(rand() * 360), delay: Math.round(rand() * 20) / 10 });
+    }
+  const centroid = (a: FieldPoint, b: FieldPoint, c: FieldPoint): FieldPoint => ({ x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 });
+  const holes: FieldPoint[] = [];
+  for (let r = 0; r < ROWS - 1; r++)
+    for (let c = 0; c < COLS; c++) {
+      const even = r % 2 === 0;
+      const below = (k: number) => (k >= 0 && k < COLS ? pos(r + 1, k) : null);
+      const A = pos(r, c);
+      const B = c + 1 < COLS ? pos(r, c + 1) : null;
+      const mid = below(even ? c : c + 1);
+      const left = below(even ? c - 1 : c);
+      if (B && mid) holes.push(centroid(A, B, mid));
+      if (left && mid) holes.push(centroid(A, left, mid));
+    }
+  // Choose the gaps that salt uses so that they are spread out: always the one farthest from those already chosen.
+  const inside = holes.filter((h) => h.x > 50 && h.x < 350 && h.y > 50 && h.y < 215);
+  const sites: FieldPoint[] = [];
+  let best = inside.reduce((b, h) => (Math.hypot(h.x - 200, h.y - 134) < Math.hypot(b.x - 200, b.y - 134) ? h : b), inside[0]!);
+  while (sites.length < SATURATED_IONS) {
+    sites.push(best);
+    let far = -1;
+    for (const h of inside) {
+      if (sites.includes(h)) continue;
+      const d = Math.min(...sites.map((s) => Math.hypot(h.x - s.x, h.y - s.y)));
+      if (d > far) { far = d; best = h; }
+    }
+  }
+  return { width: 400, height: 280, water, sites };
 }

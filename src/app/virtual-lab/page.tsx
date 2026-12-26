@@ -7,12 +7,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { LoadingScreen } from "@/components/LoadStatus";
 import { ParticleSizeLab } from "@/components/lab/virtual/ParticleSizeLab";
+import { ParticleSpacesLab } from "@/components/lab/virtual/ParticleSpacesLab";
 import { canOpenApp } from "@/lib/app-store";
 import { EXPERIMENTS, LEVEL_NAMES, type LabLevel } from "@/lib/virtual-labs";
 import { canTeach, getCurrentUser, type CurrentUser } from "@/lib/workspace";
 
 const EXPERIMENT_VIEWS: Record<string, ComponentType> = {
   "particles-small": ParticleSizeLab,
+  "particles-spaces": ParticleSpacesLab,
 };
 
 function Inner() {
@@ -37,6 +39,7 @@ function Inner() {
   const View = exp ? EXPERIMENT_VIEWS[exp.id] : undefined;
   const q = course ? `&course=${encodeURIComponent(course)}` : "";
   const list = EXPERIMENTS.filter((e) => level === "all" || e.levels.includes(level));
+  const groups = Array.from(new Set(list.map((e) => e.group))).map((g) => [g, list.filter((e) => e.group === g).sort((a, b) => a.order - b.order)] as const);
   const levels = Array.from(new Set(EXPERIMENTS.flatMap((e) => e.levels)));
 
   return (
@@ -49,7 +52,7 @@ function Inner() {
             <div>
               <Link href={`/virtual-lab/${course ? `?course=${encodeURIComponent(course)}` : ""}`} className="text-sm font-semibold text-slate underline">All experiments</Link>
               <h1 className="mt-1 text-2xl font-black">{exp.title}</h1>
-              <p className="text-sm text-muted">{exp.subject}: {exp.topic}. {exp.levels.map((l) => LEVEL_NAMES[l]).join(", ")}.</p>
+              <p className="text-sm text-muted">Experiment {exp.order} of {EXPERIMENTS.filter((x) => x.group === exp.group).length}. {exp.subject}: {exp.topic}. {exp.levels.map((l) => LEVEL_NAMES[l]).join(", ")}.</p>
             </div>
             <View />
           </>
@@ -67,16 +70,25 @@ function Inner() {
                 </button>
               ))}
             </div>
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {list.map((e) => (
-                <li key={e.id} className="rounded-xl border border-line bg-white p-4 dark:bg-dark-card" data-testid={`exp-${e.id}`}>
-                  <p className="text-xs font-semibold text-muted">{e.subject} · {e.levels.map((l) => LEVEL_NAMES[l]).join(", ")}</p>
-                  <h2 className="mt-1 text-base font-bold">{e.title}</h2>
-                  <p className="mt-1 text-sm text-muted">{e.summary}</p>
-                  <Link href={`/virtual-lab/?exp=${e.id}${q}`} className="mt-3 inline-flex rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white hover:opacity-90">Open experiment</Link>
-                </li>
-              ))}
-            </ul>
+            {groups.map(([group, items]) => (
+              <section key={group} aria-label={group} className="space-y-2">
+                <h2 className="text-lg font-black">{group}</h2>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {items.map((e) => (
+                    <li key={e.id} className={`rounded-xl border border-line bg-white p-4 dark:bg-dark-card ${e.soon ? "opacity-60" : ""}`} data-testid={`exp-${e.id}`}>
+                      <p className="text-xs font-semibold text-muted">Experiment {e.order} of {items.length} · {e.subject} · {e.levels.map((l) => LEVEL_NAMES[l]).join(", ")}</p>
+                      <h3 className="mt-1 text-base font-bold">{e.title}</h3>
+                      <p className="mt-1 text-sm text-muted">{e.summary}</p>
+                      {e.soon ? (
+                        <span className="mt-3 inline-flex rounded-lg border border-line px-4 py-2 text-sm font-semibold text-muted">Coming soon</span>
+                      ) : (
+                        <Link href={`/virtual-lab/?exp=${e.id}${q}`} aria-label={`Open experiment: ${e.title}`} className="mt-3 inline-flex rounded-lg bg-slate px-4 py-2 text-sm font-semibold text-white hover:opacity-90">Open experiment</Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </>
         )}
       </div>
