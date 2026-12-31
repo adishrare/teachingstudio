@@ -55,6 +55,29 @@ export function strokesNear(strokes: Stroke[], x: number, y: number, r: number):
   return hit;
 }
 
+/** Rub out only the part of each stroke within `r` of a point: strokes are cut, and each remaining piece is kept as its own stroke. Pure and tested. */
+export function erasePart(strokes: Stroke[], x: number, y: number, r: number): Stroke[] {
+  const out: Stroke[] = [];
+  for (const st of strokes) {
+    // Fast pen movement leaves wide gaps between points, so fill them in before cutting.
+    const pts: [number, number][] = [];
+    st.p.forEach((q, i) => {
+      const prev = st.p[i - 1];
+      if (prev) {
+        const n = Math.ceil(Math.hypot(q[0] - prev[0], q[1] - prev[1]) / (r / 2));
+        for (let k = 1; k < n; k++) pts.push([prev[0] + ((q[0] - prev[0]) * k) / n, prev[1] + ((q[1] - prev[1]) * k) / n]);
+      }
+      pts.push(q);
+    });
+    if (!pts.some(([a, b]) => Math.hypot(a - x, b - y) <= r)) { out.push(st); continue; }
+    let piece: [number, number][] = [];
+    const flush = () => { if (piece.length >= 2) out.push({ c: st.c, w: st.w, p: piece }); piece = []; };
+    for (const q of pts) (Math.hypot(q[0] - x, q[1] - y) <= r ? flush : () => piece.push(q))();
+    flush();
+  }
+  return out;
+}
+
 export function noteFromRow(r: Row): Note {
   const rects = Array.isArray(r.rects) ? (r.rects as unknown[]).filter((x): x is Rect => Array.isArray(x) && x.length === 4 && x.every((n) => typeof n === "number")) : [];
   return {

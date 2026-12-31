@@ -67,7 +67,8 @@ export const EpubView = forwardRef<ViewerHandle, Props>(function EpubView({ blob
           if (quote) cb.current.onSelect({ kind: "epub", quote, location: cfiRange });
         });
         r.on("click", () => cb.current.onSelect(null));
-        r.on("keyup", (e: KeyboardEvent) => { if (e.key === "ArrowRight") void r.next(); if (e.key === "ArrowLeft") void r.prev(); });
+        // Pages here are columns, so every direction key moves by a page.
+        r.on("keyup", (e: KeyboardEvent) => { if (["ArrowRight", "ArrowDown", "PageDown"].includes(e.key)) void r.next(); if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) void r.prev(); });
         await r.display(start || undefined);
         const nav = await book.loaded.navigation;
         if (!live) return;
