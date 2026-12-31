@@ -184,7 +184,7 @@ export function LibraryApp({ email }: { email: string }) {
         </aside>
       </div>
 
-      {importing && <ImportDialog store={store} onClose={() => setImporting(false)} onAdded={() => { void reload(); }} />}
+      {importing && <ImportDialog store={store} existing={items ?? []} onClose={() => setImporting(false)} onAdded={() => { void reload(); }} />}
       {editing && <ItemEditor item={editing} onClose={() => setEditing(null)} onSave={async (i) => { await store.update(i); setEditing(null); await reload(); }} />}
       {removing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Remove from library">

@@ -205,3 +205,18 @@ export function filterItems(items: LibraryItem[], o: { query: string; kind: Libr
   };
   return [...list].sort(by[o.sort]);
 }
+
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const lastName = (a: string) => norm(a).split(" ").pop() ?? "";
+
+/** An item already on the shelf that is the same work: same DOI, same ISBN, the same title with the same first author, or the same file. */
+export function findDuplicate(items: LibraryItem[], d: Pick<LibraryItem, "title" | "authors" | "isbn" | "doi" | "fileName" | "fileSize">): LibraryItem | undefined {
+  const isbn = d.isbn.trim() && isValidIsbn(d.isbn) ? canonicalIsbn(d.isbn) : "";
+  const doi = d.doi.trim() ? cleanDoi(d.doi) : "";
+  const title = norm(d.title);
+  return items.find((i) =>
+    (doi && i.doi && cleanDoi(i.doi) === doi) ||
+    (isbn && i.isbn && canonicalIsbn(i.isbn) === isbn) ||
+    (title.length > 3 && norm(i.title) === title && (!d.authors.length || !i.authors.length || lastName(d.authors[0]!) === lastName(i.authors[0]!))) ||
+    (i.fileName === d.fileName && i.fileSize === d.fileSize));
+}

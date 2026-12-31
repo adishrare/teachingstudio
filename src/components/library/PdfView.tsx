@@ -2,14 +2,19 @@
 
 /** Library reader, PDF: one page at a time with selectable text and coloured highlights. */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { COLOR_FILL, rectsToFractions, type Note, type Rect } from "@/lib/library-notes";
-import type { ViewerHandle, PendingSelection } from "./viewer-types";
+import { COLOR_FILL, rectsToFractions, strokesNear, type Note, type Rect, type Stroke } from "@/lib/library-notes";
+import type { ViewerHandle, PendingSelection, Tool } from "./viewer-types";
 
 interface Props {
   blob: Blob;
   page: number;
   zoom: number;
   notes: Note[];
+  tool: Tool;
+  /** Pen strokes already drawn on this page. */
+  strokes: Stroke[];
+  onStrokes: (s: Stroke[]) => void;
+  onCapture: (dataUrl: string) => void;
   onPage: (n: number) => void;
   onLoaded: (pages: number) => void;
   onSelect: (s: PendingSelection | null) => void;
@@ -19,7 +24,7 @@ interface Props {
 
 type PdfDoc = import("pdfjs-dist").PDFDocumentProxy;
 
-export const PdfView = forwardRef<ViewerHandle, Props>(function PdfView({ blob, page, zoom, notes, onPage, onLoaded, onSelect, onHit, onError }, ref) {
+export const PdfView = forwardRef<ViewerHandle, Props>(function PdfView({ blob, page, zoom, notes, tool, strokes, onStrokes, onCapture, onPage, onLoaded, onSelect, onHit, onError }, ref) {
   const [doc, setDoc] = useState<PdfDoc | null>(null);
   const [width, setWidth] = useState(800);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -27,6 +32,9 @@ export const PdfView = forwardRef<ViewerHandle, Props>(function PdfView({ blob, 
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
+  const ink = useRef<HTMLCanvasElement>(null);
+  const live = useRef<Stroke | null>(null);
+  const [frame, setFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   useImperativeHandle(ref, () => ({
     next: () => doc && onPage(Math.min(doc.numPages, page + 1)),
@@ -118,11 +126,80 @@ export const PdfView = forwardRef<ViewerHandle, Props>(function PdfView({ blob, 
     else onSelect(null);
   }
 
+  // Draw the strokes (and the one being drawn) on the ink canvas.
+  const paint = (extra?: Stroke | null) => {
+    const c = ink.current;
+    const ctx = c?.getContext("2d");
+    if (!c || !ctx) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const st of extra ? [...strokes, extra] : strokes) {
+      ctx.strokeStyle = st.c;
+      ctx.lineWidth = Math.max(1, (st.w / 1000) * c.width);
+      ctx.beginPath();
+      st.p.forEach(([x, y], i) => (i ? ctx.lineTo(x * c.width, y * c.height) : ctx.moveTo(x * c.width, y * c.height)));
+      if (st.p.length === 1) ctx.lineTo(st.p[0]![0] * c.width + 0.01, st.p[0]![1] * c.height);
+      ctx.stroke();
+    }
+  };
+  useEffect(() => { paint(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strokes, size]);
+
+  const at = (e: React.PointerEvent): [number, number] => {
+    const r = box.current!.getBoundingClientRect();
+    return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+  };
+  const erase = (x: number, y: number) => {
+    const hit = strokesNear(strokes, x, y, 0.012);
+    if (hit.length) onStrokes(strokes.filter((_, i) => !hit.includes(i)));
+  };
+  function down(e: React.PointerEvent) {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const [x, y] = at(e);
+    if (tool.kind === "pen") { live.current = { c: tool.color, w: tool.width, p: [[x, y]] }; paint(live.current); }
+    else if (tool.kind === "eraser") erase(x, y);
+    else if (tool.kind === "capture") setFrame({ x, y, w: 0, h: 0 });
+  }
+  function move(e: React.PointerEvent) {
+    if (e.buttons === 0) return;
+    const [x, y] = at(e);
+    if (tool.kind === "pen" && live.current) { live.current.p.push([x, y]); paint(live.current); }
+    else if (tool.kind === "eraser") erase(x, y);
+    else if (tool.kind === "capture" && frame) setFrame({ ...frame, w: x - frame.x, h: y - frame.y });
+  }
+  function up() {
+    if (tool.kind === "pen" && live.current) { const st = live.current; live.current = null; onStrokes([...strokes, st]); }
+    if (tool.kind === "capture" && frame) {
+      const f = { x: Math.min(frame.x, frame.x + frame.w), y: Math.min(frame.y, frame.y + frame.h), w: Math.abs(frame.w), h: Math.abs(frame.h) };
+      setFrame(null);
+      const c = canvas.current;
+      if (c && f.w > 0.02 && f.h > 0.02) {
+        const sx = f.x * c.width, sy = f.y * c.height, sw = f.w * c.width, sh = f.h * c.height;
+        const k = Math.min(1, 900 / sw);
+        const out = document.createElement("canvas");
+        out.width = Math.max(1, Math.round(sw * k));
+        out.height = Math.max(1, Math.round(sh * k));
+        const ctx = out.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, out.width, out.height);
+          ctx.drawImage(c, sx, sy, sw, sh, 0, 0, out.width, out.height);
+          // the pen marks on that part of the page come along
+          if (ink.current) ctx.drawImage(ink.current, f.x * ink.current.width, f.y * ink.current.height, f.w * ink.current.width, f.h * ink.current.height, 0, 0, out.width, out.height);
+          let q = 0.85, url = out.toDataURL("image/jpeg", q);
+          while (url.length > 450000 && q > 0.4) { q -= 0.1; url = out.toDataURL("image/jpeg", q); }
+          onCapture(url);
+        }
+      }
+    }
+  }
+
   const marks = notes.filter((n) => n.kind === "highlight" && n.page === page);
   return (
     <div ref={wrap} className="flex h-full justify-center overflow-auto bg-mist/60 p-3 dark:bg-dark-bg" data-testid="pdf-view">
       {!doc && <p role="status" className="p-6 text-sm text-muted">Opening…</p>}
-      <div ref={box} onPointerUp={released} className="relative mx-auto h-fit bg-white shadow-md" style={{ width: size.w || undefined, height: size.h || undefined, display: doc ? "block" : "none" }} data-testid="pdf-page">
+      <div ref={box} onPointerUp={tool.kind === "none" ? released : undefined} className="relative mx-auto h-fit bg-white shadow-md" style={{ width: size.w || undefined, height: size.h || undefined, display: doc ? "block" : "none" }} data-testid="pdf-page">
         <canvas ref={canvas} className="block" />
         <div className="pointer-events-none absolute inset-0" aria-hidden>
           {marks.flatMap((n) => n.rects.map((r: Rect, i) => (
@@ -130,6 +207,10 @@ export const PdfView = forwardRef<ViewerHandle, Props>(function PdfView({ blob, 
           )))}
         </div>
         <div ref={text} className="lib-text" />
+        <canvas ref={ink} width={size.w || 1} height={size.h || 1} className="absolute inset-0" data-testid="ink"
+          style={{ width: size.w || undefined, height: size.h || undefined, pointerEvents: tool.kind === "none" ? "none" : "auto", touchAction: "none", cursor: tool.kind === "pen" ? "crosshair" : tool.kind === "capture" ? "crosshair" : tool.kind === "eraser" ? "cell" : "default" }}
+          onPointerDown={tool.kind === "none" ? undefined : down} onPointerMove={tool.kind === "none" ? undefined : move} onPointerUp={tool.kind === "none" ? undefined : up} onPointerCancel={tool.kind === "none" ? undefined : up} />
+        {frame && <div className="pointer-events-none absolute border-2 border-dashed border-slate bg-slate/10" style={{ left: `${Math.min(frame.x, frame.x + frame.w) * 100}%`, top: `${Math.min(frame.y, frame.y + frame.h) * 100}%`, width: `${Math.abs(frame.w) * 100}%`, height: `${Math.abs(frame.h) * 100}%` }} />}
       </div>
     </div>
   );

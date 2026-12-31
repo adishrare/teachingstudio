@@ -1,7 +1,7 @@
 /** Library reader: bookmarks and highlights (with comments), and where reading stopped. */
 import { getSupabaseClient } from "./supabase";
 
-export type NoteKind = "bookmark" | "highlight";
+export type NoteKind = "bookmark" | "highlight" | "note" | "drawing";
 export type NoteColor = "yellow" | "green" | "blue" | "pink";
 export const COLORS: NoteColor[] = ["yellow", "green", "blue", "pink"];
 /** Soft fills for a highlight, and a solid dot for the colour buttons. */
@@ -10,6 +10,10 @@ export const COLOR_DOT: Record<NoteColor, string> = { yellow: "#facc15", green: 
 
 /** A box on a PDF page as fractions of the page: [x, y, width, height]. */
 export type Rect = [number, number, number, number];
+
+/** One pen stroke on a PDF page. Points are fractions of the page; w is the pen width in thousandths of the page width. */
+export interface Stroke { c: string; w: number; p: [number, number][] }
+export const PEN_COLORS = ["#111827", "#dc2626", "#2563eb", "#16a34a"];
 
 export interface Note {
   id: string;
@@ -22,23 +26,47 @@ export interface Note {
   comment: string;
   color: NoteColor;
   rects: Rect[];
+  /** A captured figure or picture (a small image as a data address). */
+  image: string;
+  strokes: Stroke[];
   createdAt: string;
 }
 
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** Keep only well-formed strokes from stored data. */
+export function strokesFrom(v: unknown): Stroke[] {
+  if (!Array.isArray(v)) return [];
+  const out: Stroke[] = [];
+  for (const x of v as unknown[]) {
+    const o = x as { c?: unknown; w?: unknown; p?: unknown };
+    if (typeof o?.c !== "string" || typeof o.w !== "number" || !Array.isArray(o.p)) continue;
+    const p = (o.p as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && q.length === 2 && q.every((n) => typeof n === "number" && Number.isFinite(n)));
+    if (p.length) out.push({ c: o.c, w: o.w, p });
+  }
+  return out;
+}
+
+/** Strokes that pass within `r` (page-width fractions) of a point. Used by the eraser. Pure and tested. */
+export function strokesNear(strokes: Stroke[], x: number, y: number, r: number): number[] {
+  const hit: number[] = [];
+  strokes.forEach((st, i) => { if (st.p.some(([a, b]) => Math.hypot(a - x, b - y) <= r)) hit.push(i); });
+  return hit;
+}
+
 export function noteFromRow(r: Row): Note {
   const rects = Array.isArray(r.rects) ? (r.rects as unknown[]).filter((x): x is Rect => Array.isArray(x) && x.length === 4 && x.every((n) => typeof n === "number")) : [];
   return {
-    id: s(r.id), itemId: s(r.item_id), kind: r.kind === "highlight" ? "highlight" : "bookmark", location: s(r.location), page: typeof r.page === "number" ? r.page : null,
-    label: s(r.label), quote: s(r.quote), comment: s(r.comment), color: (COLORS as string[]).includes(s(r.color)) ? (r.color as NoteColor) : "yellow", rects, createdAt: s(r.created_at),
+    id: s(r.id), itemId: s(r.item_id), kind: (["highlight", "note", "drawing"] as string[]).includes(s(r.kind)) ? (r.kind as NoteKind) : "bookmark", location: s(r.location), page: typeof r.page === "number" ? r.page : null,
+    label: s(r.label), quote: s(r.quote), comment: s(r.comment), color: (COLORS as string[]).includes(s(r.color)) ? (r.color as NoteColor) : "yellow", rects, image: s(r.image), strokes: strokesFrom(r.strokes), createdAt: s(r.created_at),
   };
 }
 
 export const noteToRow = (n: Note): Row => ({
   id: n.id, item_id: n.itemId, kind: n.kind, location: n.location, page: n.page, label: n.label || null, quote: n.quote.slice(0, 3000) || null,
   comment: n.comment.slice(0, 3000) || null, color: n.color, rects: n.rects.length ? n.rects : null,
+  image: n.image || null, strokes: n.kind === "drawing" ? n.strokes : null,
 });
 
 export interface NoteStore {
