@@ -9,7 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { BackButton } from "./BackButton";
 import { useEffect, useRef, useState } from "react";
 import { myAdminAccess } from "@/lib/admin";
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield, Library, LayoutGrid, Palette } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, MoreVertical, Moon, ShieldCheck, Sun, User, Trash2, Shield, Library, LayoutGrid, Palette, BookOpen } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { useTheme } from "./ThemeProvider";
 import { nextTextSize, readTextSize, saveTextSize, TEXT_SIZES, type TextSizeId } from "@/lib/text-size";
@@ -157,6 +157,11 @@ export function AppShell({
                   {!guest && (
                     <Link role="menuitem" href="/store/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-mist dark:hover:bg-dark-bg">
                       <LayoutGrid className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> App Store
+                    </Link>
+                  )}
+                  {!guest && (
+                    <Link role="menuitem" href="/library/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-mist dark:hover:bg-dark-bg">
+                      <BookOpen className="h-4 w-4 text-slate dark:text-sky" aria-hidden /> My library
                     </Link>
                   )}
                   {!student && !guest && (
