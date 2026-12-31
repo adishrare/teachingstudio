@@ -10,14 +10,18 @@ mkdirSync("/tmp/lib-e2e", { recursive: true });
 
 function pdf3() {
   const pages = ["Wave equation first page", "Second page about fields", "Third page ends here"];
-  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 2} 0 R`).join(" ")}] /Count 3 >>`];
+  const objs = ["<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 2} 0 R`).join(" ")}] /Count 3 >>`];
   pages.forEach((t, i) => {
     const text = `BT /F1 24 Tf 60 700 Td (${t}) Tj ET`;
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${4 + i * 2} 0 R /Resources << /Font << /F1 9 0 R >> >> >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${4 + i * 2} 0 R /Resources << /Font << /F1 9 0 R >> >>${i === 0 ? " /Annots [14 0 R]" : ""} >>`);
     objs.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
   });
   objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
   objs.push("<< /Title (Reader Test Book) /Author (Test Author) >>");
+  objs.push("<< /Type /Outlines /First 12 0 R /Last 13 0 R /Count 2 >>");
+  objs.push("<< /Title (Chapter A) /Parent 11 0 R /Next 13 0 R /Dest [3 0 R /Fit] >>");
+  objs.push("<< /Title (Chapter B) /Parent 11 0 R /Prev 12 0 R /Dest [7 0 R /Fit] >>");
+  objs.push("<< /Type /Annot /Subtype /Link /Rect [60 690 300 730] /Border [0 0 0] /Dest [7 0 R /Fit] >>");
   let out = "%PDF-1.4\n";
   const offs = [];
   objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
@@ -125,17 +129,80 @@ await step("reading resumes on the page where it stopped", async () => {
   await page.getByTestId("open-item").click();
   await page.getByTestId("reader").waitFor();
   await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]')?.value === "2");
+  await page.getByTestId("contents").waitFor({ timeout: 10000 }); // a book with a contents list opens on it
+  await page.getByRole("tab", { name: /Highlights/ }).click();
   assert.equal(await page.getByTestId("highlight-row").count(), 1, "the highlight is still there");
 });
 await step("deleting the highlight removes it from the page", async () => {
   await page.getByTestId("page-input").fill("1");
   await page.getByTestId("pdf-highlight").first().waitFor();
+  await page.getByRole("tab", { name: /Highlights/ }).click();
   await page.getByRole("button", { name: "Edit comment" }).click();
   await page.getByRole("button", { name: "Delete" }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="pdf-highlight"]').length === 0);
   assert.equal(await page.getByTestId("highlight-row").count(), 0);
 });
 
+await step("the book's own contents list opens first, and clicking an entry goes to its page", async () => {
+  await page.getByRole("tab", { name: "Contents" }).click();
+  await page.getByTestId("contents").waitFor();
+  assert.ok((await page.getByTestId("contents").innerText()).includes("Chapter B"));
+  await page.getByTestId("contents").getByRole("button", { name: /Chapter B/ }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "3");
+  assert.equal(await page.getByTestId("contents").getByRole("button", { name: /Chapter B/ }).getAttribute("aria-current"), "true");
+  await page.getByTestId("contents").getByRole("button", { name: /Chapter A/ }).click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "1");
+});
+await step("a link inside the page jumps to its page", async () => {
+  await page.getByTestId("pdf-link").first().waitFor({ timeout: 10000 });
+  await page.getByTestId("pdf-link").first().click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "3");
+  await page.getByTestId("page-input").fill("1");
+});
+await step("up and down arrows scroll the page; Page Down and Page Up turn it", async () => {
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.waitForTimeout(600);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(() => document.querySelector('[data-testid="pdf-view"]').scrollTop > 20, null, { timeout: 4000 });
+  await page.keyboard.press("ArrowUp");
+  await page.waitForFunction(() => document.querySelector('[data-testid="pdf-view"]').scrollTop < 5, null, { timeout: 4000 });
+  await page.keyboard.press("PageDown");
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "2");
+  await page.keyboard.press("PageUp");
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "1");
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.waitForTimeout(600);
+});
+await step("undo and redo bring a stroke back and forth, and the part eraser cuts a stroke in two", async () => {
+  await page.getByTestId("tool-pen").click();
+  const b = await page.getByTestId("ink").boundingBox();
+  await page.mouse.move(b.x + 100, b.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 300, b.y + 300, { steps: 3 });
+  await page.mouse.up();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("ts_library_notes") || "[]").filter((n) => n.kind === "drawing").map((n) => n.strokes.length));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing"));
+  await page.getByTestId("undo").click();
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing"));
+  await page.getByTestId("redo").click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing" && n.strokes.length === 1));
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing"));
+  await page.keyboard.press("Control+y");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing" && n.strokes.length === 1));
+  await page.getByTestId("tool-rub").click();
+  await page.mouse.move(b.x + 200, b.y + 280);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 200, b.y + 320, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing" && n.strokes.length === 2));
+  await page.getByTestId("undo").click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing" && n.strokes.length === 1));
+  await page.getByTestId("clear-page").click();
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing"));
+  await page.getByRole("button", { name: "Done" }).click();
+});
 await step("drawing with the pen is kept on the page, and the eraser removes it", async () => {
   await page.getByTestId("tool-pen").click();
   const b = await page.getByTestId("ink").boundingBox();

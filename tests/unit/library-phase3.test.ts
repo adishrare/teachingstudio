@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { strokesFrom, strokesNear, noteFromRow, noteToRow } from "../../src/lib/library-notes";
+import { erasePart, strokesFrom, strokesNear, noteFromRow, noteToRow } from "../../src/lib/library-notes";
 import { emptyItem, findDuplicate, type LibraryItem } from "../../src/lib/library";
 
 describe("pen strokes", () => {
@@ -33,5 +33,29 @@ describe("copies on the shelf", () => {
   it("does not mistake a different book", () => {
     expect(findDuplicate(shelf, mk({ title: "Engineering Electromagnetics", authors: ["Someone Else"], fileName: "z.pdf", fileSize: 2 }))).toBeUndefined();
     expect(findDuplicate(shelf, mk({ title: "Optics", authors: ["Hecht"], fileName: "z.pdf", fileSize: 2 }))).toBeUndefined();
+  });
+});
+
+describe("erasing part of a stroke", () => {
+  const line = { c: "#000", w: 3, p: [[0.1, 0.5], [0.9, 0.5]] as [number, number][] };
+  it("cuts a long stroke in two, even when its points are far apart", () => {
+    const r = erasePart([line], 0.5, 0.5, 0.02);
+    expect(r).toHaveLength(2);
+    expect(Math.max(...r[0]!.p.map((q) => q[0]))).toBeLessThan(0.5);
+    expect(Math.min(...r[1]!.p.map((q) => q[0]))).toBeGreaterThan(0.5);
+  });
+  it("trims an end without splitting, and leaves other strokes alone", () => {
+    const other = { c: "#f00", w: 3, p: [[0.1, 0.1], [0.2, 0.1]] as [number, number][] };
+    const r = erasePart([line, other], 0.1, 0.5, 0.03);
+    expect(r).toHaveLength(2);
+    expect(r[1]).toBe(other);
+    expect(Math.min(...r[0]!.p.map((q) => q[0]))).toBeGreaterThan(0.1);
+  });
+  it("removes a stroke that is entirely under the eraser", () => {
+    expect(erasePart([{ c: "#000", w: 3, p: [[0.5, 0.5], [0.51, 0.5]] }], 0.5, 0.5, 0.05)).toEqual([]);
+  });
+  it("changes nothing when the eraser misses", () => {
+    const s = [line];
+    expect(erasePart(s, 0.5, 0.9, 0.02)[0]).toBe(line);
   });
 });

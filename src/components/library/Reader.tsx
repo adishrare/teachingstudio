@@ -3,7 +3,7 @@
 /** The Library reader: the book on the left, bookmarks, highlights and contents on the right. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Crop, Eraser, Highlighter, ImagePlus, Maximize2, Minimize2, Minus, PanelRight, Pencil, Plus, StickyNote, Trash2, X } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Crop, Eraser, Highlighter, ImagePlus, Maximize2, Minimize2, Minus, PanelRight, Pencil, Plus, Redo2, Scissors, StickyNote, Trash2, Undo2, X } from "lucide-react";
 import { PdfView } from "./PdfView";
 import { EpubView } from "./EpubView";
 import type { PendingSelection, TocEntry, Tool, ViewerHandle } from "./viewer-types";
@@ -36,6 +36,12 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
   const [tool, setTool] = useState<Tool>({ kind: "none", color: PEN_COLORS[1]!, width: 3 });
   const [start, setStart] = useState<string | null>(null);
   const saved = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tabChosen = useRef(false);
+  const hist = useRef(new Map<number, { past: Stroke[][]; future: Stroke[][] }>());
+  const [, setHistTick] = useState(0);
+  const chooseTab = (t: Tab) => { tabChosen.current = true; setTab(t); };
+  /** The book's own contents list arrived: show it first, as other readers do, unless a tab was already picked. */
+  const gotToc = (t: TocEntry[]) => { setToc(t); if (t.length && !tabChosen.current) { setTab("contents"); setPanel(true); } };
 
   // Where reading stopped last time, and the notes so far.
   useEffect(() => {
@@ -69,8 +75,19 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-      if (e.key === "ArrowRight" || e.key === "PageDown") viewer.current?.next();
-      if (e.key === "ArrowLeft" || e.key === "PageUp") viewer.current?.prev();
+      if ((e.ctrlKey || e.metaKey) && undoRef.current.active && /^[zy]$/i.test(e.key)) {
+        e.preventDefault();
+        if (e.key.toLowerCase() === "y" || e.shiftKey) undoRef.current.redo(); else undoRef.current.undo();
+        return;
+      }
+      // Up and down arrows scroll the page; Page Up and Page Down turn it; left and right arrows turn it too.
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (viewer.current?.scrollBy) viewer.current.scrollBy(e.key === "ArrowDown" ? 90 : -90);
+        else if (e.key === "ArrowDown") viewer.current?.next(); else viewer.current?.prev();
+      }
+      if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); viewer.current?.next(); }
+      if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); viewer.current?.prev(); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -118,11 +135,39 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
     const h = here();
     setDraft({ ...base(), kind: "note", location: h.location || "1", page: h.page, color: "yellow", label: "", image });
   }
-  async function strokesChanged(strokes: Stroke[]) {
+  /** A change made with the pen or eraser: remembered so it can be undone. */
+  function strokesChanged(strokes: Stroke[]) {
+    const h = hist.current.get(page) ?? { past: [], future: [] };
+    h.past.push(pageDrawing?.strokes ?? []);
+    if (h.past.length > 100) h.past.shift();
+    h.future = [];
+    hist.current.set(page, h);
+    setHistTick((t) => t + 1);
+    return applyStrokes(strokes);
+  }
+  function undo() {
+    const h = hist.current.get(page);
+    if (!h?.past.length) return;
+    h.future.push(pageDrawing?.strokes ?? []);
+    const prev = h.past.pop()!;
+    setHistTick((t) => t + 1);
+    void applyStrokes(prev);
+  }
+  function redo() {
+    const h = hist.current.get(page);
+    if (!h?.future.length) return;
+    h.past.push(pageDrawing?.strokes ?? []);
+    const next = h.future.pop()!;
+    setHistTick((t) => t + 1);
+    void applyStrokes(next);
+  }
+  const undoRef = useRef({ undo, redo, active: false });
+  undoRef.current = { undo, redo, active: tool.kind !== "none" };
+  async function applyStrokes(strokes: Stroke[]) {
     if (pageDrawing) return strokes.length ? patch({ ...pageDrawing, strokes }) : remove(pageDrawing.id);
     if (strokes.length) await saveNew({ ...base(), kind: "drawing", location: String(page), page, color: "yellow", strokes });
   }
-  const pick = (k: Tool["kind"]) => setTool((t) => ({ ...t, kind: t.kind === k ? "none" : k }));
+  const pick = (k: Tool["kind"]) => setTool((t) => (t.kind === k ? { ...t, kind: "none" } : { ...t, kind: k, width: k === "rub" ? 12 : k === "pen" ? 3 : t.width }));
   const go = (n: Note) => { viewer.current?.goto(n.location); setPending(null); };
 
   const editingNote = notes.find((n) => n.id === editing) ?? null;
@@ -148,7 +193,8 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
         {isPdf && (
           <>
             <button type="button" className={btn} onClick={() => pick("pen")} aria-pressed={tool.kind === "pen"} aria-label="Draw with a pen" data-testid="tool-pen"><Pencil className={`h-4 w-4 ${tool.kind === "pen" ? "text-slate dark:text-sky" : ""}`} /></button>
-            <button type="button" className={btn} onClick={() => pick("eraser")} aria-pressed={tool.kind === "eraser"} aria-label="Rub out pen marks" data-testid="tool-eraser"><Eraser className={`h-4 w-4 ${tool.kind === "eraser" ? "text-slate dark:text-sky" : ""}`} /></button>
+            <button type="button" className={btn} onClick={() => pick("eraser")} aria-pressed={tool.kind === "eraser"} aria-label="Erase a whole pen stroke" title="Erase a whole stroke" data-testid="tool-eraser"><Eraser className={`h-4 w-4 ${tool.kind === "eraser" ? "text-slate dark:text-sky" : ""}`} /></button>
+            <button type="button" className={btn} onClick={() => pick("rub")} aria-pressed={tool.kind === "rub"} aria-label="Erase part of a pen stroke" title="Erase part of a stroke" data-testid="tool-rub"><Scissors className={`h-4 w-4 ${tool.kind === "rub" ? "text-slate dark:text-sky" : ""}`} /></button>
             <button type="button" className={btn} onClick={() => pick("capture")} aria-pressed={tool.kind === "capture"} aria-label="Capture a figure" data-testid="tool-capture"><Crop className={`h-4 w-4 ${tool.kind === "capture" ? "text-slate dark:text-sky" : ""}`} /></button>
           </>
         )}
@@ -164,17 +210,27 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
             {PEN_COLORS.map((c) => <button key={c} type="button" aria-label={`Pen colour ${c}`} aria-pressed={tool.color === c} onClick={() => setTool({ ...tool, color: c })} className={`h-5 w-5 rounded-full border ${tool.color === c ? "ring-2 ring-slate" : "border-black/10"}`} style={{ background: c }} />)}
             {[2, 5].map((w) => <button key={w} type="button" aria-pressed={tool.width === w} onClick={() => setTool({ ...tool, width: w })} className={`rounded-lg border px-2 py-0.5 ${tool.width === w ? "border-slate bg-white" : "border-line"}`}>{w === 2 ? "Fine" : "Thick"}</button>)}
           </>}
-          {tool.kind === "eraser" && <span>Drag over pen marks to rub them out.</span>}
+          {tool.kind === "eraser" && <span>Touch a pen mark to remove the whole stroke.</span>}
+          {tool.kind === "rub" && <>
+            <span>Rub out part of a stroke. Eraser size</span>
+            {[[6, "Small"], [12, "Medium"], [24, "Large"]].map(([w, l]) => <button key={w} type="button" aria-pressed={tool.width === w} onClick={() => setTool({ ...tool, width: w as number })} className={`rounded-lg border px-2 py-0.5 ${tool.width === w ? "border-slate bg-white" : "border-line"}`}>{l}</button>)}
+          </>}
+          {tool.kind !== "capture" && (
+            <span className="ml-auto flex items-center gap-1">
+              <button type="button" onClick={undo} disabled={!hist.current.get(page)?.past.length} aria-label="Undo" title="Undo (Ctrl+Z)" className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-0.5 disabled:opacity-40" data-testid="undo"><Undo2 className="h-3.5 w-3.5" /> Undo</button>
+              <button type="button" onClick={redo} disabled={!hist.current.get(page)?.future.length} aria-label="Redo" title="Redo (Ctrl+Y)" className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-0.5 disabled:opacity-40" data-testid="redo"><Redo2 className="h-3.5 w-3.5" /> Redo</button>
+            </span>
+          )}
           {tool.kind === "capture" && <span>Drag a box around the figure. It goes into a new side note.</span>}
-          {(tool.kind === "pen" || tool.kind === "eraser") && pageDrawing && <button type="button" onClick={() => remove(pageDrawing.id)} className="ml-auto rounded-lg border border-line px-2 py-0.5 text-rose" data-testid="clear-page">Clear this page</button>}
-          <button type="button" onClick={() => setTool({ ...tool, kind: "none" })} className={`${pageDrawing && tool.kind !== "capture" ? "" : "ml-auto"} rounded-lg border border-line px-2 py-0.5`}>Done</button>
+          {tool.kind !== "capture" && pageDrawing && <button type="button" onClick={() => void strokesChanged([])} className="rounded-lg border border-line px-2 py-0.5 text-rose" data-testid="clear-page">Clear this page</button>}
+          <button type="button" onClick={() => setTool({ ...tool, kind: "none" })} className={`${tool.kind === "capture" ? "ml-auto " : ""}rounded-lg border border-line px-2 py-0.5`}>Done</button>
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           {start !== null && (isPdf
-            ? <PdfView ref={viewer} blob={blob} page={page} zoom={zoom} notes={notes} tool={tool} strokes={pageDrawing?.strokes ?? []} onStrokes={(st) => void strokesChanged(st)} onCapture={(img) => { setTool({ ...tool, kind: "none" }); newNote(img); }} onPage={setPage} onLoaded={setPages} onSelect={setPending} onHit={setEditing} onError={setError} />
-            : <EpubView ref={viewer} blob={blob} start={start} zoom={zoom} notes={notes} onLoaded={setToc} onRelocate={(c, l) => { setCfi(c); setChapter(l); remember(c); }} onSelect={setPending} onHit={setEditing} onError={setError} />)}
+            ? <PdfView ref={viewer} blob={blob} page={page} zoom={zoom} notes={notes} tool={tool} strokes={pageDrawing?.strokes ?? []} onStrokes={(st) => void strokesChanged(st)} onCapture={(img) => { setTool({ ...tool, kind: "none" }); newNote(img); }} onPage={setPage} onLoaded={setPages} onToc={gotToc} onSelect={setPending} onHit={setEditing} onError={setError} />
+            : <EpubView ref={viewer} blob={blob} start={start} zoom={zoom} notes={notes} onLoaded={gotToc} onRelocate={(c, l) => { setCfi(c); setChapter(l); remember(c); }} onSelect={setPending} onHit={setEditing} onError={setError} />)}
           {pending && (
             <div role="toolbar" aria-label="Highlight the selected words" className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 shadow-lg dark:bg-dark-card" data-testid="selection-bar">
               <Highlighter className="h-4 w-4 text-muted" aria-hidden />
@@ -187,14 +243,15 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
         {panel && (
           <aside aria-label="Notes" className="flex w-72 shrink-0 flex-col border-l border-line sm:w-80" data-testid="notes-panel">
             <div className="flex border-b border-line text-xs font-black" role="tablist">
-              {([["highlights", `Highlights ${highs.length}`], ["notes", `Notes ${sideNotes.length}`], ["marks", `Bookmarks ${marks.length}`], ...(isPdf ? [] : [["contents", "Contents"]])] as [Tab, string][]).map(([t, l]) => (
-                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex-1 px-2 py-2.5 ${tab === t ? "border-b-2 border-slate text-slate dark:border-sky dark:text-sky" : "text-muted"}`}>{l}</button>
+              {([["highlights", `Highlights ${highs.length}`], ["notes", `Notes ${sideNotes.length}`], ["marks", `Bookmarks ${marks.length}`], ...(toc.length ? [["contents", "Contents"]] : [])] as [Tab, string][]).map(([t, l]) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => chooseTab(t)} className={`flex-1 px-2 py-2.5 ${tab === t ? "border-b-2 border-slate text-slate dark:border-sky dark:text-sky" : "text-muted"}`}>{l}</button>
               ))}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
-              {tab === "contents" && (toc.length ? <ul>{toc.map((t, i) => (
-                <li key={i}><button type="button" onClick={() => viewer.current?.goto(t.href)} className="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-mist dark:hover:bg-dark-bg" style={{ paddingLeft: 8 + t.depth * 14 }}>{t.label}</button></li>
-              ))}</ul> : <p className="p-2 text-sm text-muted">This book has no contents list.</p>)}
+              {tab === "contents" && (toc.length ? <ul data-testid="contents">{toc.map((t, i) => {
+                const active = isPdf ? t.page !== undefined && t.page <= page && !toc.some((o) => o.page !== undefined && o.page > t.page! && o.page <= page) : Boolean(chapter) && t.label === chapter;
+                return <li key={i}><button type="button" onClick={() => viewer.current?.goto(t.href)} aria-current={active ? "true" : undefined} className={`flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-mist dark:hover:bg-dark-bg ${active ? "bg-mist font-black dark:bg-dark-bg" : ""}`} style={{ paddingLeft: 8 + t.depth * 14 }}><span>{t.label}</span>{t.page !== undefined && <span className="shrink-0 text-xs text-muted">{t.page}</span>}</button></li>;
+              })}</ul> : <p className="p-2 text-sm text-muted">This book has no contents list.</p>)}
               {tab === "marks" && (marks.length ? <ul className="space-y-1">{marks.map((n) => (
                 <li key={n.id} className="flex items-center gap-1 rounded-lg hover:bg-mist dark:hover:bg-dark-bg" data-testid="bookmark-row">
                   <button type="button" onClick={() => go(n)} className="min-w-0 flex-1 truncate px-2 py-2 text-left text-sm">{noteTitle(n)}</button>
