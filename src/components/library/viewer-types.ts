@@ -16,3 +16,6 @@ export type PendingSelection =
   | { kind: "epub"; quote: string; location: string };
 
 export interface TocEntry { label: string; href: string; depth: number }
+
+/** What the pointer does on a PDF page: nothing (select words), draw, rub out strokes, or capture a figure. */
+export interface Tool { kind: "none" | "pen" | "eraser" | "capture"; color: string; width: number }

@@ -62,6 +62,17 @@ await step("two books are added", async () => {
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByTestId("shelf-item").nth(1).waitFor();
 });
+await step("adding the same book again is noticed and skipped", async () => {
+  await page.getByTestId("add-books").click();
+  await page.getByTestId("file-input").setInputFiles(["/tmp/lib-e2e/reader-test.pdf"]);
+  await page.getByTestId("dup-note").waitFor({ timeout: 20000 });
+  assert.ok((await page.getByTestId("dup-note").innerText()).includes("already in your library"));
+  await page.waitForFunction(() => document.querySelector('[data-testid="import-all"]').disabled, null, { timeout: 5000 });
+  await page.getByRole("checkbox", { name: "Add it anyway" }).check();
+  await page.waitForFunction(() => !document.querySelector('[data-testid="import-all"]').disabled, null, { timeout: 5000 });
+  await page.getByRole("button", { name: "Close" }).click();
+  assert.equal(await page.getByTestId("shelf-item").count(), 2);
+});
 const openBook = async (title) => {
   await page.getByTestId("shelf-item").filter({ hasText: title }).click();
   await page.getByTestId("open-item").click();
@@ -123,6 +134,53 @@ await step("deleting the highlight removes it from the page", async () => {
   await page.getByRole("button", { name: "Delete" }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="pdf-highlight"]').length === 0);
   assert.equal(await page.getByTestId("highlight-row").count(), 0);
+});
+
+await step("drawing with the pen is kept on the page, and the eraser removes it", async () => {
+  await page.getByTestId("tool-pen").click();
+  const b = await page.getByTestId("ink").boundingBox();
+  await page.mouse.move(b.x + 100, b.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 200, b.y + 260, { steps: 8 });
+  await page.mouse.move(b.x + 300, b.y + 220, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing" && n.strokes.length === 1));
+  const inked = await page.getByTestId("ink").evaluate((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0));
+  assert.ok(inked, "the stroke is painted");
+  await page.getByTestId("tool-eraser").click();
+  await page.mouse.move(b.x + 200, b.y + 260);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 205, b.y + 262, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem("ts_library_notes") || "[]").some((n) => n.kind === "drawing"));
+  await page.getByRole("button", { name: "Done" }).click();
+});
+await step("a captured figure goes into a side note with text, and the note lists it", async () => {
+  await page.getByTestId("tool-capture").click();
+  const b = await page.getByTestId("ink").boundingBox();
+  await page.mouse.move(b.x + 40, b.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 300, b.y + 140, { steps: 6 });
+  await page.mouse.up();
+  await page.getByTestId("note-editor").waitFor();
+  assert.ok((await page.getByTestId("note-image").getAttribute("src")).startsWith("data:image/jpeg"));
+  await page.getByTestId("note-title").fill("Wave figure");
+  await page.getByTestId("note-text").fill("Redraw this for the lecture");
+  await page.getByTestId("note-save").click();
+  await page.getByTestId("note-row").waitFor();
+  const t = await page.getByTestId("note-row").innerText();
+  assert.ok(t.includes("Wave figure") && t.includes("Redraw this") && t.includes("Page 1"), t);
+  assert.equal(await page.getByTestId("note-row").locator("img").count(), 1);
+});
+await step("a plain text note can be added and edited", async () => {
+  await page.getByTestId("add-note").click();
+  await page.getByTestId("note-text").fill("Second note");
+  await page.getByTestId("note-save").click();
+  await page.getByTestId("note-row").nth(1).waitFor();
+  await page.getByTestId("note-row").nth(1).getByRole("button", { name: "Edit" }).click();
+  await page.getByTestId("note-text").fill("Second note, edited");
+  await page.getByTestId("note-save").click();
+  await page.getByText("Second note, edited").waitFor();
 });
 
 await step("the EPUB opens with its chapter and contents", async () => {

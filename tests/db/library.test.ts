@@ -96,4 +96,27 @@ d("Library (migration 092)", () => {
       expect((await sql("select count(*)::int as n from public.library_annotations")).rows[0].n).toBe(0);
     });
   });
+
+  describe("side notes and drawings (migration 094)", () => {
+    let item: string;
+    beforeAll(async () => {
+      item = (await as(a, () => sql("insert into public.library_items (title, authors, file_path, file_name, file_type, file_size) values ('Optics', array['H'], 'gdrive:94', 'o.pdf', 'pdf', 1) returning id"))).rows[0].id;
+    });
+    const ins = (u: string, cols: string, vals: string) => as(u, () => sql(`insert into public.library_annotations (item_id, location, ${cols}) values ($1, '1', ${vals}) returning id`, [item]));
+    it("keeps a note with a picture and a drawing with strokes", async () => {
+      await ins(a, "kind, page, comment, image", "'note', 1, 'n', 'data:image/jpeg;base64,AAAA'");
+      await ins(a, "kind, page, strokes", `'drawing', 1, '[{"c":"#000","w":2,"p":[[0.1,0.1]]}]'::jsonb`);
+    });
+    it("holds one drawing per page", async () => {
+      await expect(ins(a, "kind, page, strokes", "'drawing', 1, '[]'::jsonb")).rejects.toThrow();
+      await ins(a, "kind, page, strokes", "'drawing', 2, '[]'::jsonb");
+    });
+    it("rejects a picture that is not an image address and strokes that are not a list", async () => {
+      await expect(ins(a, "kind, image", "'note', 'http://evil/x.png'")).rejects.toThrow();
+      await expect(ins(a, "kind, page, strokes", `'drawing', 3, '{"a":1}'::jsonb`)).rejects.toThrow();
+    });
+    it("is still private", async () => {
+      expect((await as(b, () => sql("select * from public.library_annotations where kind in ('note','drawing')"))).rows).toHaveLength(0);
+    });
+  });
 });

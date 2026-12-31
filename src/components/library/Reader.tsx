@@ -3,14 +3,15 @@
 /** The Library reader: the book on the left, bookmarks, highlights and contents on the right. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Highlighter, Maximize2, Minimize2, Minus, PanelRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Crop, Eraser, Highlighter, ImagePlus, Maximize2, Minimize2, Minus, PanelRight, Pencil, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { PdfView } from "./PdfView";
 import { EpubView } from "./EpubView";
-import type { PendingSelection, TocEntry, ViewerHandle } from "./viewer-types";
-import { COLORS, COLOR_DOT, getNoteStore, localPosition, noteTitle, type Note, type NoteColor } from "@/lib/library-notes";
+import type { PendingSelection, TocEntry, Tool, ViewerHandle } from "./viewer-types";
+import { figureFromBlob } from "@/lib/library-files";
+import { COLORS, COLOR_DOT, PEN_COLORS, getNoteStore, localPosition, noteTitle, type Note, type NoteColor, type Stroke } from "@/lib/library-notes";
 import type { LibraryItem } from "@/lib/library";
 
-type Tab = "marks" | "highlights" | "contents";
+type Tab = "marks" | "highlights" | "notes" | "contents";
 const btn = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-bold hover:bg-mist disabled:opacity-40 dark:hover:bg-dark-bg";
 
 export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
@@ -31,6 +32,8 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
   const [chapter, setChapter] = useState("");
   const [pending, setPending] = useState<PendingSelection | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Note | null>(null);
+  const [tool, setTool] = useState<Tool>({ kind: "none", color: PEN_COLORS[1]!, width: 3 });
   const [start, setStart] = useState<string | null>(null);
   const saved = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -92,7 +95,7 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
     try { await store.remove(id); } catch (e) { setNotes(before); setError(e instanceof Error ? e.message : String(e)); }
   }
 
-  const base = (): Pick<Note, "id" | "itemId" | "createdAt" | "comment" | "label" | "rects" | "quote"> => ({ id: crypto.randomUUID(), itemId: item.id, createdAt: new Date().toISOString(), comment: "", label: "", rects: [], quote: "" });
+  const base = (): Pick<Note, "id" | "itemId" | "createdAt" | "comment" | "label" | "rects" | "quote" | "image" | "strokes"> => ({ id: crypto.randomUUID(), itemId: item.id, createdAt: new Date().toISOString(), comment: "", label: "", rects: [], quote: "", image: "", strokes: [] });
   async function toggleBookmark() {
     if (bookmarkHere) return remove(bookmarkHere.id);
     const h = here();
@@ -109,6 +112,17 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
     setTab("highlights");
     setPanel(true);
   }
+  const sideNotes = notes.filter((n) => n.kind === "note");
+  const pageDrawing = notes.find((n) => n.kind === "drawing" && n.page === page);
+  function newNote(image = "") {
+    const h = here();
+    setDraft({ ...base(), kind: "note", location: h.location || "1", page: h.page, color: "yellow", label: "", image });
+  }
+  async function strokesChanged(strokes: Stroke[]) {
+    if (pageDrawing) return strokes.length ? patch({ ...pageDrawing, strokes }) : remove(pageDrawing.id);
+    if (strokes.length) await saveNew({ ...base(), kind: "drawing", location: String(page), page, color: "yellow", strokes });
+  }
+  const pick = (k: Tool["kind"]) => setTool((t) => ({ ...t, kind: t.kind === k ? "none" : k }));
   const go = (n: Note) => { viewer.current?.goto(n.location); setPending(null); };
 
   const editingNote = notes.find((n) => n.id === editing) ?? null;
@@ -131,15 +145,35 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
         <button type="button" className={btn} onClick={() => setZoom((z) => (isPdf ? Math.max(0.6, +(z - 0.2).toFixed(1)) : Math.max(70, z - 10)))} aria-label={isPdf ? "Zoom out" : "Smaller text"}><Minus className="h-4 w-4" /></button>
         <button type="button" className={btn} onClick={() => setZoom((z) => (isPdf ? Math.min(3, +(z + 0.2).toFixed(1)) : Math.min(200, z + 10)))} aria-label={isPdf ? "Zoom in" : "Larger text"}><Plus className="h-4 w-4" /></button>
         <button type="button" className={btn} onClick={toggleBookmark} aria-pressed={Boolean(bookmarkHere)} aria-label={bookmarkHere ? "Remove bookmark" : "Bookmark this place"} data-testid="bookmark">{bookmarkHere ? <BookmarkCheck className="h-4 w-4 text-slate dark:text-sky" /> : <Bookmark className="h-4 w-4" />}</button>
+        {isPdf && (
+          <>
+            <button type="button" className={btn} onClick={() => pick("pen")} aria-pressed={tool.kind === "pen"} aria-label="Draw with a pen" data-testid="tool-pen"><Pencil className={`h-4 w-4 ${tool.kind === "pen" ? "text-slate dark:text-sky" : ""}`} /></button>
+            <button type="button" className={btn} onClick={() => pick("eraser")} aria-pressed={tool.kind === "eraser"} aria-label="Rub out pen marks" data-testid="tool-eraser"><Eraser className={`h-4 w-4 ${tool.kind === "eraser" ? "text-slate dark:text-sky" : ""}`} /></button>
+            <button type="button" className={btn} onClick={() => pick("capture")} aria-pressed={tool.kind === "capture"} aria-label="Capture a figure" data-testid="tool-capture"><Crop className={`h-4 w-4 ${tool.kind === "capture" ? "text-slate dark:text-sky" : ""}`} /></button>
+          </>
+        )}
         <button type="button" className={btn} onClick={() => setPanel((p) => !p)} aria-pressed={panel} aria-label="Notes panel"><PanelRight className="h-4 w-4" /></button>
         <button type="button" className={btn} onClick={toggleFull} aria-pressed={full} aria-label={full ? "Leave full screen" : "Full screen"} data-testid="fullscreen">{full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
       </div>
       {error && <p role="alert" className="border-b border-line bg-rose/10 px-3 py-2 text-sm font-semibold text-rose">{error}</p>}
 
+      {tool.kind !== "none" && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-mist/50 px-3 py-1.5 text-xs font-bold dark:bg-dark-bg" data-testid="tool-bar">
+          {tool.kind === "pen" && <>
+            <span>Pen</span>
+            {PEN_COLORS.map((c) => <button key={c} type="button" aria-label={`Pen colour ${c}`} aria-pressed={tool.color === c} onClick={() => setTool({ ...tool, color: c })} className={`h-5 w-5 rounded-full border ${tool.color === c ? "ring-2 ring-slate" : "border-black/10"}`} style={{ background: c }} />)}
+            {[2, 5].map((w) => <button key={w} type="button" aria-pressed={tool.width === w} onClick={() => setTool({ ...tool, width: w })} className={`rounded-lg border px-2 py-0.5 ${tool.width === w ? "border-slate bg-white" : "border-line"}`}>{w === 2 ? "Fine" : "Thick"}</button>)}
+          </>}
+          {tool.kind === "eraser" && <span>Drag over pen marks to rub them out.</span>}
+          {tool.kind === "capture" && <span>Drag a box around the figure. It goes into a new side note.</span>}
+          {(tool.kind === "pen" || tool.kind === "eraser") && pageDrawing && <button type="button" onClick={() => remove(pageDrawing.id)} className="ml-auto rounded-lg border border-line px-2 py-0.5 text-rose" data-testid="clear-page">Clear this page</button>}
+          <button type="button" onClick={() => setTool({ ...tool, kind: "none" })} className={`${pageDrawing && tool.kind !== "capture" ? "" : "ml-auto"} rounded-lg border border-line px-2 py-0.5`}>Done</button>
+        </div>
+      )}
       <div className="relative flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           {start !== null && (isPdf
-            ? <PdfView ref={viewer} blob={blob} page={page} zoom={zoom} notes={notes} onPage={setPage} onLoaded={setPages} onSelect={setPending} onHit={setEditing} onError={setError} />
+            ? <PdfView ref={viewer} blob={blob} page={page} zoom={zoom} notes={notes} tool={tool} strokes={pageDrawing?.strokes ?? []} onStrokes={(st) => void strokesChanged(st)} onCapture={(img) => { setTool({ ...tool, kind: "none" }); newNote(img); }} onPage={setPage} onLoaded={setPages} onSelect={setPending} onHit={setEditing} onError={setError} />
             : <EpubView ref={viewer} blob={blob} start={start} zoom={zoom} notes={notes} onLoaded={setToc} onRelocate={(c, l) => { setCfi(c); setChapter(l); remember(c); }} onSelect={setPending} onHit={setEditing} onError={setError} />)}
           {pending && (
             <div role="toolbar" aria-label="Highlight the selected words" className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 shadow-lg dark:bg-dark-card" data-testid="selection-bar">
@@ -153,7 +187,7 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
         {panel && (
           <aside aria-label="Notes" className="flex w-72 shrink-0 flex-col border-l border-line sm:w-80" data-testid="notes-panel">
             <div className="flex border-b border-line text-xs font-black" role="tablist">
-              {([["highlights", `Highlights ${highs.length}`], ["marks", `Bookmarks ${marks.length}`], ...(isPdf ? [] : [["contents", "Contents"]])] as [Tab, string][]).map(([t, l]) => (
+              {([["highlights", `Highlights ${highs.length}`], ["notes", `Notes ${sideNotes.length}`], ["marks", `Bookmarks ${marks.length}`], ...(isPdf ? [] : [["contents", "Contents"]])] as [Tab, string][]).map(([t, l]) => (
                 <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex-1 px-2 py-2.5 ${tab === t ? "border-b-2 border-slate text-slate dark:border-sky dark:text-sky" : "text-muted"}`}>{l}</button>
               ))}
             </div>
@@ -167,6 +201,22 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
                   <button type="button" onClick={() => remove(n.id)} aria-label="Delete bookmark" className="p-2 text-muted hover:text-rose"><Trash2 className="h-4 w-4" /></button>
                 </li>
               ))}</ul> : <p className="p-2 text-sm text-muted">No bookmarks yet. Use the bookmark button to mark a place.</p>)}
+              {tab === "notes" && (
+                <div className="space-y-2">
+                  <button type="button" onClick={() => newNote()} className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-bold hover:bg-mist dark:hover:bg-dark-bg" data-testid="add-note"><StickyNote className="h-4 w-4" /> Add a note here</button>
+                  {sideNotes.length ? <ul className="space-y-2">{sideNotes.map((n) => (
+                    <li key={n.id} className="rounded-xl border border-line p-2 text-sm" data-testid="note-row">
+                      <button type="button" onClick={() => go(n)} className="block w-full text-left">
+                        {n.label && <span className="block font-black">{n.label}</span>}
+                        {n.image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={n.image} alt={n.label || "Captured figure"} className="mt-1 max-h-40 w-full rounded-lg border border-line object-contain" />}
+                        {n.comment && <span className="mt-1 block whitespace-pre-wrap text-xs">{n.comment}</span>}
+                        <span className="mt-0.5 block text-[11px] text-muted">{n.page ? `Page ${n.page}` : "In the text"}</span>
+                      </button>
+                      <button type="button" onClick={() => setDraft(n)} className="mt-1 text-xs font-bold text-slate underline dark:text-sky">Edit</button>
+                    </li>
+                  ))}</ul> : <p className="p-2 text-sm text-muted">Notes stay with this book. Add text, a picture, or capture a figure from a PDF page.</p>}
+                </div>
+              )}
               {tab === "highlights" && (highs.length ? <ul className="space-y-2">{highs.map((n) => (
                 <li key={n.id} className="rounded-xl border border-line p-2 text-sm" data-testid="highlight-row">
                   <button type="button" onClick={() => go(n)} className="block w-full text-left">
@@ -182,6 +232,8 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
         )}
       </div>
 
+      {draft && <NoteEditor key={draft.id} note={draft} isNew={!notes.some((n) => n.id === draft.id)} onClose={() => setDraft(null)} onDelete={() => { void remove(draft.id); setDraft(null); }}
+        onSave={(n) => { setDraft(null); setTab("notes"); setPanel(true); void (notes.some((x) => x.id === n.id) ? patch(n) : saveNew(n)); }} />}
       {editingNote && <CommentEditor key={editingNote.id} note={editingNote} onSave={(n) => { void patch(n); setEditing(null); }} onDelete={() => remove(editingNote.id)} onClose={() => setEditing(null)} />}
     </div>
   );
@@ -209,6 +261,43 @@ function CommentEditor({ note, onSave, onDelete, onClose }: { note: Note; onSave
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-xl border border-line px-4 py-2 text-sm font-bold">Cancel</button>
           <button type="button" onClick={() => onSave({ ...note, comment: comment.trim(), color })} className="rounded-xl bg-slate px-4 py-2 text-sm font-black text-white" data-testid="comment-save">Save</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NoteEditor({ note, isNew, onSave, onDelete, onClose }: { note: Note; isNew: boolean; onSave: (n: Note) => void; onDelete: () => void; onClose: () => void }) {
+  const [label, setLabel] = useState(note.label);
+  const [text, setText] = useState(note.comment);
+  const [image, setImage] = useState(note.image);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  const empty = !label.trim() && !text.trim() && !image;
+  return (
+    <div className="absolute inset-0 z-30 flex items-end justify-center overflow-y-auto bg-black/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Side note" data-testid="note-editor">
+      <div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-4 shadow-xl dark:bg-dark-card">
+        <h2 className="text-base font-black">{isNew ? "New note" : "Edit note"}{note.page ? ` · page ${note.page}` : ""}</h2>
+        <input aria-label="Note title" placeholder="Title (optional)" maxLength={200} value={label} onChange={(e) => setLabel(e.target.value)} className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink dark:bg-dark-bg dark:text-dark-text" data-testid="note-title" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {image && <img src={image} alt="Captured figure" className="max-h-56 w-full rounded-lg border border-line object-contain" data-testid="note-image" />}
+        <textarea autoFocus aria-label="Note text" placeholder="Write your note…" maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} className="min-h-24 w-full rounded-lg border border-line bg-white p-2 text-sm text-ink dark:bg-dark-bg dark:text-dark-text" data-testid="note-text" />
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 font-bold hover:bg-mist">
+            <ImagePlus className="h-4 w-4" /> {image ? "Change picture" : "Add a picture"}
+            <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; const u = await figureFromBlob(f); if (u) { setImage(u); setProblem(""); } else setProblem("That picture is too big. Try a smaller one."); }} />
+          </label>
+          {image && <button type="button" onClick={() => setImage("")} className="rounded-lg border border-line px-3 py-1.5 font-bold">Remove picture</button>}
+          {!isNew && <button type="button" onClick={onDelete} className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-bold text-rose hover:bg-mist"><Trash2 className="h-4 w-4" /> Delete</button>}
+        </div>
+        {problem && <p role="alert" className="text-xs font-semibold text-rose">{problem}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-line px-4 py-2 text-sm font-bold">Cancel</button>
+          <button type="button" disabled={empty} onClick={() => onSave({ ...note, label: label.trim(), comment: text.trim(), image })} className="rounded-xl bg-slate px-4 py-2 text-sm font-black text-white disabled:opacity-40" data-testid="note-save">Save note</button>
         </div>
       </div>
     </div>

@@ -76,7 +76,7 @@ const joinPath = (dir: string, href: string) => {
 // ---------------------------------------------------------------------------------------------
 
 /** Shrink a picture to a small JPEG data address (about 10 to 40 KB). */
-export async function toCoverDataUrl(blob: Blob, width = 240): Promise<string | undefined> {
+export async function toCoverDataUrl(blob: Blob, width = 240, maxChars = 120000, hardCap = 150000): Promise<string | undefined> {
   try {
     const bmp = await createImageBitmap(blob);
     const w = Math.min(width, bmp.width);
@@ -91,8 +91,8 @@ export async function toCoverDataUrl(blob: Blob, width = 240): Promise<string | 
     ctx.drawImage(bmp, 0, 0, w, h);
     let q = 0.78;
     let url = c.toDataURL("image/jpeg", q);
-    while (url.length > 120000 && q > 0.35) { q -= 0.1; url = c.toDataURL("image/jpeg", q); }
-    return url.length <= 150000 ? url : undefined;
+    while (url.length > maxChars && q > 0.35) { q -= 0.1; url = c.toDataURL("image/jpeg", q); }
+    return url.length <= hardCap ? url : undefined;
   } catch {
     return undefined;
   }
@@ -230,3 +230,6 @@ export async function libraryFileBlob(path: string): Promise<Blob> {
   }
   return driveDownload(path);
 }
+
+/** A picture for a note: up to 900 px wide, kept under about 450 KB. */
+export const figureFromBlob = (b: Blob) => toCoverDataUrl(b, 900, 450000, 600000);
