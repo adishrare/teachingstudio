@@ -1,6 +1,7 @@
 "use client";
 
 /** The Library: shelf of covers or a list, with search, filters and a details window beside it. */
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Download, LayoutGrid, List, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Cover } from "./Cover";
@@ -55,13 +56,10 @@ export function LibraryApp({ email }: { email: string }) {
     try {
       const blob = await libraryFileBlob(i.filePath);
       const url = URL.createObjectURL(blob);
-      if (i.fileType === "pdf") window.open(url, "_blank", "noopener");
-      else {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = i.fileName;
-        a.click();
-      }
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = i.fileName;
+      a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) {
       setNote(e instanceof Error ? e.message : "Could not open this file.");
@@ -174,8 +172,9 @@ export function LibraryApp({ email }: { email: string }) {
               </dl>
               {current.abstract && <p className="line-clamp-6 text-xs text-muted">{current.abstract}</p>}
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => open(current)} disabled={opening} className="inline-flex items-center gap-1.5 rounded-lg bg-slate px-3 py-2 text-sm font-black text-white disabled:opacity-50" data-testid="open-item">
-                  {opening ? <Loader2 className="h-4 w-4 animate-spin" /> : current.fileType === "pdf" ? <BookOpen className="h-4 w-4" /> : <Download className="h-4 w-4" />} {current.fileType === "pdf" ? "Open" : "Download"}
+                <Link href={`/library/read/?id=${encodeURIComponent(current.id)}`} className="inline-flex items-center gap-1.5 rounded-lg bg-slate px-3 py-2 text-sm font-black text-white" data-testid="open-item"><BookOpen className="h-4 w-4" /> Read</Link>
+                <button type="button" onClick={() => open(current)} disabled={opening} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-bold disabled:opacity-50">
+                  {opening ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download
                 </button>
                 <button type="button" onClick={() => setEditing(current)} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-bold" data-testid="edit-item"><Pencil className="h-4 w-4" /> Edit details</button>
                 <button type="button" onClick={() => setRemoving(current)} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-bold text-rose"><Trash2 className="h-4 w-4" /> Remove</button>
