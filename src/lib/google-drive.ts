@@ -210,6 +210,26 @@ export async function courseFolder(course: DriveCourse, kind: DriveFolderKind): 
   return ensureFolder(`course:${course.id}:${kind}`, KIND_NAME[kind], c);
 }
 
+/** Wingfold Edu / Library: where a person's own books and papers are kept (never shared). */
+export async function libraryFolder(): Promise<string> {
+  const root = await ensureFolder("root", "Wingfold Edu");
+  return ensureFolder("library", "Library", root);
+}
+
+/** Upload a book or paper to the person's Library folder. Returns "gdrive:<id>". The file is private to them. */
+export async function driveUploadLibrary(file: File, onProgress?: (f: number) => void): Promise<string> {
+  const parent = await libraryFolder();
+  const type = file.type || (/\.epub$/i.test(file.name) ? "application/epub+zip" : "application/pdf");
+  const start = await api(`${UPLOAD}/files?uploadType=resumable&fields=id`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": type, "X-Upload-Content-Length": String(file.size) },
+    body: JSON.stringify({ name: file.name, parents: [parent], appProperties: { eduloom: "file", course: "library" } }),
+  });
+  const session = start.headers.get("Location");
+  const id = session ? await putToSession(session, file, type, onProgress) : await multipartUpload(file, type, parent, "library", onProgress);
+  return `${DRIVE_PREFIX}${id}`;
+}
+
 /** Upload a file to the course's folder; shared by link when `share`. Returns "gdrive:<id>". */
 export async function driveUpload(file: File, o: { course: DriveCourse; kind: DriveFolderKind; share: boolean; onProgress?: (f: number) => void }): Promise<string> {
   const parent = await courseFolder(o.course, o.kind);

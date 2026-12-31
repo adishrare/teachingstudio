@@ -435,7 +435,10 @@ export default function DashboardPage() {
       <RemedialInbox />
       <TodayPanel state={state} />
 
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex justify-end gap-4">
+        <Link href="/library/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky">
+          My library
+        </Link>
         <Link href="/forum/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky">
           Faculty forum
         </Link>

@@ -1,0 +1,73 @@
+/** Migration 092: each person's library is theirs alone. Runs only when TEST_DATABASE_URL is set. */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Client } from "pg";
+import { freshDatabase } from "./fresh-db";
+
+const d = process.env.TEST_DATABASE_URL ? describe : describe.skip;
+let db: Client;
+let dropDb: (() => Promise<void>) | undefined;
+const sql = (text: string, params: unknown[] = []) => db.query(text, params);
+async function as<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+  await sql("begin");
+  try {
+    await sql("set local role authenticated");
+    await sql("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+    const out = await fn();
+    await sql("commit");
+    return out;
+  } catch (e) {
+    await sql("rollback");
+    throw e;
+  }
+}
+
+d("Library (migration 092)", () => {
+  let a: string;
+  let b: string;
+  beforeAll(async () => {
+    const fresh = await freshDatabase();
+    db = fresh.db;
+    dropDb = fresh.drop;
+    await sql("insert into public.role_grants (email, role) values ('la@institute.edu.in','teacher')");
+    a = (await sql("insert into auth.users (email) values ('la@institute.edu.in') returning id")).rows[0].id;
+    b = (await sql("insert into auth.users (email) values ('lb@institute.edu.in') returning id")).rows[0].id;
+  });
+  afterAll(async () => {
+    await dropDb?.();
+  });
+
+  const add = (u: string, path: string, extra = "") =>
+    as(u, () => sql(`insert into public.library_items (title, authors, file_path, file_name, file_type, file_size ${extra ? ", " + extra.split("=")[0] : ""}) values ('Optics', array['Hecht'], $1, 'optics.pdf', 'pdf', 100 ${extra ? ", " + extra.split("=")[1] : ""}) returning id, owner_id`, [path]));
+
+  it("an item belongs to the person who adds it", async () => {
+    const r = await add(a, "gdrive:1");
+    expect(r.rows[0].owner_id).toBe(a);
+  });
+  it("nobody else sees, changes or removes it", async () => {
+    expect((await as(b, () => sql("select * from public.library_items"))).rows).toHaveLength(0);
+    expect((await as(b, () => sql("update public.library_items set title = 'x' returning id"))).rows).toHaveLength(0);
+    expect((await as(b, () => sql("delete from public.library_items returning id"))).rows).toHaveLength(0);
+    expect((await as(a, () => sql("select * from public.library_items"))).rows).toHaveLength(1);
+  });
+  it("cannot add an item as somebody else", async () => {
+    await expect(as(b, () => sql("insert into public.library_items (owner_id, title, authors, file_path, file_name, file_type, file_size) values ($1, 'T', array['x'], 'gdrive:2', 'a.pdf', 'pdf', 1)", [a]))).rejects.toThrow();
+  });
+  it("cannot hand an item to somebody else", async () => {
+    await as(a, () => sql("update public.library_items set owner_id = $1", [b]));
+    expect((await as(a, () => sql("select owner_id from public.library_items"))).rows[0].owner_id).toBe(a);
+  });
+  it("rejects a bad ISBN, DOI and cover address", async () => {
+    await expect(add(a, "gdrive:3", "isbn='123'")).rejects.toThrow();
+    await expect(add(a, "gdrive:4", "doi='nope'")).rejects.toThrow();
+    await expect(add(a, "gdrive:5", "cover_url='javascript:alert(1)'")).rejects.toThrow();
+  });
+  it("does not hold the same file twice for one person", async () => {
+    await expect(add(a, "gdrive:1")).rejects.toThrow();
+  });
+  it("is closed to people who are not signed in", async () => {
+    await sql("begin");
+    await sql("set local role anon");
+    await expect(sql("select * from public.library_items")).rejects.toThrow(/permission denied/);
+    await sql("rollback");
+  });
+});
