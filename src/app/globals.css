@@ -546,3 +546,9 @@ html.dark .side-panel-admin { background: #2F3C55; --color-white: #2F3C55; }
 @keyframes vlab-fall { 0% { transform: translateY(-40px) rotate(0deg); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(120px) rotate(220deg); opacity: 1; } }
 @keyframes vlab-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
 @keyframes vlab-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+/* Library reader: the invisible text over a PDF page, so words can be selected */
+.lib-text { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-size-adjust: none; --scale-round-x: 1px; --scale-round-y: 1px; }
+.lib-text span, .lib-text br { position: absolute; white-space: pre; color: transparent; cursor: text; transform-origin: 0% 0%; }
+.lib-text ::selection { background: rgba(37, 99, 235, 0.35); }
+.lib-text .markedContent { display: contents; }

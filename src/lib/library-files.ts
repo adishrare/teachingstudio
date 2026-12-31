@@ -201,11 +201,15 @@ export async function readFileDetails(file: File): Promise<FileDetails> {
 // ---------------------------------------------------------------------------------------------
 
 const localFiles = new Map<string, Blob>();
+const KEEP = "ts_library_file_";
+const toB64 = (buf: ArrayBuffer) => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
 
 export async function storeLibraryFile(file: File, local: boolean, onProgress?: (f: number) => void): Promise<string> {
   if (local) {
     const path = `local:${crypto.randomUUID()}`;
     localFiles.set(path, file);
+    // Small files also survive a page reload (browser-only mode, used for trying the Library out).
+    if (file.size <= 3 * 1024 * 1024) { try { sessionStorage.setItem(KEEP + path, `${file.type}|${toB64(await file.arrayBuffer())}`); } catch { /* too big for the browser's store */ } }
     onProgress?.(1);
     return path;
   }
@@ -214,7 +218,13 @@ export async function storeLibraryFile(file: File, local: boolean, onProgress?: 
 
 export async function libraryFileBlob(path: string): Promise<Blob> {
   if (path.startsWith("local:")) {
-    const b = localFiles.get(path);
+    let b = localFiles.get(path);
+    if (!b) {
+      try {
+        const kept = sessionStorage.getItem(KEEP + path);
+        if (kept) { const [type, data] = [kept.slice(0, kept.indexOf("|")), kept.slice(kept.indexOf("|") + 1)]; b = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }); }
+      } catch { /* none kept */ }
+    }
     if (!b) throw new Error("This file was only kept for this visit and is no longer here.");
     return b;
   }

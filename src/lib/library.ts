@@ -30,6 +30,8 @@ export interface LibraryItem {
   fileType: LibraryFileType;
   fileSize: number;
   source: string;
+  /** Where reading stopped: a PDF page number or an EPUB place. */
+  lastLocation: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,7 +58,7 @@ export function emptyItem(file: { name: string; size: number; type: LibraryFileT
   return {
     id: crypto.randomUUID(), kind: "book", title, authors: [], isbn: "", doi: "", year: null, publisher: "", journal: "", edition: "", language: "", pages: null,
     abstract: "", subjects: [], category: "other", categoryManual: false, tags: [], coverUrl: "", filePath: file.path, fileName: file.name, fileType: file.type,
-    fileSize: file.size, source: "", createdAt: now, updatedAt: now,
+    fileSize: file.size, source: "", lastLocation: "", createdAt: now, updatedAt: now,
   };
 }
 
@@ -115,7 +117,7 @@ export function fromRow(r: Row): LibraryItem {
     year: typeof r.year === "number" ? r.year : null, publisher: s(r.publisher), journal: s(r.journal), edition: s(r.edition), language: s(r.language),
     pages: typeof r.pages === "number" ? r.pages : null, abstract: s(r.abstract), subjects: sa(r.subjects), category: s(r.category) || "other", categoryManual: r.category_manual === true,
     tags: sa(r.tags), coverUrl: s(r.cover_url), filePath: s(r.file_path), fileName: s(r.file_name), fileType: r.file_type === "epub" ? "epub" : "pdf",
-    fileSize: Number(r.file_size) || 0, source: s(r.metadata_source), createdAt: s(r.created_at), updatedAt: s(r.updated_at),
+    fileSize: Number(r.file_size) || 0, source: s(r.metadata_source), lastLocation: s(r.last_location), createdAt: s(r.created_at), updatedAt: s(r.updated_at),
   };
 }
 

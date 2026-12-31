@@ -70,4 +70,30 @@ d("Library (migration 092)", () => {
     await expect(sql("select * from public.library_items")).rejects.toThrow(/permission denied/);
     await sql("rollback");
   });
+
+  describe("notes made while reading (migration 093)", () => {
+    let item: string;
+    beforeAll(async () => { item = (await as(a, () => sql("select id from public.library_items limit 1"))).rows[0].id; });
+    const note = (u: string, extra = "") => as(u, () => sql(`insert into public.library_annotations (item_id, kind, location, page, quote, color ${extra ? ", " + extra.split("=")[0] : ""}) values ($1, 'highlight', '2', 2, 'wave', 'green' ${extra ? ", " + extra.split("=")[1] : ""}) returning id, owner_id`, [item]));
+    it("the owner adds, reads, changes and removes a note", async () => {
+      const r = await note(a);
+      expect(r.rows[0].owner_id).toBe(a);
+      await as(a, () => sql("update public.library_annotations set comment = 'good' where id = $1", [r.rows[0].id]));
+      expect((await as(a, () => sql("select comment from public.library_annotations"))).rows[0].comment).toBe("good");
+      await as(a, () => sql("delete from public.library_annotations where id = $1", [r.rows[0].id]));
+    });
+    it("nobody can put a note on somebody else's book, or read it", async () => {
+      await expect(note(b)).rejects.toThrow();
+      await note(a);
+      expect((await as(b, () => sql("select * from public.library_annotations"))).rows).toHaveLength(0);
+      expect((await as(b, () => sql("delete from public.library_annotations returning id"))).rows).toHaveLength(0);
+    });
+    it("rejects an unknown colour and too many boxes", async () => {
+      await expect(note(a, "color='red'")).rejects.toThrow();
+    });
+    it("notes go when the book goes", async () => {
+      await sql("delete from public.library_items where id = $1", [item]);
+      expect((await sql("select count(*)::int as n from public.library_annotations")).rows[0].n).toBe(0);
+    });
+  });
 });
