@@ -179,6 +179,38 @@ await step("the editor will not save without an author", async () => {
   assert.ok((await page.getByTestId("problems").innerText()).includes("author"));
   await page.keyboard.press("Escape");
 });
+await step("papers are listed under Journals with categories from their keywords, books stay under Books", async () => {
+  await page.evaluate(() => {
+    const list = JSON.parse(localStorage.getItem("ts_library_local") ?? "[]");
+    const base = list[0];
+    const mk = (id, title, subjects) => ({ ...base, id, title, kind: "paper", subjects, tags: [], category: "other", categoryManual: false, isbn: "", doi: "", journal: "Optics Express" });
+    list.push(mk("p1", "Bends in valley waveguides", ["Photonic crystals", "Waveguides"]), mk("p2", "Slow light in crystals", ["Photonic crystals"]), mk("p3", "A CMOS amplifier", ["Electrical and Electronic Engineering"]));
+    localStorage.setItem("ts_library_local", JSON.stringify(list));
+  });
+  await page.reload();
+  await page.getByTestId("major-journals").waitFor();
+  assert.ok((await page.getByTestId("major-journals").innerText()).includes("3"));
+  assert.ok((await page.getByTestId("major-books").innerText()).includes("2"));
+  const journals = page.getByRole("group", { name: "Journals and papers" });
+  await journals.getByRole("button", { name: /^Photonic crystals/ }).waitFor();
+  await journals.getByRole("button", { name: /^Electrical and Electronic Engineering/ }).waitFor();
+  await journals.getByRole("button", { name: /^Photonic crystals/ }).click();
+  assert.equal(await page.getByTestId("shelf-item").count(), 2);
+  await page.getByTestId("major-books").click();
+  assert.equal(await page.getByTestId("shelf-item").count(), 2);
+  // a topic category can be renamed like any other
+  await page.getByTestId("rename-categories").click();
+  await page.getByTestId("cat-name-k-photonic-crystals").fill("Photonic crystal research");
+  await page.getByTestId("cat-save").click();
+  await page.getByTestId("category-dialog").waitFor({ state: "detached" });
+  await journals.getByRole("button", { name: /^Photonic crystal research/ }).waitFor();
+  // remove the papers again
+  await page.evaluate(() => localStorage.setItem("ts_library_local", JSON.stringify(JSON.parse(localStorage.getItem("ts_library_local")).filter((i) => i.kind !== "paper"))));
+  await page.reload();
+  await page.getByTestId("major-books").waitFor();
+  assert.equal(await page.getByTestId("major-journals").count(), 0);
+  await page.getByTestId("shelf-item").first().click();
+});
 await step("a book can be removed", async () => {
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByTestId("confirm-remove").click();

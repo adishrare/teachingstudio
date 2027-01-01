@@ -37,14 +37,14 @@ export const getCategoryPrefs = (): CategoryPrefs => prefs;
 export const isCustomId = (id: string) => /^c-[a-z0-9]{4,}$/.test(id);
 export const newCustomId = () => `c-${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`;
 
-export const defaultName = (id: string) => CATEGORIES.find((c) => c.id === id)?.name ?? OTHER_CATEGORY.name;
+export const defaultName = (id: string) => CATEGORIES.find((c) => c.id === id)?.name ?? topicNames.get(id) ?? (isTopicId(id) ? prettySlug(id) : OTHER_CATEGORY.name);
 /** The name to show: the person's own category or new name, else the suggested one. */
 export const categoryName = (id: string) => prefs.custom.find((c) => c.id === id)?.name.trim() || prefs.names[id]?.trim() || defaultName(id);
 /** Every category in use with the name to show: suggested ones not put away, the person's own, and "Other" last. */
 export const allCategories = (): { id: string; name: string }[] =>
-  [...CATEGORIES.map((c) => c.id).filter((id) => !prefs.hidden.includes(id)), ...prefs.custom.map((c) => c.id), OTHER_CATEGORY.id].map((id) => ({ id, name: categoryName(id) }));
+  [...CATEGORIES.map((c) => c.id).filter((id) => !prefs.hidden.includes(id)), ...[...topicNames.keys()].filter((id) => !prefs.hidden.includes(id)), ...prefs.custom.map((c) => c.id), OTHER_CATEGORY.id].map((id) => ({ id, name: categoryName(id) }));
 /** Suggested categories the person has put away, which can be brought back. */
-export const hiddenCategories = (): { id: string; name: string }[] => CATEGORIES.filter((c) => prefs.hidden.includes(c.id)).map((c) => ({ id: c.id, name: c.name }));
+export const hiddenCategories = (): { id: string; name: string }[] => [...CATEGORIES.map((c) => c.id), ...topicNames.keys(), ...prefs.hidden.filter(isTopicId)].filter((id, i, a) => a.indexOf(id) === i && prefs.hidden.includes(id)).map((id) => ({ id, name: defaultName(id) }));
 export const isCategoryInUse = (id: string) => allCategories().some((c) => c.id === id);
 
 /** What is wrong with a list of category names (empty when fine): blank, too long, or two the same. */
@@ -69,10 +69,12 @@ export const parseKeywords = (text: string): string[] => Array.from(new Set(text
 export interface CategoryRow { category: string; name: string; hidden: boolean; keywords: string[] }
 export function prefsToRows(p: CategoryPrefs): CategoryRow[] {
   const rows: CategoryRow[] = [];
-  for (const c of CATEGORIES) {
-    const renamed = p.names[c.id]?.trim() && p.names[c.id]!.trim() !== c.name ? p.names[c.id]!.trim() : "";
-    const hidden = p.hidden.includes(c.id);
-    if (renamed || hidden) rows.push({ category: c.id, name: renamed || c.name, hidden, keywords: [] });
+  const ids = Array.from(new Set([...CATEGORIES.map((c) => c.id), ...topicNames.keys(), ...Object.keys(p.names).filter(isTopicId), ...p.hidden.filter(isTopicId)]));
+  for (const id of ids) {
+    const typed = p.names[id]?.trim() ?? "";
+    const renamed = typed && typed !== defaultName(id) ? typed : "";
+    const hidden = p.hidden.includes(id);
+    if (renamed || hidden) rows.push({ category: id, name: renamed || defaultName(id), hidden, keywords: [] });
   }
   if (p.names[OTHER_CATEGORY.id]?.trim() && p.names[OTHER_CATEGORY.id]!.trim() !== OTHER_CATEGORY.name) rows.push({ category: OTHER_CATEGORY.id, name: p.names[OTHER_CATEGORY.id]!.trim(), hidden: false, keywords: [] });
   for (const c of p.custom) rows.push({ category: c.id, name: c.name.trim(), hidden: false, keywords: c.keywords });
@@ -88,6 +90,75 @@ export function rowsToPrefs(rows: CategoryRow[]): CategoryPrefs {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Books and Journals: the two major groups of the Library
+// ---------------------------------------------------------------------------
+
+export type Major = "books" | "journals";
+export const MAJOR_LABEL: Record<Major, string> = { books: "Books", journals: "Journals and papers" };
+/** Papers, journal issues and theses are read as journals; everything else is a book. */
+export const majorOf = (kind: string): Major => (kind === "paper" || kind === "journal" || kind === "thesis" ? "journals" : "books");
+
+/** Widely used research-field names (the journal databases' own subject headings), most widely used first. A paper's category is taken from its own keywords, preferring these. */
+export const WIDE_FIELDS = [
+  "Electrical and Electronic Engineering", "Condensed Matter Physics", "Atomic and Molecular Physics, and Optics", "Electronic, Optical and Magnetic Materials",
+  "Computer Networks and Communications", "Signal Processing", "Artificial Intelligence", "Computer Science Applications", "Computer Vision and Pattern Recognition",
+  "Control and Systems Engineering", "Biomedical Engineering", "Materials Science", "Renewable Energy, Sustainability and the Environment", "Energy Engineering and Power Technology",
+  "Mechanical Engineering", "Civil and Structural Engineering", "Applied Mathematics", "Statistics and Probability", "Mathematical Physics", "Nuclear and High Energy Physics",
+  "Astronomy and Astrophysics", "Physical and Theoretical Chemistry", "Organic Chemistry", "Biochemistry", "Molecular Biology", "Neuroscience", "Education", "Management Science",
+  "Physics and Astronomy", "Engineering", "Computer Science", "Mathematics", "Chemistry", "Medicine",
+];
+const wideRank = (term: string): number => {
+  const t = term.toLowerCase();
+  const exact = WIDE_FIELDS.findIndex((f) => f.toLowerCase() === t);
+  return exact >= 0 ? exact : WIDE_FIELDS.length + 5;
+};
+
+const topicNames = new Map<string, string>();
+export const isTopicId = (id: string) => /^k-[a-z0-9][a-z0-9-]{0,37}$/.test(id);
+const slug = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36).replace(/-+$/g, "");
+const prettySlug = (id: string) => { const w = id.slice(2).replace(/-/g, " "); return w.charAt(0).toUpperCase() + w.slice(1); };
+/** The topic category for a keyword. */
+export const topicId = (term: string): string => { const s = slug(term); return s ? `k-${s}` : OTHER_CATEGORY.id; };
+/** Remember the readable name of a topic category found in a paper. */
+export function rememberTopic(term: string): string {
+  const id = topicId(term);
+  if (id !== OTHER_CATEGORY.id && !topicNames.has(id)) topicNames.set(id, term.trim().replace(/\s+/g, " ").replace(/^./, (c) => c.toUpperCase()));
+  return id;
+}
+/** Topic categories the papers have, ids with readable names. Cleared by tests. */
+export const knownTopics = (): { id: string; name: string }[] => [...topicNames.entries()].map(([id, name]) => ({ id, name }));
+export const forgetTopics = () => topicNames.clear();
+
+/** The keywords a paper carries: subjects from the online records first, then tags. Short, clean and without repeats. */
+export function paperTerms(m: { subjects?: string[]; tags?: string[] }): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [...(m.subjects ?? []), ...(m.tags ?? [])]) {
+    const t = raw.trim().replace(/\s+/g, " ");
+    if (t.length < 3 || t.length > 60 || !/[a-z]/i.test(t)) continue;
+    const id = topicId(t);
+    if (id === OTHER_CATEGORY.id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(t);
+  }
+  return out;
+}
+/** How many papers carry each keyword (by topic id). */
+export function termFrequency(list: { subjects?: string[]; tags?: string[] }[]): Map<string, number> {
+  const f = new Map<string, number>();
+  for (const m of list) for (const t of paperTerms(m)) f.set(topicId(t), (f.get(topicId(t)) ?? 0) + 1);
+  return f;
+}
+/** The category of a paper: its keyword that most papers in the library share, then the most widely used field name, then the order found. Null when it has no usable keyword. */
+export function pickTopic(m: { subjects?: string[]; tags?: string[] }, freq?: Map<string, number>): { id: string; name: string } | null {
+  const terms = paperTerms(m).filter((t) => !prefs.hidden.includes(topicId(t)));
+  if (!terms.length) return null;
+  const ranked = terms.map((t, i) => ({ t, i, n: freq?.get(topicId(t)) ?? 1, w: wideRank(t) })).sort((a, b) => b.n - a.n || a.w - b.w || a.i - b.i);
+  const best = ranked[0]!.t;
+  return { id: rememberTopic(best), name: best };
 }
 
 export interface Classifiable {
@@ -120,4 +191,14 @@ export function classify(m: Classifiable): { id: string; name: string; score: nu
     if (score > best.score) best = { id: c.id, name: c.name, score };
   }
   return best.score >= 2 ? best : { id: OTHER_CATEGORY.id, name: OTHER_CATEGORY.name, score: best.score };
+}
+
+/** The automatic category of an item: a journal or paper takes its commonest, most widely used keyword; a book is sorted by subject. */
+export function categoryFor(m: Classifiable & { kind?: string; tags?: string[] }, freq?: Map<string, number>): { id: string; name: string } {
+  if (m.kind && majorOf(m.kind) === "journals") {
+    const t = pickTopic(m, freq);
+    if (t) return t;
+  }
+  const c = classify(m);
+  return { id: c.id, name: c.name };
 }

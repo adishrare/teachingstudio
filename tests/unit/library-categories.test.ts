@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryName, allCategories, categoryNameProblems, classify, defaultName, hiddenCategories, parseKeywords, prefsToRows, rowsToPrefs, setCategoryPrefs, setCustomNames } from "../../src/lib/library-categories";
+import { categoryName, allCategories, categoryNameProblems, classify, defaultName, hiddenCategories, parseKeywords, prefsToRows, rowsToPrefs, setCategoryPrefs, setCustomNames, categoryFor, forgetTopics, isTopicId, majorOf, paperTerms, pickTopic, termFrequency, topicId } from "../../src/lib/library-categories";
 import { authorsText, filterItems, libraryProblems, normaliseItem, parseAuthors, emptyItem, type LibraryItem } from "../../src/lib/library";
 import { parseOpf } from "../../src/lib/library-files";
 
@@ -117,5 +117,48 @@ describe("adding and deleting categories", () => {
     expect(parseKeywords(" Lecture, notes;LECTURE\n ")).toEqual(["lecture", "notes"]);
     expect(categoryNameProblems([{ id: "c-abcd1234", name: " " }])[0]).toContain("needs a name");
     expect(categoryNameProblems([{ id: "a", name: "X" }, { id: "b", name: "x" }])[0]).toContain("both called");
+  });
+});
+
+describe("Books and Journals", () => {
+  const paper = (subjects: string[], kind = "paper") => ({ title: "A study", kind, subjects });
+  it("reads papers, journals and theses as journals, the rest as books", () => {
+    expect(["paper", "journal", "thesis"].map(majorOf)).toEqual(["journals", "journals", "journals"]);
+    expect(["book", "standard", "other"].map(majorOf)).toEqual(["books", "books", "books"]);
+  });
+  it("cleans a paper's keywords", () => {
+    expect(paperTerms({ subjects: ["  Photonic   crystals ", "photonic crystals", "x", "12345", "Condensed Matter Physics"], tags: ["Waveguides"] })).toEqual(["Photonic crystals", "Condensed Matter Physics", "Waveguides"]);
+    expect(isTopicId(topicId("Condensed Matter Physics"))).toBe(true);
+    expect(topicId("Condensed Matter Physics")).toBe("k-condensed-matter-physics");
+  });
+  it("takes the keyword most papers share, then the most widely used field name", () => {
+    forgetTopics(); setCategoryPrefs({});
+    const a = paper(["Photonic crystals", "Electrical and Electronic Engineering"]);
+    const b = paper(["Photonic crystals", "Waveguides"]);
+    const c = paper(["Waveguides", "Photonic crystals"]);
+    expect(pickTopic(a, termFrequency([a, b, c]))?.name).toBe("Photonic crystals");
+    const alone = paper(["Some rare idea", "Electrical and Electronic Engineering"]);
+    expect(pickTopic(alone, termFrequency([alone]))?.name).toBe("Electrical and Electronic Engineering");
+    expect(pickTopic(paper([]))).toBeNull();
+  });
+  it("sorts a book by subject and a paper by its keywords, and skips a topic that was put away", () => {
+    forgetTopics(); setCategoryPrefs({});
+    expect(categoryFor({ title: "Organic chemistry", kind: "book" }).id).toBe("chemistry");
+    expect(categoryFor({ title: "Organic chemistry", kind: "paper", subjects: ["Catalysis"] }).id).toBe("k-catalysis");
+    expect(categoryFor({ title: "Organic chemistry", kind: "paper" }).id).toBe("chemistry");
+    setCategoryPrefs({ hidden: ["k-catalysis"] });
+    expect(categoryFor({ title: "Plain paper", kind: "paper", subjects: ["Catalysis", "Polymers"] }).id).toBe("k-polymers");
+    setCategoryPrefs({});
+  });
+  it("lists and renames topic categories like the suggested ones", () => {
+    forgetTopics(); setCategoryPrefs({});
+    pickTopic(paper(["Metamaterials"]));
+    expect(allCategories().map((c) => c.id)).toContain("k-metamaterials");
+    setCategoryPrefs({ names: { "k-metamaterials": "Artificial media" } });
+    expect(categoryName("k-metamaterials")).toBe("Artificial media");
+    expect(prefsToRows({ names: { "k-metamaterials": "Artificial media" }, hidden: [], custom: [] })).toEqual([{ category: "k-metamaterials", name: "Artificial media", hidden: false, keywords: [] }]);
+    setCategoryPrefs({ hidden: ["k-metamaterials"] });
+    expect(hiddenCategories().map((c) => c.id)).toContain("k-metamaterials");
+    setCategoryPrefs({}); forgetTopics();
   });
 });
