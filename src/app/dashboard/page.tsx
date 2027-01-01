@@ -62,6 +62,8 @@ export default function DashboardPage() {
 
   const [showCourseForm, setShowCourseForm] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
+  /** True while the person is choosing which course of the newly selected semester to edit. */
+  const [pickingCourse, setPickingCourse] = useState(false);
   const [courseName, setCourseName] = useState("");
   const [courseCode, setCourseCode] = useState("");
   const [courseSemNo, setCourseSemNo] = useState(5);
@@ -130,6 +132,28 @@ export default function DashboardPage() {
     setState(next);
     persistWorkspace(next);
   });
+
+  // The course form belongs to one semester. When another semester is selected while the form is open,
+  // follow the selection: one course there opens for editing, several ask which one, none closes the form.
+  useEffect(() => {
+    if (!state || (!showCourseForm && !pickingCourse)) return;
+    if (editingCourseId) {
+      const current = state.courses.find((c) => c.id === editingCourseId);
+      if (!current || current.semesterId === selectedSemId) return;
+    } else if (!pickingCourse) {
+      // A new course goes into the selected semester, which must still be open for new courses.
+      if (state.semesters.find((s) => s.id === selectedSemId)?.status === "active") return;
+      closeCourseForm();
+      return;
+    }
+    const there = state.courses.filter((c) => c.semesterId === selectedSemId);
+    if (there.length === 1) openEditCourse(there[0]!);
+    else {
+      closeCourseForm();
+      setPickingCourse(there.length > 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSemId]);
 
   if (loadError) return <LoadErrorScreen message={loadError} />;
   if (!state) return <LoadingScreen />;
@@ -315,6 +339,7 @@ export default function DashboardPage() {
   const DEFAULT_SLOT: ScheduleSlot = { day: "Mon", startTime: "10:00", endTime: "11:00", room: "CB-304" };
 
   function openNewCourse() {
+    setPickingCourse(false);
     setEditingCourseId(null);
     setCourseName("");
     setCourseCode("");
@@ -332,6 +357,7 @@ export default function DashboardPage() {
   }
 
   function openEditCourse(c: WorkspaceState["courses"][number]) {
+    setPickingCourse(false);
     setEditingCourseId(c.id);
     setCourseName(c.name);
     setCourseCode(c.code);
@@ -352,6 +378,7 @@ export default function DashboardPage() {
   }
 
   function closeCourseForm() {
+    setPickingCourse(false);
     setShowCourseForm(false);
     setEditingCourseId(null);
     setError(null);
@@ -361,7 +388,7 @@ export default function DashboardPage() {
     e.preventDefault();
     setError(null);
     const parsed = courseSchema.safeParse({
-      semesterId: selectedSemId,
+      semesterId: (editingCourseId && state!.courses.find((c) => c.id === editingCourseId)?.semesterId) || selectedSemId,
       name: cleanText(courseName),
       code: cleanText(courseCode).toUpperCase(),
       semesterNumber: Number(courseSemNo),
@@ -738,6 +765,27 @@ export default function DashboardPage() {
               </button>
             )}
           </div>
+
+          {pickingCourse && !showCourseForm && (
+            <div data-testid="course-picker" className="mt-5 rounded-xl bg-mist/60 p-4 dark:bg-dark-bg">
+              <h3 className="text-sm font-bold">Which course of {activeSemester?.name} Semester do you want to edit?</h3>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {semesterCourses.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => openEditCourse(c)}
+                    className="rounded-xl border border-line bg-white px-3 py-2 text-left text-xs font-bold hover:border-slate dark:bg-dark-card"
+                  >
+                    {c.code} · {c.name}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={closeCourseForm} className="mt-3 text-xs font-bold text-muted hover:text-ink">
+                Cancel
+              </button>
+            </div>
+          )}
 
           {showCourseForm && (
             <form id="course-form" noValidate onSubmit={handleAddCourse} className="mt-5 grid gap-3 rounded-xl bg-mist/60 p-4 dark:bg-dark-bg sm:grid-cols-3">
