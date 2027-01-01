@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryName, categoryNameProblems, classify, defaultName, setCustomNames } from "../../src/lib/library-categories";
+import { categoryName, allCategories, categoryNameProblems, classify, defaultName, hiddenCategories, parseKeywords, prefsToRows, rowsToPrefs, setCategoryPrefs, setCustomNames } from "../../src/lib/library-categories";
 import { authorsText, filterItems, libraryProblems, normaliseItem, parseAuthors, emptyItem, type LibraryItem } from "../../src/lib/library";
 import { parseOpf } from "../../src/lib/library-files";
 
@@ -83,5 +83,39 @@ describe("renaming categories", () => {
     expect(categoryNameProblems({ computing: "x".repeat(61) })[0]).toContain("too long");
     expect(categoryNameProblems({ computing: "Physics" })[0]).toContain("both called");
     expect(categoryNameProblems({ computing: "physics" })[0]).toContain("both called");
+  });
+});
+
+describe("adding and deleting categories", () => {
+  const mine = { id: "c-abcd1234", name: "Lecture notes", keywords: ["lecture", "notes"] };
+  it("lists suggested categories, the person's own, then Other; deleted ones are put away", () => {
+    setCategoryPrefs({ hidden: ["chemistry"], custom: [mine] });
+    const ids = allCategories().map((c) => c.id);
+    expect(ids).not.toContain("chemistry");
+    expect(ids.slice(-2)).toEqual(["c-abcd1234", "other"]);
+    expect(hiddenCategories().map((c) => c.id)).toEqual(["chemistry"]);
+    expect(categoryName("c-abcd1234")).toBe("Lecture notes");
+    setCategoryPrefs({});
+  });
+  it("sorts into the person's own category by their words, and never into a deleted one", () => {
+    setCategoryPrefs({ custom: [mine] });
+    expect(classify({ title: "Lecture notes on waves" }).id).toBe("c-abcd1234");
+    setCategoryPrefs({ hidden: ["chemistry"] });
+    expect(classify({ title: "Organic chemistry" }).id).toBe("other");
+    setCategoryPrefs({});
+    expect(classify({ title: "Organic chemistry" }).id).toBe("chemistry");
+  });
+  it("turns choices into database rows and back", () => {
+    const p = { names: { physics: "My physics", other: "Misc" }, hidden: ["chemistry"], custom: [mine] };
+    const rows = prefsToRows(p);
+    expect(rows.map((r) => r.category).sort()).toEqual(["c-abcd1234", "chemistry", "other", "physics"]);
+    expect(rows.find((r) => r.category === "chemistry")).toMatchObject({ hidden: true, name: defaultName("chemistry") });
+    expect(rowsToPrefs(rows)).toMatchObject({ hidden: ["chemistry"], names: { physics: "My physics", other: "Misc" }, custom: [mine] });
+    expect(prefsToRows({ names: { physics: "Physics" }, hidden: [], custom: [] })).toEqual([]);
+  });
+  it("cleans typed words and catches a blank or repeated name in a list", () => {
+    expect(parseKeywords(" Lecture, notes;LECTURE\n ")).toEqual(["lecture", "notes"]);
+    expect(categoryNameProblems([{ id: "c-abcd1234", name: " " }])[0]).toContain("needs a name");
+    expect(categoryNameProblems([{ id: "a", name: "X" }, { id: "b", name: "x" }])[0]).toContain("both called");
   });
 });
