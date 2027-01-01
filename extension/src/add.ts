@@ -5,7 +5,11 @@
  * Everything from the web (page titles, the PDF, online records) is treated as data and shown as plain text.
  */
 import { APP_URL, cleanTabTitle, looksLikePdf, pdfFileName } from "./shared";
-import { useSession } from "./supabase-shim";
+import { initClient } from "./supabase-shim";
+import { friendlyAuthError } from "@/lib/auth-errors";
+import { needsCode } from "@/lib/teacher-auth";
+import { otpEmailSchema } from "@/lib/validation";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAJOR_LABEL, allCategories, categoryFor, categoryName, isTopicId, majorOf, paperTerms, rememberTopic, setCategoryPrefs, termFrequency, topicId, type Major } from "@/lib/library-categories";
 import { getCategoryNameStore } from "@/lib/library-category-names";
 import { applyCandidate } from "@/lib/library-apply";
@@ -30,34 +34,91 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 const openApp = (path: string) => api.tabs.create({ url: `${APP_URL}${path}` });
 
 // ---------------------------------------------------------------------------
-// 1. The sign-in lent by an open Wingfold Edu tab (or one opened quietly for a moment)
+// 1. The extension's own sign-in (email code or password, then the authenticator code if the account has one)
 // ---------------------------------------------------------------------------
-interface Lent { accessToken: string; expiresAt: number; email: string }
-
-async function askTab(tabId: number): Promise<Lent | null> {
-  try {
-    const r = await api.tabs.sendMessage(tabId, { type: "wingfold:session" });
-    return r?.session ?? null;
-  } catch { return null; }
+function field(id: string, label: string, attrs: Record<string, string> = {}) {
+  const input = h("input", { id, ...attrs });
+  return { input, label: h("label", {}, label, input) };
 }
 
-async function lentSession(): Promise<Lent | null> {
-  for (const tab of await api.tabs.query({ url: `${APP_URL}/*` })) {
-    const s = await askTab(tab.id);
-    if (s) return s;
-  }
-  // No tab is open: open the site in the background for a moment so it can renew the sign-in, then close it.
-  const tab = await api.tabs.create({ url: `${APP_URL}/library/`, active: false });
-  try {
-    for (let i = 0; i < 12; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      const s = await askTab(tab.id);
-      if (s) return s;
+/** Shows the sign-in form until the person is fully signed in. Nothing typed here is kept; only the session Supabase returns is stored. */
+function signInForm(sb: SupabaseClient, captcha: boolean): Promise<void> {
+  return new Promise((done) => {
+    let mode: "code" | "password" = "code";
+    let sent = false;
+    const email = field("s-email", "Institute email", { type: "email", autocomplete: "username", maxlength: "200" });
+    const secret = field("s-secret", "Password", { type: "password", autocomplete: "current-password", maxlength: "200" });
+    const token = field("s-code", "Code from your email", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "10" });
+    const consent = h("input", { id: "s-consent", type: "checkbox" });
+    const consentLabel = h("label", { class: "check" }, consent, h("span", {}, "I accept the "), (() => { const a = h("a", { href: `${APP_URL}/privacy/`, target: "_blank", rel: "noopener noreferrer" }, "Privacy Notice"); return a; })());
+    const go = h("button", { class: "primary", id: "s-go", type: "submit" }, "Send me a code");
+    const modeBtn = h("button", { type: "button", id: "s-mode" }, "Use my password instead");
+    const form = h("form", { novalidate: "", id: "signin" });
+    const paint = () => {
+      secret.label.hidden = mode !== "password";
+      token.label.hidden = !(mode === "code" && sent);
+      go.textContent = mode === "password" ? "Sign in" : sent ? "Sign in with the code" : "Send me a code";
+      modeBtn.textContent = mode === "code" ? "Use my password instead" : "Use an email code instead";
+    };
+    form.append(h("p", { class: "hint" }, "Sign in to Wingfold Edu here. This is separate from the website, so signing out of one does not sign you out of the other."), email.label, secret.label, token.label, consentLabel, h("div", { class: "actions" }, go, modeBtn));
+    paint();
+    modeBtn.onclick = () => { mode = mode === "code" ? "password" : "code"; sent = false; paint(); };
+
+    async function afterSignIn() {
+      const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (needsCode(data)) return codeStep();
+      done();
     }
-    return null;
-  } finally {
-    try { await api.tabs.remove(tab.id); } catch { /* already closed */ }
-  }
+    function codeStep() {
+      const code = field("s-totp", "Code from your authenticator app", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6" });
+      const verify = h("button", { class: "primary", type: "submit", id: "s-verify" }, "Verify");
+      const f2 = h("form", { novalidate: "", id: "mfa" }, h("p", { class: "hint" }, "Your account asks for a second step."), code.label, h("div", { class: "actions" }, verify));
+      app.replaceChildren(f2);
+      say("Enter the 6-digit code from your authenticator app.");
+      f2.onsubmit = async (e) => {
+        e.preventDefault();
+        verify.disabled = true;
+        const { data: list } = await sb.auth.mfa.listFactors();
+        const factor = list?.totp?.find((x) => x.status === "verified") ?? list?.totp?.[0];
+        const { error } = factor ? await sb.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.input.value.trim() }) : { error: new Error("No authenticator is set up.") };
+        if (error) { verify.disabled = false; say("That code was not right. Try the newest code.", "error"); return; }
+        done();
+      };
+    }
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (captcha) { say("The website asks for a security check at sign-in, which this extension cannot show yet. Ask the administrator.", "error"); return; }
+      if (!consent.checked) { say("Please accept the Privacy Notice before signing in.", "error"); return; }
+      const parsed = otpEmailSchema.safeParse({ email: email.input.value.trim() });
+      if (!parsed.success) { say(parsed.error.issues[0]?.message ?? "Enter a valid email address.", "error"); return; }
+      go.disabled = true;
+      try {
+        if (mode === "password") {
+          const { error } = await sb.auth.signInWithPassword({ email: parsed.data.email, password: secret.input.value });
+          secret.input.value = "";
+          if (error) throw new Error("Invalid email or password.");
+          await afterSignIn();
+        } else if (!sent) {
+          const { error } = await sb.auth.signInWithOtp({ email: parsed.data.email, options: { shouldCreateUser: false } });
+          if (error && error.status === 429) throw new Error("Too many code requests. Please wait a few minutes and try again.");
+          sent = true; paint();
+          say("If this email is registered, a code has been sent (valid for 10 minutes).", "ok");
+        } else {
+          let { error } = await sb.auth.verifyOtp({ email: parsed.data.email, token: token.input.value.trim(), type: "email" });
+          if (error) error = (await sb.auth.verifyOtp({ email: parsed.data.email, token: token.input.value.trim(), type: "signup" })).error;
+          if (error) throw new Error("Invalid or expired code. Please try again.");
+          await afterSignIn();
+        }
+      } catch (err) {
+        say(err instanceof Error ? friendlyMessage(err.message) : "Could not sign in.", "error");
+      }
+      go.disabled = false;
+    };
+    const friendlyMessage = (m: string) => (/^(Invalid|Too many)/.test(m) ? m : friendlyAuthError(m));
+    app.replaceChildren(form);
+    say("Sign in to add papers to your library.");
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -88,17 +149,25 @@ async function main() {
   const pageUrl = q.get("page") ?? "";
   const tabTitle = cleanTabTitle(q.get("title") ?? "", pdfUrl);
 
-  say("Checking your Wingfold Edu sign-in…");
-  const session = await lentSession();
-  if (!session) {
-    say("Sign in to Wingfold Edu first, then try again.", "error");
-    app.append(h("div", { class: "actions" }, (() => { const b = h("button", { class: "primary" }, "Open Wingfold Edu"); b.onclick = () => void openApp("/login/"); return b; })(), (() => { const b = h("button", {}, "Try again"); b.onclick = () => location.reload(); return b; })()));
-    return;
-  }
-  let cfg: { supabaseUrl?: string; anonKey?: string };
+  let cfg: { supabaseUrl?: string; anonKey?: string; captcha?: boolean };
   try { cfg = await (await fetch(`${APP_URL}/extension-config.json`)).json(); } catch { cfg = {}; }
   if (!cfg.supabaseUrl || !cfg.anonKey) { say("Wingfold Edu's online system is not set up, so papers cannot be saved.", "error"); return; }
-  useSession(cfg.supabaseUrl, cfg.anonKey, session.accessToken);
+  const sb = initClient(cfg.supabaseUrl, cfg.anonKey);
+
+  say("Checking your sign-in…");
+  const stored = (await sb.auth.getSession()).data.session;
+  // A stored session may have been ended elsewhere (signed out everywhere, password changed): ask the server.
+  const valid = stored ? !(await sb.auth.getUser()).error : false;
+  const aal = valid ? (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data : null;
+  if (!valid || needsCode(aal)) {
+    if (stored && !valid) await sb.auth.signOut({ scope: "local" }).catch(() => undefined);
+    await signInForm(sb, Boolean(cfg.captcha));
+  }
+  const me = (await sb.auth.getSession()).data.session?.user.email ?? "";
+  const bye = h("button", { id: "signout", type: "button", class: "link" }, `Sign out ${me}`.trim());
+  bye.onclick = async () => { await sb.auth.signOut({ scope: "local" }); location.reload(); };
+  $("who").replaceChildren(bye);
+  app.replaceChildren();
 
   say("Checking your Google Drive…");
   const drive = await driveStatus(true);

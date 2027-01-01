@@ -26,18 +26,6 @@ try {
   await new Promise((r) => setTimeout(r, 4000));
   assert.equal(await badge("p.pdf"), "PDF"); console.log("  ✓ a tab showing a PDF gets the PDF mark");
   assert.equal(await badge("page.html"), ""); console.log("  ✓ an ordinary page does not");
-  // The content part on the Wingfold Edu website lends the access token (and only that) to the extension.
-  await ctx.route("https://teachingstudio.vercel.app/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Wingfold Edu</body></html>" }));
-  const app = await ctx.newPage(); await app.goto("https://teachingstudio.vercel.app/library/");
-  const jwt = "aaa.bbb.ccc";
-  await app.evaluate((t) => localStorage.setItem("sb-proj-auth-token", JSON.stringify({ access_token: t, refresh_token: "SECRET-REFRESH", expires_at: Math.floor(Date.now() / 1000) + 3000, user: { email: "t@institute.edu.in" } })), jwt);
-  const lent = await sw.evaluate(async () => { const t = (await chrome.tabs.query({})).find((x) => x.url?.includes("teachingstudio.vercel.app")); return chrome.tabs.sendMessage(t.id, { type: "wingfold:session" }); });
-  assert.equal(lent.session.accessToken, jwt); assert.equal(lent.session.email, "t@institute.edu.in");
-  assert.ok(!JSON.stringify(lent).includes("SECRET-REFRESH"), "the refresh token is never lent");
-  console.log("  ✓ the website lends the access token only, and not the refresh token");
-  await app.evaluate(() => localStorage.clear());
-  const none = await sw.evaluate(async () => { const t = (await chrome.tabs.query({})).find((x) => x.url?.includes("teachingstudio.vercel.app")); return chrome.tabs.sendMessage(t.id, { type: "wingfold:session" }); });
-  assert.equal(none.session, null); console.log("  ✓ signed out: nothing is lent");
 } catch (e) { failed++; console.log(`  ✗ ${e.message}`); }
 await ctx.close(); srv.close();
 console.log(failed ? "\n1 check failed" : "\nAll extension detection checks passed");

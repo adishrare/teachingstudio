@@ -32,23 +32,6 @@ export function isPdfResponse(headers: { name: string; value?: string }[] | unde
 /** The storage key that remembers the PDF of a tab. */
 export const tabKey = (tabId: number) => `pdf:${tabId}`;
 
-/** What the page in a signed-in Wingfold Edu tab lends the extension: a short-lived access token, never the refresh token. */
-export interface LentSession { accessToken: string; expiresAt: number; email: string }
-
-/** Reads the sign-in from the page's own storage value. Returns null when there is no usable one. */
-export function sessionFromStorage(entries: [string, string | null][], now = Date.now()): LentSession | null {
-  for (const [key, raw] of entries) {
-    if (!/^sb-[a-z0-9]+-auth-token$/.test(key) || !raw) continue;
-    try {
-      const v = JSON.parse(raw) as { access_token?: unknown; expires_at?: unknown; user?: { email?: unknown } };
-      const token = typeof v.access_token === "string" ? v.access_token : "";
-      const exp = typeof v.expires_at === "number" ? v.expires_at * 1000 : 0;
-      if (token.split(".").length === 3 && exp > now + 30_000) return { accessToken: token, expiresAt: exp, email: typeof v.user?.email === "string" ? v.user.email : "" };
-    } catch { /* not a sign-in */ }
-  }
-  return null;
-}
-
 /** A title from the tab: drops the viewer's own words and the address-like names. */
 export function cleanTabTitle(title: string, url: string): string {
   const t = title.replace(/\s*[-|–]\s*(PDF\.js|Google Chrome|Microsoft Edge|Mozilla Firefox)\s*$/i, "").replace(/\.pdf$/i, "").trim();

@@ -8,13 +8,14 @@ and the details to your library, sorted into **Books** or **Journals and papers*
 ## How it works
 1. A "PDF" mark appears on the toolbar button when a tab shows a PDF. Click the button.
 2. A small window opens, reads the PDF and fills the details. Check them, pick Books or Journals if needed, press **Add to my library**.
-3. It needs you to be signed in to Wingfold Edu (in any tab, or it opens one quietly for a moment) and Google Drive connected on the My library page.
+3. The extension has its **own sign-in** (an emailed code or your password, then your authenticator code if your account has one). It is separate from the website: signing out of one does not sign you out of the other. You also need Google Drive connected on the My library page.
 
 ## What it can see and keep
 - It notes, on this computer only, the address of a PDF shown in a tab. Nothing is sent anywhere until you press the button.
-- The website lends it your short-lived access token (about an hour). It never receives your password or the long-lived refresh token, and it stores nothing.
+- Its sign-in session is kept in the extension's private storage, which web pages cannot read, and is removed by "Sign out" in the window. Your password is never stored. The extension puts no script into any web page.
 - The PDF is fetched only when you click. Details are looked up by DOI or title at Crossref, OpenAlex, Open Library and Google Books.
 - "Read and change all your data on all websites" is the browser's wording for the host permission it needs in order to notice PDFs on any site and to fetch the one you choose.
+- If your website's sign-in asks for the bot check (Cloudflare Turnstile), the extension cannot show it and says so.
 
 ## Build
 `node scripts/build-extension.mjs` (set `EXT_APP_URL` for another website address). It writes `extension-dist/chrome` (Chrome and Edge),

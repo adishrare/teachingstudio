@@ -36,7 +36,6 @@ const manifest = (browser) => {
     permissions: ["webRequest", "storage"],
     host_permissions: ["<all_urls>"],
     action: { default_title: "Add this PDF to my Wingfold Edu library", default_icon: { 16: "icons/icon-16.png", 32: "icons/icon-32.png" } },
-    content_scripts: [{ matches: [`${APP_URL}/*`], js: ["content-app.js"], run_at: "document_idle" }],
     content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   };
   if (browser === "firefox") {
@@ -49,7 +48,7 @@ const manifest = (browser) => {
 for (const browser of ["chrome", "firefox"]) {
   const dir = path.join(out, browser);
   mkdirSync(dir, { recursive: true });
-  await build({ ...common, entryPoints: { background: "extension/src/background.ts", "content-app": "extension/src/content-app.ts", add: "extension/src/add.ts" }, outdir: dir });
+  await build({ ...common, entryPoints: { background: "extension/src/background.ts", add: "extension/src/add.ts" }, outdir: dir });
   cpSync(path.join(root, "extension/add.html"), path.join(dir, "add.html"));
   cpSync(path.join(root, "extension/add.css"), path.join(dir, "add.css"));
   cpSync(path.join(root, "extension/icons"), path.join(dir, "icons"), { recursive: true });
