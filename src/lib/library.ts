@@ -1,6 +1,6 @@
 /** The personal Library: item shape, checks and storage (Supabase table `library_items`; a browser-only copy when offline). */
 import { getSupabaseClient } from "./supabase";
-import { classify } from "./library-categories";
+import { categoryFor } from "./library-categories";
 import { cleanDoi, isValidDoi, isValidIsbn, canonicalIsbn, type LibraryKind } from "./library-metadata";
 
 export type { LibraryKind };
@@ -90,7 +90,7 @@ export function normaliseItem(i: LibraryItem): LibraryItem {
     subjects: i.subjects.map((s) => s.trim()).filter(Boolean).slice(0, 40),
     tags: Array.from(new Set(i.tags.map((s) => s.trim()).filter(Boolean))).slice(0, 40),
   };
-  if (!out.categoryManual) out.category = classify(out).id;
+  if (!out.categoryManual) out.category = categoryFor(out).id;
   return out;
 }
 

@@ -3,7 +3,7 @@
 /** Library: rename, add and delete categories. The choices are this person's own. */
 import { useEffect, useState } from "react";
 import { Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { CATEGORIES, MAX_CUSTOM, OTHER_CATEGORY, categoryNameProblems, defaultName, getCategoryPrefs, isCustomId, newCustomId, parseKeywords, type CategoryPrefs } from "@/lib/library-categories";
+import { CATEGORIES, MAX_CUSTOM, knownTopics, OTHER_CATEGORY, categoryNameProblems, defaultName, getCategoryPrefs, isCustomId, newCustomId, parseKeywords, type CategoryPrefs } from "@/lib/library-categories";
 
 interface Row { id: string; name: string; keywords: string; }
 
@@ -11,6 +11,7 @@ export function CategoryNamesDialog({ counts, onSave, onClose }: { counts: Map<s
   const start = getCategoryPrefs();
   const [rows, setRows] = useState<Row[]>(() => [
     ...CATEGORIES.filter((c) => !start.hidden.includes(c.id)).map((c) => ({ id: c.id, name: start.names[c.id]?.trim() || c.name, keywords: "" })),
+    ...knownTopics().filter((t) => !start.hidden.includes(t.id)).map((t) => ({ id: t.id, name: start.names[t.id]?.trim() || t.name, keywords: "" })),
     ...start.custom.map((c) => ({ id: c.id, name: c.name, keywords: c.keywords.join(", ") })),
     { id: OTHER_CATEGORY.id, name: start.names[OTHER_CATEGORY.id]?.trim() || OTHER_CATEGORY.name, keywords: "" },
   ]);

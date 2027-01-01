@@ -8,7 +8,7 @@ import { Cover } from "./Cover";
 import { ItemEditor } from "./ItemEditor";
 import { ImportDialog } from "./ImportDialog";
 import { CategoryNamesDialog } from "./CategoryNamesDialog";
-import { allCategories, categoryName, classify, isCategoryInUse, setCategoryPrefs, type CategoryPrefs } from "@/lib/library-categories";
+import { MAJOR_LABEL, allCategories, categoryFor, categoryName, isCategoryInUse, isTopicId, majorOf, paperTerms, rememberTopic, setCategoryPrefs, termFrequency, topicId, type CategoryPrefs, type Major } from "@/lib/library-categories";
 import { getCategoryNameStore } from "@/lib/library-category-names";
 import { KINDS, KIND_LABEL, filterItems, getLibraryStore, normaliseItem, type LibraryItem, type LibraryKind, type LibrarySort } from "@/lib/library";
 import { libraryFileBlob } from "@/lib/library-files";
@@ -23,6 +23,7 @@ export function LibraryApp({ email }: { email: string }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<LibraryKind | "all">("all");
   const [category, setCategory] = useState("all");
+  const [major, setMajor] = useState<Major | "all">("all");
   const [sort, setSort] = useState<LibrarySort>("added");
   const [view, setView] = useState<"covers" | "list">("covers");
   const [selected, setSelected] = useState<string | null>(null);
@@ -52,18 +53,26 @@ export function LibraryApp({ email }: { email: string }) {
   const sortAgain = useCallback(async () => {
     const list = await store.list().catch(() => null);
     if (!list) return;
-    const changed = list.filter((i) => (i.categoryManual ? !isCategoryInUse(i.category) : classify(i).id !== i.category));
-    for (const i of changed) await store.update(normaliseItem({ ...i, categoryManual: false })).catch(() => undefined);
+    // Journals and papers take their category from their keywords: remember the names, then use the keywords most papers share.
+    const papers = list.filter((i) => majorOf(i.kind) === "journals");
+    for (const i of papers) if (isTopicId(i.category)) { const t = paperTerms(i).find((x) => topicId(x) === i.category); if (t) rememberTopic(t); }
+    const freq = termFrequency(papers);
+    const target = (i: LibraryItem) => (i.categoryManual ? (isCategoryInUse(i.category) ? i.category : categoryFor(i, freq).id) : categoryFor(i, freq).id);
+    const changed = list.filter((i) => target(i) !== i.category);
+    for (const i of changed) await store.update({ ...normaliseItem({ ...i, categoryManual: true }), category: target(i), categoryManual: false }).catch(() => undefined);
     setItems(changed.length ? await store.list() : list);
   }, [store]);
 
-  const shown = useMemo(() => filterItems(items ?? [], { query, kind, category, sort }), [items, query, kind, category, sort]);
+  const shown = useMemo(() => filterItems((items ?? []).filter((i) => major === "all" || majorOf(i.kind) === major), { query, kind, category, sort }), [items, query, kind, category, sort, major]);
   const current = items?.find((i) => i.id === selected) ?? null;
   const counts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const i of items ?? []) m.set(i.category, (m.get(i.category) ?? 0) + 1);
+    for (const i of items ?? []) { const k = `${majorOf(i.kind)}:${i.category}`; m.set(k, (m.get(k) ?? 0) + 1); m.set(majorOf(i.kind), (m.get(majorOf(i.kind)) ?? 0) + 1); }
     return m;
   }, [items]);
+
+  /** Books in each category, across both groups (for the edit window). */
+  const idCounts = useMemo(() => { const m = new Map<string, number>(); for (const i of items ?? []) m.set(i.category, (m.get(i.category) ?? 0) + 1); return m; }, [items]);
 
   async function open(i: LibraryItem) {
     setOpening(true);
@@ -130,11 +139,18 @@ export function LibraryApp({ email }: { email: string }) {
 
       <div className="grid gap-4 lg:grid-cols-[13rem_1fr_20rem]">
         <nav aria-label="Categories" className="flex flex-wrap gap-1.5 lg:flex-col lg:gap-0.5">
-          <button type="button" onClick={() => setCategory("all")} aria-pressed={category === "all"} className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-bold ${category === "all" ? "bg-slate text-white" : "hover:bg-white dark:hover:bg-dark-card"}`}>All <span className="text-xs opacity-70">{items?.length ?? 0}</span></button>
-          {allCategories().map((c) => c.id).filter((id) => counts.get(id)).map((id) => (
-            <button key={id} type="button" onClick={() => setCategory(id)} aria-pressed={category === id} className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-bold ${category === id ? "bg-slate text-white" : "hover:bg-white dark:hover:bg-dark-card"}`}>
-              {categoryName(id)} <span className="text-xs opacity-70">{counts.get(id)}</span>
-            </button>
+          <button type="button" onClick={() => { setMajor("all"); setCategory("all"); }} aria-pressed={major === "all" && category === "all"} className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-bold ${major === "all" && category === "all" ? "bg-slate text-white" : "hover:bg-white dark:hover:bg-dark-card"}`}>All <span className="text-xs opacity-70">{items?.length ?? 0}</span></button>
+          {(["books", "journals"] as Major[]).filter((m) => counts.get(m)).map((m) => (
+            <div key={m} className="flex flex-col gap-0.5 lg:mt-2" role="group" aria-label={MAJOR_LABEL[m]}>
+              <button type="button" onClick={() => { setMajor(m); setCategory("all"); }} aria-pressed={major === m && category === "all"} data-testid={`major-${m}`} className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-black ${major === m && category === "all" ? "bg-slate text-white" : "hover:bg-white dark:hover:bg-dark-card"}`}>
+                {MAJOR_LABEL[m]} <span className="text-xs opacity-70">{counts.get(m)}</span>
+              </button>
+              {allCategories().map((c) => c.id).filter((id) => counts.get(`${m}:${id}`)).map((id) => (
+                <button key={id} type="button" onClick={() => { setMajor(m); setCategory(id); }} aria-pressed={major === m && category === id} className={`flex items-center justify-between rounded-lg py-1.5 pl-6 pr-3 text-left text-sm font-bold ${major === m && category === id ? "bg-slate text-white" : "hover:bg-white dark:hover:bg-dark-card"}`}>
+                  {categoryName(id)} <span className="text-xs opacity-70">{counts.get(`${m}:${id}`)}</span>
+                </button>
+              ))}
+            </div>
           ))}
           {(items?.length ?? 0) > 0 && <button type="button" onClick={() => setRenaming(true)} className="rounded-lg px-3 py-2 text-left text-xs font-bold text-slate underline hover:bg-white dark:text-sky dark:hover:bg-dark-card" data-testid="rename-categories">Edit categories</button>}
         </nav>
@@ -200,7 +216,7 @@ export function LibraryApp({ email }: { email: string }) {
         </aside>
       </div>
 
-      {renaming && <CategoryNamesDialog counts={counts} onClose={() => setRenaming(false)} onSave={async (p: CategoryPrefs) => {
+      {renaming && <CategoryNamesDialog counts={idCounts} onClose={() => setRenaming(false)} onSave={async (p: CategoryPrefs) => {
         await nameStore.save(p);
         setCategoryPrefs(p);
         setNamesVersion((v) => v + 1);
