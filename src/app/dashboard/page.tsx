@@ -9,7 +9,7 @@ import { authErrorQuery } from "@/lib/auth-errors";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Calendar, Copy, Lock, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { BookOpen, Calendar, Copy, Lock, MessagesSquare, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { TeachingProfilePanel } from "@/components/teacher/TeachingProfilePanel";
 import { AppShell } from "@/components/AppShell";
 import { LoadErrorScreen, LoadingScreen } from "@/components/LoadStatus";
@@ -437,10 +437,10 @@ export default function DashboardPage() {
 
       <div className="mb-4 flex justify-end gap-4">
         <Link href="/library/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky">
-          My library
+          <BookOpen className="h-4 w-4" aria-hidden /> My library
         </Link>
         <Link href="/forum/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky">
-          Faculty forum
+          <MessagesSquare className="h-4 w-4" aria-hidden /> Faculty forum
         </Link>
       </div>
 
