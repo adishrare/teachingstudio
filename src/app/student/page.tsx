@@ -103,7 +103,7 @@ export default function StudentHomePage() {
   return (
     <StudentShell title="Home" userName={user.fullName || user.email}>
       <div className="mb-3 flex justify-end">
-        <Link href="/library/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky">My library</Link>
+        <Link href="/library/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate hover:underline dark:text-sky"><BookOpen className="h-4 w-4" aria-hidden /> My library</Link>
       </div>
       <ExitSurveyCard />
       {live.length > 0 && (
