@@ -114,10 +114,45 @@ await step("a suggested category can be renamed, and the new name is kept", asyn
   await page.reload();
   await page.getByRole("button", { name: /^My field theory shelf/ }).waitFor();
   await page.getByTestId("rename-categories").click();
-  await page.getByRole("button", { name: "Reset" }).first().waitFor();
+  await page.getByRole("button", { name: /Use the suggested name/ }).first().waitFor();
   await page.getByTestId("cat-name-electromagnetics").fill("Electromagnetics and photonics");
   await page.getByTestId("cat-save").click();
   await page.getByRole("button", { name: /^Electromagnetics and photonics/ }).waitFor();
+});
+await step("categories can be added and deleted; books of a deleted one are sorted again, and it can be brought back", async () => {
+  await page.getByTestId("rename-categories").click();
+  await page.getByTestId("new-cat-name").fill("Lecture notes");
+  await page.getByTestId("new-cat-words").fill("lecture, notes");
+  await page.getByTestId("new-cat-add").click();
+  await page.getByTestId("cat-delete-electromagnetics").click();
+  assert.ok((await page.getByTestId("deleted-cats").innerText()).includes("Electromagnetics and photonics"));
+  await page.getByTestId("cat-save").click();
+  await page.getByTestId("category-dialog").waitFor({ state: "detached" });
+  assert.equal(await page.getByRole("button", { name: /^Electromagnetics and photonics/ }).count(), 0);
+  assert.equal(await page.getByTestId("shelf-item").count(), 2, "no book is lost");
+  // put a book into the new category by hand
+  await page.getByTestId("shelf-item").first().click();
+  await page.getByTestId("edit-item").click();
+  await page.getByTestId("f-category").selectOption({ label: "Lecture notes" });
+  await page.getByTestId("f-save").click();
+  await page.getByTestId("item-editor").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^Lecture notes/ }).waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: /^Lecture notes/ }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Electromagnetics and photonics/ }).count(), 0);
+  await page.getByTestId("rename-categories").click();
+  await page.getByRole("button", { name: "Bring back Electromagnetics and photonics" }).click();
+  await page.getByTestId("cat-name-electromagnetics").waitFor();
+  await page.getByTestId("cat-save").click();
+  await page.getByTestId("category-dialog").waitFor({ state: "detached" });
+  // tidy: delete the new category; its book goes back to an automatic category
+  await page.getByTestId("rename-categories").click();
+  const mine = page.getByTestId("category-row").filter({ has: page.locator('input[value="Lecture notes"]') });
+  await mine.getByRole("button", { name: /^Delete/ }).click();
+  await page.getByTestId("cat-save").click();
+  await page.getByTestId("category-dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^Electromagnetics and photonics/ }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Lecture notes/ }).count(), 0);
 });
 await step("searching narrows the shelf and the details window shows the book", async () => {
   await page.getByTestId("lib-search").fill("hayt");

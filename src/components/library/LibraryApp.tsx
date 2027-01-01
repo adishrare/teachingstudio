@@ -8,9 +8,9 @@ import { Cover } from "./Cover";
 import { ItemEditor } from "./ItemEditor";
 import { ImportDialog } from "./ImportDialog";
 import { CategoryNamesDialog } from "./CategoryNamesDialog";
-import { allCategories, categoryName, defaultName, setCustomNames } from "@/lib/library-categories";
+import { allCategories, categoryName, classify, isCategoryInUse, setCategoryPrefs, type CategoryPrefs } from "@/lib/library-categories";
 import { getCategoryNameStore } from "@/lib/library-category-names";
-import { KINDS, KIND_LABEL, filterItems, getLibraryStore, type LibraryItem, type LibraryKind, type LibrarySort } from "@/lib/library";
+import { KINDS, KIND_LABEL, filterItems, getLibraryStore, normaliseItem, type LibraryItem, type LibraryKind, type LibrarySort } from "@/lib/library";
 import { libraryFileBlob } from "@/lib/library-files";
 import { connectDrive, driveStatus, driveTrash, type DriveStatus } from "@/lib/google-drive";
 
@@ -45,8 +45,17 @@ export function LibraryApp({ email }: { email: string }) {
     }
   }, [store]);
   useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { void nameStore.load().then((n) => { setCustomNames(n); setNamesVersion((v) => v + 1); }).catch(() => undefined); }, [nameStore]);
+  useEffect(() => { void nameStore.load().then(async (p) => { setCategoryPrefs(p); setNamesVersion((v) => v + 1); await sortAgain(); }).catch(() => undefined); }, [nameStore]);
   useEffect(() => { if (!store.local) void driveStatus().then(setDrive).catch(() => undefined); }, [store]);
+
+  /** After the categories change, sort the books again: those that were placed by hand in a category that is gone, and those sorted automatically, which may now belong elsewhere (a restored category, new words). Books put in a category by hand stay. */
+  const sortAgain = useCallback(async () => {
+    const list = await store.list().catch(() => null);
+    if (!list) return;
+    const changed = list.filter((i) => (i.categoryManual ? !isCategoryInUse(i.category) : classify(i).id !== i.category));
+    for (const i of changed) await store.update(normaliseItem({ ...i, categoryManual: false })).catch(() => undefined);
+    setItems(changed.length ? await store.list() : list);
+  }, [store]);
 
   const shown = useMemo(() => filterItems(items ?? [], { query, kind, category, sort }), [items, query, kind, category, sort]);
   const current = items?.find((i) => i.id === selected) ?? null;
@@ -127,7 +136,7 @@ export function LibraryApp({ email }: { email: string }) {
               {categoryName(id)} <span className="text-xs opacity-70">{counts.get(id)}</span>
             </button>
           ))}
-          {(items?.length ?? 0) > 0 && <button type="button" onClick={() => setRenaming(true)} className="rounded-lg px-3 py-2 text-left text-xs font-bold text-slate underline hover:bg-white dark:text-sky dark:hover:bg-dark-card" data-testid="rename-categories">Rename categories</button>}
+          {(items?.length ?? 0) > 0 && <button type="button" onClick={() => setRenaming(true)} className="rounded-lg px-3 py-2 text-left text-xs font-bold text-slate underline hover:bg-white dark:text-sky dark:hover:bg-dark-card" data-testid="rename-categories">Edit categories</button>}
         </nav>
 
         <section aria-label="Your books">
@@ -191,11 +200,12 @@ export function LibraryApp({ email }: { email: string }) {
         </aside>
       </div>
 
-      {renaming && <CategoryNamesDialog counts={counts} onClose={() => setRenaming(false)} onSave={async (names) => {
-        const ids = allCategories().map((c) => c.id);
-        await nameStore.save(names, defaultName, ids);
-        setCustomNames(Object.fromEntries(ids.filter((id) => (names[id] ?? "").trim() && names[id]!.trim() !== defaultName(id)).map((id) => [id, names[id]!.trim()])));
+      {renaming && <CategoryNamesDialog counts={counts} onClose={() => setRenaming(false)} onSave={async (p: CategoryPrefs) => {
+        await nameStore.save(p);
+        setCategoryPrefs(p);
         setNamesVersion((v) => v + 1);
+        if (category !== "all" && !isCategoryInUse(category)) setCategory("all");
+        await sortAgain();
         setRenaming(false);
       }} />}
       {importing && <ImportDialog store={store} existing={items ?? []} onClose={() => setImporting(false)} onAdded={() => { void reload(); }} />}

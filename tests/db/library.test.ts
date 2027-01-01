@@ -140,4 +140,20 @@ d("Library (migration 092)", () => {
       await expect(put(a, "computing", "Again")).rejects.toThrow();
     });
   });
+
+  describe("own and deleted categories (migration 096)", () => {
+    const row = (u: string, cols: string, vals: string) => as(u, () => sql(`insert into public.library_category_names (${cols}) values (${vals}) returning hidden, keywords`));
+    it("keeps an own category with words, and a suggested one put away", async () => {
+      const r = await row(a, "category, name, keywords", "'c-ab12cd34', 'Lecture notes', array['lecture','notes']");
+      expect(r.rows[0]).toMatchObject({ hidden: false, keywords: ["lecture", "notes"] });
+      expect((await row(a, "category, name, hidden", "'chemistry', 'Chemistry', true")).rows[0].hidden).toBe(true);
+    });
+    it("limits the words of a category", async () => {
+      const many = Array.from({ length: 21 }, (_, i) => `'w${i}'`).join(",");
+      await expect(row(a, "category, name, keywords", `'c-toomany1', 'Many', array[${many}]`)).rejects.toThrow();
+    });
+    it("still private", async () => {
+      expect((await as(b, () => sql("select * from public.library_category_names where category in ('c-ab12cd34','chemistry')"))).rows).toHaveLength(0);
+    });
+  });
 });
