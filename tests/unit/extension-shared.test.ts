@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTabTitle, isPdfResponse, looksLikePdf, pdfFileName } from "../../extension/src/shared";
+import { cleanTabTitle, openPdfFrom, isPdfResponse, looksLikePdf, pdfFileName } from "../../extension/src/shared";
 
 const h = (type: string, extra: Record<string, string> = {}) => [{ name: "Content-Type", value: type }, ...Object.entries(extra).map(([name, value]) => ({ name, value }))];
 
@@ -29,5 +29,19 @@ describe("extension: names", () => {
   it("makes a safe file name", () => {
     expect(pdfFileName('Bends: in "valley" waveguides / 2022?')).toBe("Bends in valley waveguides 2022.pdf");
     expect(pdfFileName("")).toBe("paper.pdf");
+  });
+});
+
+describe("openPdfFrom", () => {
+  it("takes the free PDF of the best open location", () => {
+    expect(openPdfFrom({ best_oa_location: { is_oa: true, pdf_url: "https://a.org/x.pdf" } })).toBe("https://a.org/x.pdf");
+  });
+  it("looks through the other locations", () => {
+    expect(openPdfFrom({ best_oa_location: null, locations: [{ is_oa: false, pdf_url: "https://c.org/no.pdf" }, { is_oa: true, pdf_url: "https://b.org/y.pdf" }] })).toBe("https://b.org/y.pdf");
+  });
+  it("gives nothing for a closed paper or a plain http address", () => {
+    expect(openPdfFrom({ best_oa_location: null, locations: [] })).toBeNull();
+    expect(openPdfFrom({ best_oa_location: { is_oa: true, pdf_url: "http://a.org/x.pdf" } })).toBeNull();
+    expect(openPdfFrom(null)).toBeNull();
   });
 });

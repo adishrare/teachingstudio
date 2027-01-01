@@ -3,7 +3,8 @@
  * the address of the PDF for that tab, on this computer, and sends nothing anywhere. Clicking the button opens
  * the "Add to library" window.
  */
-import { isPdfResponse, tabKey, type FoundPdf } from "./shared";
+import { findOpenPdf, isPdfResponse, tabKey, type ArticleMeta, type FoundPdf } from "./shared";
+import { readCitationMeta, showPrompt } from "./page-scripts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const api: any = (globalThis as any).browser ?? (globalThis as any).chrome;
@@ -53,18 +54,42 @@ async function forget(tabId: number) {
   try { await api.action.setBadgeText({ tabId, text: "" }); } catch { /* the tab is gone */ }
 }
 
-api.tabs.onRemoved.addListener((tabId: number) => void store.remove(tabKey(tabId)));
+// An article page (its citation tags name a paper): note its details, find out whether a free PDF exists, and offer to add it.
+const asked = new Map<number, string>();
+api.tabs.onUpdated.addListener(async (tabId: number, info: { status?: string }, tab: { url?: string }) => {
+  if (info.status !== "complete" || !tab.url || !/^https?:/i.test(tab.url) || asked.get(tabId) === tab.url) return;
+  asked.set(tabId, tab.url);
+  if ((await store.get(tabKey(tabId)))[tabKey(tabId)]) return; // a PDF itself
+  let meta: ArticleMeta | null = null;
+  try { meta = (await api.scripting.executeScript({ target: { tabId }, func: readCitationMeta }))?.[0]?.result ?? null; } catch { return; }
+  if (!meta) return;
+  const url = meta.pdfUrl || (meta.doi ? (await findOpenPdf(meta.doi)) ?? "" : "");
+  const found: FoundPdf = { url, meta, pageUrl: tab.url, title: meta.title, at: Date.now() };
+  await store.set({ [tabKey(tabId)]: found });
+  if (!url) return;
+  await mark(tabId);
+  try { await api.scripting.executeScript({ target: { tabId }, func: showPrompt, args: [meta.title] }); } catch { /* the page does not allow it */ }
+});
+api.tabs.onRemoved.addListener((tabId: number) => void asked.delete(tabId));
 
-api.action.onClicked.addListener(async (tab: { id?: number; url?: string; title?: string }) => {
+async function openAddWindow(tab: { id?: number; url?: string; title?: string }) {
   const id = tab.id ?? -1;
   const got = (await store.get(tabKey(id)))[tabKey(id)] as FoundPdf | undefined;
-  const q = new URLSearchParams();
+  const q = new URLSearchParams({ tab: String(id) });
   // A direct PDF is the tab's own address; a PDF inside a page was noted when it loaded.
   const direct = tab.url && /\.pdf($|[?#])/i.test(tab.url) ? tab.url : "";
   const url = got?.url ?? direct;
   if (url) q.set("url", url);
   const pageUrl = got?.pageUrl ?? (url && tab.url !== url ? tab.url ?? "" : "");
   if (pageUrl) q.set("page", pageUrl);
+  else if (tab.url && !url) q.set("page", tab.url);
   q.set("title", got?.title || tab.title || "");
   await api.windows.create({ url: api.runtime.getURL(`add.html?${q}`), type: "popup", width: 520, height: 760 });
+}
+api.runtime.onMessage.addListener((msg: { type?: string }, sender: { tab?: { id?: number; url?: string; title?: string } }) => {
+  if (msg?.type === "wingfold:add" && sender.tab) void openAddWindow(sender.tab);
 });
+
+api.tabs.onRemoved.addListener((tabId: number) => void store.remove(tabKey(tabId)));
+
+api.action.onClicked.addListener((tab: { id?: number; url?: string; title?: string }) => openAddWindow(tab));

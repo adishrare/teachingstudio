@@ -4,7 +4,7 @@
  * library, the same way the Library page does (the very same code is used).
  * Everything from the web (page titles, the PDF, online records) is treated as data and shown as plain text.
  */
-import { APP_URL, cleanTabTitle, looksLikePdf, pdfFileName } from "./shared";
+import { APP_URL, cleanTabTitle, findOpenPdf, looksLikePdf, pdfFileName, tabKey, type FoundPdf } from "./shared";
 import { initClient } from "./supabase-shim";
 import { friendlyAuthError } from "@/lib/auth-errors";
 import { needsCode } from "@/lib/teacher-auth";
@@ -145,9 +145,14 @@ const GROUP_KINDS: Record<Major, LibraryKind[]> = { books: ["book", "standard", 
 
 async function main() {
   const q = new URLSearchParams(location.search);
-  const pdfUrl = q.get("url") ?? "";
+  let pdfUrl = q.get("url") ?? "";
   const pageUrl = q.get("page") ?? "";
   const tabTitle = cleanTabTitle(q.get("title") ?? "", pdfUrl);
+  // What the extension noted about this tab: an article page's own details and the free PDF it found.
+  const tabId = q.get("tab");
+  const noted = tabId ? ((await (api.storage.session ?? api.storage.local).get(tabKey(Number(tabId))))[tabKey(Number(tabId))] as FoundPdf | undefined) : undefined;
+  const meta = noted?.meta;
+  if (!pdfUrl && noted?.url) pdfUrl = noted.url;
 
   let cfg: { supabaseUrl?: string; anonKey?: string; captcha?: boolean };
   try { cfg = await (await fetch(`${APP_URL}/extension-config.json`)).json(); } catch { cfg = {}; }
@@ -187,17 +192,25 @@ async function main() {
   const freq = termFrequency(papers);
 
   let file: File | null = null;
+  let why = "";
+  if (!pdfUrl && meta?.doi) { say("Looking for a free PDF of this paper…"); pdfUrl = (await findOpenPdf(meta.doi)) ?? ""; }
   if (pdfUrl) {
     say("Getting the PDF…");
-    try { file = await fetchPdf(pdfUrl); } catch (e) { say(e instanceof Error ? e.message : "Could not get the PDF.", "error"); }
-  }
-  if (!file) { choosePdf((f) => void prepare(f)); return; }
+    try { file = await fetchPdf(pdfUrl); } catch (e) { why = e instanceof Error ? e.message : "Could not get the PDF."; }
+  } else why = meta ? "No free PDF was found for this paper. It may be behind a subscription." : "No PDF was found in this tab.";
+  if (!file) { choosePdf(why, (f) => void prepare(f)); return; }
   await prepare(file);
 
-  function choosePdf(done: (f: File) => void) {
-    const pick = h("input", { type: "file", accept: "application/pdf,.pdf", id: "pick" });
+  function choosePdf(reason: string, done: (f: File) => void) {
+    const pick = h("input", { type: "file", accept: "application/pdf,.pdf", id: "pick", hidden: "" });
     pick.onchange = () => { const f = pick.files?.[0]; if (f) done(f); };
-    app.replaceChildren(h("div", { class: "card" }, h("p", { class: "hint" }, "No PDF was found in this tab. Choose a PDF from this computer instead."), h("label", {}, "PDF file", pick)));
+    const own = h("button", { type: "button", class: "link", id: "pick-own" }, "I already have this PDF on my computer");
+    own.onclick = () => pick.click();
+    say(reason, "error");
+    app.replaceChildren(h("div", { class: "card" },
+      h("p", { class: "hint" }, meta ? `“${meta.title}”` : "Open a paper's PDF (or an article page with a free PDF), then click the extension button there."),
+      h("p", { class: "hint" }, "If you can open the PDF in a browser tab, open it there and click the extension button on that tab."),
+      own, pick));
   }
 
   async function prepare(f: File) {
@@ -207,24 +220,27 @@ async function main() {
     const fromUrl = findIdentifiers(`${pageUrl} ${pdfUrl}`);
     item = {
       ...item,
-      title: d.title || tabTitle || item.title,
-      authors: d.authors,
-      isbn: d.isbn ?? "",
-      doi: d.doi ?? fromUrl.doi ?? "",
-      year: d.year ?? null,
-      publisher: d.publisher ?? "",
+      // The article page's own tags are the most reliable, then what is inside the PDF, then the tab's title.
+      title: meta?.title || d.title || tabTitle || item.title,
+      authors: meta?.authors.length ? meta.authors : d.authors,
+      isbn: meta?.isbn || d.isbn || "",
+      doi: meta?.doi || d.doi || fromUrl.doi || "",
+      year: meta?.year ?? d.year ?? null,
+      publisher: meta?.publisher || d.publisher || "",
+      journal: meta?.journal || "",
+      abstract: meta?.abstract || "",
       language: d.language ?? "",
       pages: d.pages ?? null,
-      subjects: d.subjects,
+      subjects: Array.from(new Set([...(meta?.keywords ?? []), ...d.subjects])).slice(0, 20),
       coverUrl: "",
-      kind: d.isbn ? "book" : "paper",
+      kind: (meta?.isbn || d.isbn) ? "book" : "paper",
     };
     say("Searching online for the details…");
     let note = "";
     try {
       const res = await lookupMetadata({ title: item.title, authors: item.authors.slice(0, 1), isbn: item.isbn, doi: item.doi });
       const best = res.candidates[0];
-      if (best && isConfident(best)) { item = applyCandidate(item, best); note = `Details matched on ${best.sources.join(", ")}.`; }
+      if (best && isConfident(best)) { item = applyCandidate(item, best); if (meta?.journal) item = { ...item, journal: meta.journal }; note = `Details matched on ${best.sources.join(", ")}.`; }
       else note = best ? "Only a weak match online. Please check the details." : "No match online. Please fill in the details.";
     } catch { note = "Could not search online just now. Please check the details."; }
     render(f, item, note);
