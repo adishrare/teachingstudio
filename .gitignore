@@ -24,3 +24,4 @@ Thumbs.db
 /public/pdfjs/
 /public/tesseract/
 /public/face-models/
+extension-dist/
