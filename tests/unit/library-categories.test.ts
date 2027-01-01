@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryName, classify } from "../../src/lib/library-categories";
+import { categoryName, categoryNameProblems, classify, defaultName, setCustomNames } from "../../src/lib/library-categories";
 import { authorsText, filterItems, libraryProblems, normaliseItem, parseAuthors, emptyItem, type LibraryItem } from "../../src/lib/library";
 import { parseOpf } from "../../src/lib/library-files";
 
@@ -65,5 +65,23 @@ describe("EPUB package file", () => {
     const o = parseOpf(opf);
     expect(o).toMatchObject({ title: "Waves & Fields", authors: ["Jane Roy", "Sam Das"], publisher: "Acme Press", language: "en", subjects: ["Physics"], coverHref: "images/cover.jpg" });
     expect(o.identifiers.join(" ")).toContain("9780306406157");
+  });
+});
+
+describe("renaming categories", () => {
+  it("shows a person's own name, and the suggested one after a reset", () => {
+    setCustomNames({ electromagnetics: "Field theory" });
+    expect(categoryName("electromagnetics")).toBe("Field theory");
+    expect(categoryName("computing")).toBe(defaultName("computing"));
+    setCustomNames({});
+    expect(categoryName("electromagnetics")).toBe(defaultName("electromagnetics"));
+  });
+  it("catches blank, long and repeated names", () => {
+    setCustomNames({});
+    expect(categoryNameProblems({})).toEqual([]);
+    expect(categoryNameProblems({ computing: "  " })[0]).toContain("needs a name");
+    expect(categoryNameProblems({ computing: "x".repeat(61) })[0]).toContain("too long");
+    expect(categoryNameProblems({ computing: "Physics" })[0]).toContain("both called");
+    expect(categoryNameProblems({ computing: "physics" })[0]).toContain("both called");
   });
 });

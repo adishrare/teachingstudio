@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Search, X } from "lucide-react";
 import { Cover } from "./Cover";
-import { CATEGORIES, categoryName, classify } from "@/lib/library-categories";
+import { allCategories, categoryName, classify } from "@/lib/library-categories";
 import { KINDS, KIND_LABEL, authorsText, libraryProblems, normaliseItem, parseAuthors, type LibraryItem, type LibraryKind } from "@/lib/library";
 import { coverFromFile } from "@/lib/library-files";
 import { cleanDoi, isValidDoi, isValidIsbn, lookupMetadata, type LookupResult, type MetaCandidate } from "@/lib/library-metadata";
@@ -156,9 +156,8 @@ export function ItemEditor({ item, onSave, onClose }: { item: LibraryItem; onSav
               </label>
               <label className={label}>Category
                 <select className={input} value={draft.categoryManual ? draft.category : "auto"} onChange={(e) => (e.target.value === "auto" ? set({ categoryManual: false }) : set({ categoryManual: true, category: e.target.value }))} data-testid="f-category">
-                  <option value="auto">Automatic: {auto.name}</option>
-                  {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  <option value="other">Other</option>
+                  <option value="auto">Automatic: {categoryName(auto.id)}</option>
+                  {allCategories().map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
             </div>

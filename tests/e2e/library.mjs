@@ -100,6 +100,25 @@ await step("adding both books puts them on the shelf with automatic categories",
   assert.equal(await page.getByTestId("shelf-item").count(), 2);
   await page.getByRole("button", { name: /^Electromagnetics and photonics/ }).waitFor();
 });
+await step("a suggested category can be renamed, and the new name is kept", async () => {
+  await page.getByTestId("rename-categories").click();
+  await page.getByTestId("category-dialog").waitFor();
+  await page.getByTestId("cat-name-electromagnetics").fill("My field theory shelf");
+  await page.getByTestId("cat-name-computing").fill("My field theory shelf");
+  assert.ok((await page.getByTestId("cat-problems").innerText()).includes("both called"));
+  assert.ok(await page.getByTestId("cat-save").isDisabled());
+  await page.getByTestId("cat-name-computing").fill("Computing");
+  await page.getByTestId("cat-save").click();
+  await page.getByTestId("category-dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^My field theory shelf/ }).waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: /^My field theory shelf/ }).waitFor();
+  await page.getByTestId("rename-categories").click();
+  await page.getByRole("button", { name: "Reset" }).first().waitFor();
+  await page.getByTestId("cat-name-electromagnetics").fill("Electromagnetics and photonics");
+  await page.getByTestId("cat-save").click();
+  await page.getByRole("button", { name: /^Electromagnetics and photonics/ }).waitFor();
+});
 await step("searching narrows the shelf and the details window shows the book", async () => {
   await page.getByTestId("lib-search").fill("hayt");
   assert.equal(await page.getByTestId("shelf-item").count(), 1);

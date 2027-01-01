@@ -23,7 +23,28 @@ export const CATEGORIES: LibraryCategory[] = [
 ];
 
 export const OTHER_CATEGORY = { id: "other", name: "Other" } as const;
-export const categoryName = (id: string) => CATEGORIES.find((c) => c.id === id)?.name ?? OTHER_CATEGORY.name;
+/** Names this person has given the categories, by category id. Set once the library loads. */
+let custom: Record<string, string> = {};
+export const setCustomNames = (names: Record<string, string>) => { custom = { ...names }; };
+export const defaultName = (id: string) => CATEGORIES.find((c) => c.id === id)?.name ?? OTHER_CATEGORY.name;
+/** The name to show: the person's own if they renamed it, else the suggested one. */
+export const categoryName = (id: string) => custom[id]?.trim() || defaultName(id);
+/** Every category with the name to show, "Other" last. */
+export const allCategories = (): { id: string; name: string }[] => [...CATEGORIES.map((c) => c.id), OTHER_CATEGORY.id].map((id) => ({ id, name: categoryName(id) }));
+
+/** What is wrong with a set of names (empty when fine): blank, too long, or two categories with the same name. */
+export function categoryNameProblems(names: Record<string, string>): string[] {
+  const out: string[] = [];
+  const seen = new Map<string, string>();
+  for (const { id } of allCategories()) {
+    const n = (names[id] ?? defaultName(id)).trim();
+    if (!n) out.push(`“${defaultName(id)}” needs a name.`);
+    else if (n.length > 60) out.push(`“${n.slice(0, 20)}…” is too long (60 letters at most).`);
+    else if (seen.has(n.toLowerCase())) out.push(`Two categories are both called “${n}”.`);
+    seen.set(n.toLowerCase(), id);
+  }
+  return out;
+}
 
 export interface Classifiable {
   title: string;
