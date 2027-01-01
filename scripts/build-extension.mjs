@@ -33,7 +33,7 @@ const manifest = (browser) => {
     version,
     description: "Adds the PDF paper or book you are reading to your Wingfold Edu library, with its details found automatically.",
     icons: { 16: "icons/icon-16.png", 32: "icons/icon-32.png", 48: "icons/icon-48.png", 128: "icons/icon-128.png" },
-    permissions: ["webRequest", "storage"],
+    permissions: ["webRequest", "storage", "scripting"],
     host_permissions: ["<all_urls>"],
     action: { default_title: "Add this PDF to my Wingfold Edu library", default_icon: { 16: "icons/icon-16.png", 32: "icons/icon-32.png" } },
     content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },

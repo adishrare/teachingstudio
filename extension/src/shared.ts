@@ -6,10 +6,26 @@
 export const APP_URL = (typeof __APP_URL__ === "string" && __APP_URL__) || "https://teachingstudio.vercel.app";
 declare const __APP_URL__: string | undefined;
 
+/** The details an article page gives about itself in its citation tags (the tags Google Scholar reads). */
+export interface ArticleMeta {
+  title: string;
+  authors: string[];
+  doi: string;
+  pdfUrl: string;
+  journal: string;
+  publisher: string;
+  year: number | null;
+  keywords: string[];
+  abstract: string;
+  isbn: string;
+}
+
 /** A PDF the browser opened in a tab. */
 export interface FoundPdf {
-  /** The address of the PDF file itself. */
+  /** The address of the PDF file itself (empty when the page is an article with no free PDF found). */
   url: string;
+  /** What the article page says about itself (its citation tags), when the tab shows an article page. */
+  meta?: ArticleMeta;
   /** The page that showed it (a publisher page, a search result), when it is a different page. */
   pageUrl: string;
   title: string;
@@ -47,3 +63,24 @@ export function pdfFileName(title: string, fallback = "paper"): string {
 
 /** Whether bytes start like a PDF file. */
 export const looksLikePdf = (bytes: Uint8Array): boolean => bytes.length > 8 && String.fromCharCode(...bytes.subarray(0, 1024)).includes("%PDF-");
+
+/** The address of a free PDF in an OpenAlex record of a work (null when none is open access). */
+export function openPdfFrom(json: unknown): string | null {
+  const w = json as { best_oa_location?: unknown; primary_location?: unknown; locations?: unknown[] } | null;
+  const locs = [w?.best_oa_location, w?.primary_location, ...(Array.isArray(w?.locations) ? w!.locations! : [])] as ({ pdf_url?: unknown; is_oa?: unknown } | null | undefined)[];
+  for (const l of locs) {
+    const u = typeof l?.pdf_url === "string" ? l.pdf_url : "";
+    if (u && l?.is_oa !== false && /^https:\/\//i.test(u)) return u;
+  }
+  return null;
+}
+
+/** Asks OpenAlex whether a paper with this DOI has a free PDF. Only the DOI is sent. */
+export async function findOpenPdf(doi: string): Promise<string | null> {
+  const d = doi.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
+  if (!/^10\.\d{4,9}\/\S+$/.test(d)) return null;
+  try {
+    const res = await fetch(`https://api.openalex.org/works/doi:${encodeURIComponent(d).replace(/%2F/g, "/")}?select=best_oa_location,primary_location,locations`);
+    return res.ok ? openPdfFrom(await res.json()) : null;
+  } catch { return null; }
+}

@@ -25,3 +25,8 @@ and the details to your library, sorted into **Books** or **Journals and papers*
 - **Chrome / Edge:** open `chrome://extensions` (Edge: `edge://extensions`), switch on *Developer mode*, choose *Load unpacked*, pick the `chrome` folder (unzip the zip first).
 - **Firefox:** open `about:debugging#/runtime/this-firefox`, *Load Temporary Add-on*, pick `manifest.json` from the `firefox` folder. Firefox removes a temporary add-on when it closes; a permanent install needs the add-on signed at addons.mozilla.org (free for self-distribution).
   Firefox may also ask you to allow the extension on all sites (Add-ons → the extension → Permissions).
+
+
+## Article pages with a free PDF (1.2.0)
+
+When a page you open is a scholarly article (it carries the citation tags Google Scholar reads), the extension reads those tags on the page itself: title, authors, DOI, journal, year, keywords, abstract and the PDF address. If the page has no PDF address but has a DOI, the DOI (only the DOI) is sent to OpenAlex to ask whether a free PDF exists. When one does, the button shows "PDF" and a small dismissible box appears in the page: "Free PDF available, Add to my library". Adding opens the same window as before, filled from the page, with the PDF fetched automatically and the group and category chosen from the keywords. Nothing is stored or sent anywhere until you press Add. No script stays in the page; it is injected once when the page finishes loading (permission: `scripting`). Choosing a PDF from your computer is only a small fallback.
