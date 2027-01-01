@@ -4,6 +4,8 @@
  * public "anon" key). No secret is ever placed here; what a person may do is decided by their own sign-in
  * and by the database's row-level security.
  */
+import { captchaEnabled } from "@/lib/captcha";
+
 export const dynamic = "force-static";
 
 export function GET() {
@@ -11,5 +13,7 @@ export function GET() {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
     anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
     appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "",
+    /** Whether sign-in asks for the bot check (the extension cannot show it). */
+    captcha: captchaEnabled,
   });
 }

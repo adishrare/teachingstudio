@@ -43,25 +43,42 @@ async function step(name, fn) {
 }
 
 const SUPA = "https://proj.supabase.co";
-async function newWindow({ signedIn = true, driveConnected = true } = {}) {
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const jwt = (aal) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: "user-1", aal, role: "authenticated", email: "t@institute.edu.in", exp: Math.floor(Date.now() / 1000) + 3600, amr: [] })}.sig`;
+const sessionBody = (aal, factors = []) => ({ access_token: jwt(aal), token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "r1", user: { id: "user-1", aud: "authenticated", email: "t@institute.edu.in", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z", factors } });
+async function newWindow({ signedIn = true, driveConnected = true, mfa = false, captcha = false } = {}) {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  const seen = { inserted: null, auth: [], drive: [], opened: [] };
+  const seen = { inserted: null, auth: [], drive: [], opened: [], otpAsked: 0, passwordTried: 0, stored: null };
+  const factors = mfa ? [{ id: "f1", factor_type: "totp", status: "verified", friendly_name: "" }] : [];
   const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "Location" };
   const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, contentType: "application/json", headers: { ...cors, ...extra }, body: JSON.stringify(body) });
-  await page.addInitScript(({ signedIn, base }) => {
+  await page.addInitScript(({ base, stored }) => {
     window.__opened = [];
-    const session = { accessToken: "aaa.bbb.ccc", expiresAt: Date.now() + 3600e3, email: "t@institute.edu.in" };
+    const K = "__ext_";
+    if (stored && localStorage.getItem(`${K}wingfold-extension-auth`) === null && !sessionStorage.getItem("__seeded")) { localStorage.setItem(`${K}wingfold-extension-auth`, JSON.stringify(stored)); sessionStorage.setItem("__seeded", "1"); }
     window.chrome = {
       runtime: { getURL: (p) => `${base}/${p}`, id: "test" },
-      tabs: { query: async () => [{ id: 7 }], sendMessage: async () => ({ session: signedIn ? session : null }), create: async (o) => { window.__opened.push(o.url); return { id: 9 }; }, remove: async () => {} },
+      storage: { local: {
+        get: async (k) => { const v = localStorage.getItem(K + k); return v === null ? {} : { [k]: v }; },
+        set: async (o) => { for (const [k, v] of Object.entries(o)) localStorage.setItem(K + k, v); },
+        remove: async (k) => { localStorage.removeItem(K + k); },
+      } },
+      tabs: { create: async (o) => { window.__opened.push(o.url); return { id: 9 }; } },
     };
-  }, { signedIn, base: BASE });
+  }, { base: BASE, stored: signedIn ? sessionBody("aal1", factors) : null });
   await page.route("**/*", (route) => {
     const req = route.request(); const url = req.url();
     if (url.startsWith(BASE)) return route.continue();
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (url === "https://teachingstudio.vercel.app/extension-config.json") return json(route, { supabaseUrl: SUPA, anonKey: "anon-key-anon-key-anon-key", appUrl: "" });
+    if (url === "https://teachingstudio.vercel.app/extension-config.json") return json(route, { supabaseUrl: SUPA, anonKey: "anon-key-anon-key-anon-key", appUrl: "", captcha });
+    if (url.startsWith(`${SUPA}/auth/v1/otp`)) { seen.otpAsked++; return json(route, {}); }
+    if (url.startsWith(`${SUPA}/auth/v1/verify`)) return json(route, req.postDataJSON()?.token === "123456" ? sessionBody("aal1", factors) : { code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }, req.postDataJSON()?.token === "123456" ? 200 : 403);
+    if (url.startsWith(`${SUPA}/auth/v1/token`)) { seen.passwordTried++; const ok = req.postDataJSON()?.password === "right-pass"; return json(route, ok ? sessionBody("aal1", factors) : { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }, ok ? 200 : 400); }
+    if (url.startsWith(`${SUPA}/auth/v1/user`)) return json(route, sessionBody("aal1", factors).user);
+    if (url.startsWith(`${SUPA}/auth/v1/factors/f1/challenge`)) return json(route, { id: "c1", type: "totp", expires_at: Math.floor(Date.now() / 1000) + 300 });
+    if (url.startsWith(`${SUPA}/auth/v1/factors/f1/verify`)) return json(route, req.postDataJSON()?.code === "654321" ? { ...sessionBody("aal2", factors), access_token: jwt("aal2") } : { code: 400, error_code: "mfa_verification_failed", msg: "Invalid TOTP code entered" }, req.postDataJSON()?.code === "654321" ? 200 : 400);
+    if (url.startsWith(`${SUPA}/auth/v1/logout`)) return route.fulfill({ status: 204, headers: cors });
     if (url.startsWith(`${SUPA}/functions/v1/drive`)) {
       seen.auth.push(req.headers().authorization);
       const task = req.postDataJSON()?.task;
@@ -92,8 +109,8 @@ await step("the built extension has the right parts for Chrome and Firefox", asy
   assert.deepEqual(chrome.permissions.sort(), ["storage", "webRequest"]);
   assert.ok(chrome.background.service_worker && !chrome.background.scripts);
   assert.ok(firefox.background.scripts && firefox.browser_specific_settings.gecko.id);
-  assert.deepEqual(chrome.content_scripts[0].matches, ["https://teachingstudio.vercel.app/*"]);
-  for (const f of ["add.html", "add.js", "background.js", "content-app.js", "pdfjs/pdf.worker.min.mjs", "icons/icon-128.png"]) assert.ok(fs.existsSync(path.join(DIR, f)), f);
+  assert.equal(chrome.content_scripts, undefined, "the extension puts no script into any web page");
+  for (const f of ["add.html", "add.js", "background.js", "pdfjs/pdf.worker.min.mjs", "icons/icon-128.png"]) assert.ok(fs.existsSync(path.join(DIR, f)), f);
   assert.ok(!/service_role/.test(fs.readFileSync(path.join(DIR, "add.js"), "utf8")), "no service role key in the bundle");
 });
 
@@ -117,7 +134,7 @@ await step("a PDF is read, its details found online, and it is added to Journals
   assert.equal(seen.inserted.category, "k-photonic-crystals");
   assert.equal(seen.inserted.file_path, "gdrive:file123");
   assert.equal(seen.inserted.doi, "10.1234/valley.2022.001");
-  assert.ok(seen.auth.every((a) => a === "Bearer aaa.bbb.ccc"), "every Wingfold call uses the lent sign-in");
+  assert.ok(seen.auth.length > 0 && seen.auth.every((a) => /^Bearer [\w-]+\.[\w-]+\.sig$/.test(a)), "every Wingfold call uses the extension's own sign-in");
   assert.ok(seen.drive.every((a) => a === "Bearer goog"));
   await ctx.close();
 });
@@ -138,11 +155,77 @@ await step("choosing Books changes the type and the category list, and a hand-pi
   await ctx.close();
 });
 
-await step("not signed in to Wingfold Edu: says so and adds nothing", async () => {
+await step("no sign-in yet: signs in with an emailed code, then adds; the sign-in is kept for next time", async () => {
   const { page, seen, ctx } = await newWindow({ signedIn: false });
   await page.goto(q({ url: `${BASE}/paper.pdf` }));
-  await page.waitForFunction(() => /Sign in to Wingfold Edu/.test(document.getElementById("status").textContent), null, { timeout: 40000 });
+  await page.locator("#s-email").waitFor({ timeout: 40000 });
+  await page.locator("#s-email").fill("t@institute.edu.in");
+  await page.locator("#s-go").click();
+  assert.ok((await page.locator("#status").innerText()).includes("Privacy Notice"));
+  await page.locator("#s-consent").check();
+  await page.locator("#s-go").click();
+  await page.locator("#s-code").waitFor();
+  assert.equal(seen.otpAsked, 1);
+  await page.locator("#s-code").fill("000000");
+  await page.locator("#s-go").click();
+  await page.waitForFunction(() => /Invalid or expired/.test(document.getElementById("status").textContent));
+  await page.locator("#s-code").fill("123456");
+  await page.locator("#s-go").click();
+  await page.locator("#f-title").waitFor({ timeout: 40000 });
   assert.equal(seen.inserted, null);
+  await page.reload();
+  await page.locator("#f-title").waitFor({ timeout: 40000 });
+  assert.equal(await page.locator("#s-email").count(), 0, "no second sign-in");
+  assert.ok((await page.locator("#who").innerText()).includes("t@institute.edu.in"));
+  await page.locator("#signout").click();
+  await page.locator("#s-email").waitFor({ timeout: 40000 });
+  await ctx.close();
+});
+
+await step("sign-in by password: a wrong password is refused, the right one works", async () => {
+  const { page, seen, ctx } = await newWindow({ signedIn: false });
+  await page.goto(q({ url: `${BASE}/paper.pdf` }));
+  await page.locator("#s-mode").click();
+  await page.locator("#s-email").fill("t@institute.edu.in");
+  await page.locator("#s-secret").fill("wrong");
+  await page.locator("#s-consent").check();
+  await page.locator("#s-go").click();
+  await page.waitForFunction(() => /Invalid email or password/.test(document.getElementById("status").textContent));
+  await page.locator("#s-secret").fill("right-pass");
+  await page.locator("#s-go").click();
+  await page.locator("#f-title").waitFor({ timeout: 40000 });
+  assert.equal(seen.passwordTried, 2);
+  assert.equal(await page.locator("#s-secret").count(), 0);
+  await ctx.close();
+});
+
+await step("an account with an authenticator app is asked for its code", async () => {
+  const { page, ctx } = await newWindow({ signedIn: false, mfa: true });
+  await page.goto(q({ url: `${BASE}/paper.pdf` }));
+  await page.locator("#s-mode").click();
+  await page.locator("#s-email").fill("t@institute.edu.in");
+  await page.locator("#s-secret").fill("right-pass");
+  await page.locator("#s-consent").check();
+  await page.locator("#s-go").click();
+  await page.locator("#s-totp").waitFor();
+  assert.equal(await page.locator("#f-title").count(), 0, "nothing opens before the second step");
+  await page.locator("#s-totp").fill("111111");
+  await page.locator("#s-verify").click();
+  await page.waitForFunction(() => /not right/.test(document.getElementById("status").textContent));
+  await page.locator("#s-totp").fill("654321");
+  await page.locator("#s-verify").click();
+  await page.locator("#f-title").waitFor({ timeout: 40000 });
+  await ctx.close();
+});
+
+await step("if the website asks for a bot check, the extension says so and does not try", async () => {
+  const { page, seen, ctx } = await newWindow({ signedIn: false, captcha: true });
+  await page.goto(q({ url: `${BASE}/paper.pdf` }));
+  await page.locator("#s-email").fill("t@institute.edu.in");
+  await page.locator("#s-consent").check();
+  await page.locator("#s-go").click();
+  await page.waitForFunction(() => /security check/.test(document.getElementById("status").textContent));
+  assert.equal(seen.otpAsked, 0);
   await ctx.close();
 });
 
