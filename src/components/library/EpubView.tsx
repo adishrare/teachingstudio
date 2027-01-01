@@ -17,6 +17,8 @@ interface Props {
   onSelect: (s: PendingSelection | null) => void;
   onHit: (id: string) => void;
   onError: (m: string) => void;
+  /** In full screen: a left click turns to the next page and a right click to the previous one. */
+  clickTurns?: boolean;
 }
 
 type Rendition = import("epubjs").Rendition;
@@ -25,15 +27,15 @@ type NavItem = { label: string; href: string; subitems?: NavItem[] };
 
 const flat = (items: NavItem[], depth = 0): TocEntry[] => items.flatMap((i) => [{ label: i.label.trim(), href: i.href, depth }, ...flat(i.subitems ?? [], depth + 1)]);
 
-export const EpubView = forwardRef<ViewerHandle, Props>(function EpubView({ blob, start, zoom, notes, onLoaded, onRelocate, onSelect, onHit, onError }, ref) {
+export const EpubView = forwardRef<ViewerHandle, Props>(function EpubView({ blob, start, zoom, notes, onLoaded, onRelocate, onSelect, onHit, onError, clickTurns }, ref) {
   const [ready, setReady] = useState(0);
   const host = useRef<HTMLDivElement>(null);
   const rendition = useRef<Rendition | null>(null);
   const toc = useRef<TocEntry[]>([]);
   const here = useRef({ location: "", label: "" });
   const applied = useRef(new Map<string, string>());
-  const cb = useRef({ onSelect, onHit, onRelocate });
-  cb.current = { onSelect, onHit, onRelocate };
+  const cb = useRef({ onSelect, onHit, onRelocate, clickTurns: false });
+  cb.current = { onSelect, onHit, onRelocate, clickTurns: Boolean(clickTurns) };
 
   useImperativeHandle(ref, () => ({
     next: () => void rendition.current?.next(),
@@ -66,7 +68,19 @@ export const EpubView = forwardRef<ViewerHandle, Props>(function EpubView({ blob
           const quote = sel?.toString().replace(/\s+/g, " ").trim() ?? "";
           if (quote) cb.current.onSelect({ kind: "epub", quote, location: cfiRange });
         });
-        r.on("click", () => cb.current.onSelect(null));
+        r.on("click", (e: MouseEvent) => {
+          cb.current.onSelect(null);
+          const onLink = e.target instanceof Element && Boolean(e.target.closest("a"));
+          const selecting = Boolean(e.view?.getSelection()?.toString());
+          if (cb.current.clickTurns && e.button === 0 && !onLink && !selecting) void r.next();
+        });
+        r.hooks.content.register((contents: { document: Document }) => {
+          contents.document.addEventListener("contextmenu", (e) => {
+            if (!cb.current.clickTurns) return;
+            e.preventDefault();
+            void r.prev();
+          });
+        });
         // Pages here are columns, so every direction key moves by a page.
         r.on("keyup", (e: KeyboardEvent) => { if (["ArrowRight", "ArrowDown", "PageDown"].includes(e.key)) void r.next(); if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) void r.prev(); });
         await r.display(start || undefined);

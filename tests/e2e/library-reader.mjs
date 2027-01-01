@@ -116,9 +116,29 @@ await step("next page, bookmark it, and the bookmark is listed", async () => {
   assert.ok((await page.getByTestId("bookmark-row").innerText()).includes("Page 2"));
   assert.equal(await page.getByTestId("pdf-highlight").count(), 0, "page 2 has no highlights");
 });
-await step("full screen turns on and off", async () => {
+await step("full screen turns on and off; there a left click turns to the next page and a right click to the previous", async () => {
+  const pageNo = () => page.evaluate(() => document.querySelector('[data-testid="page-input"]').value);
+  const area = page.getByTestId("page-area");
+  // Not in full screen: a click on the page does nothing.
+  await area.click({ position: { x: 20, y: 200 } });
+  await area.click({ button: "right", position: { x: 20, y: 200 } }).catch(() => undefined);
+  assert.equal(await pageNo(), "2", "clicks do not turn pages outside full screen");
   await page.getByTestId("fullscreen").click();
   await page.waitForFunction(() => Boolean(document.fullscreenElement), null, { timeout: 4000 });
+  await area.click({ position: { x: 20, y: 200 } });
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "3");
+  await area.click({ button: "right", position: { x: 20, y: 200 } });
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "2");
+  await area.click({ button: "right", position: { x: 20, y: 200 } });
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "1");
+  await area.click({ position: { x: 20, y: 200 } });
+  await page.waitForFunction(() => document.querySelector('[data-testid="page-input"]').value === "2");
+  // A drawing tool keeps its own clicks.
+  await page.getByTestId("tool-pen").click();
+  await page.getByTestId("ink").click({ position: { x: 30, y: 30 } });
+  assert.equal(await pageNo(), "2", "a pen tap does not turn the page");
+  await page.getByTestId("clear-page").click();
+  await page.getByRole("button", { name: "Done" }).click();
   await page.getByTestId("fullscreen").click();
   await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 4000 });
 });

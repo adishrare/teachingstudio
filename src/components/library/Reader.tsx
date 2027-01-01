@@ -93,6 +93,15 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
+  /** Full screen, no drawing tool: left click goes to the next page, right click to the previous one. Words, links and buttons keep their own clicks. */
+  function turnByClick(e: React.MouseEvent) {
+    if (!full || tool.kind !== "none") return;
+    if (e.target instanceof Element && e.target.closest("a,button,input,textarea,select,[role=link],[role=toolbar]")) return;
+    if (e.type === "contextmenu") { e.preventDefault(); viewer.current?.prev(); return; }
+    if (e.button !== 0 || !window.getSelection()?.isCollapsed) return;
+    viewer.current?.next();
+  }
+
   const here = () => (isPdf ? { location: String(page), page, label: "" } : { location: cfi, page: null, label: chapter });
   const bookmarkHere = notes.find((n) => n.kind === "bookmark" && n.location === here().location);
 
@@ -227,10 +236,10 @@ export function Reader({ item, blob }: { item: LibraryItem; blob: Blob }) {
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1" onClick={turnByClick} onContextMenu={turnByClick} data-testid="page-area">
           {start !== null && (isPdf
             ? <PdfView ref={viewer} blob={blob} page={page} zoom={zoom} notes={notes} tool={tool} strokes={pageDrawing?.strokes ?? []} onStrokes={(st) => void strokesChanged(st)} onCapture={(img) => { setTool({ ...tool, kind: "none" }); newNote(img); }} onPage={setPage} onLoaded={setPages} onToc={gotToc} onSelect={setPending} onHit={setEditing} onError={setError} />
-            : <EpubView ref={viewer} blob={blob} start={start} zoom={zoom} notes={notes} onLoaded={gotToc} onRelocate={(c, l) => { setCfi(c); setChapter(l); remember(c); }} onSelect={setPending} onHit={setEditing} onError={setError} />)}
+            : <EpubView ref={viewer} blob={blob} start={start} zoom={zoom} notes={notes} onLoaded={gotToc} onRelocate={(c, l) => { setCfi(c); setChapter(l); remember(c); }} onSelect={setPending} onHit={setEditing} onError={setError} clickTurns={full} />)}
           {pending && (
             <div role="toolbar" aria-label="Highlight the selected words" className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 shadow-lg dark:bg-dark-card" data-testid="selection-bar">
               <Highlighter className="h-4 w-4 text-muted" aria-hidden />
