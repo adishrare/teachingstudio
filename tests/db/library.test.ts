@@ -119,4 +119,25 @@ d("Library (migration 092)", () => {
       expect((await as(b, () => sql("select * from public.library_annotations where kind in ('note','drawing')"))).rows).toHaveLength(0);
     });
   });
+
+  describe("renamed categories (migration 095)", () => {
+    const put = (u: string, cat: string, name: string) => as(u, () => sql("insert into public.library_category_names (category, name) values ($1, $2) returning owner_id", [cat, name]));
+    it("a person keeps their own names", async () => {
+      expect((await put(a, "computing", "My computing")).rows[0].owner_id).toBe(a);
+      await put(b, "computing", "Bs computing");
+      expect((await as(a, () => sql("select name from public.library_category_names"))).rows.map((r) => r.name)).toEqual(["My computing"]);
+    });
+    it("nobody else can change or remove them", async () => {
+      expect((await as(b, () => sql("update public.library_category_names set name = 'x' where category = 'computing' and owner_id = $1 returning 1", [a]))).rows).toHaveLength(0);
+      expect((await as(b, () => sql("delete from public.library_category_names where owner_id = $1 returning 1", [a]))).rows).toHaveLength(0);
+    });
+    it("rejects a blank name, a very long name and a odd category id", async () => {
+      await expect(put(a, "physics", "   ")).rejects.toThrow();
+      await expect(put(a, "physics", "x".repeat(61))).rejects.toThrow();
+      await expect(put(a, "Bad Id!", "Fine")).rejects.toThrow();
+    });
+    it("holds one name per category", async () => {
+      await expect(put(a, "computing", "Again")).rejects.toThrow();
+    });
+  });
 });

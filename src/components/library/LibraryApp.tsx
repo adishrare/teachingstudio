@@ -7,7 +7,9 @@ import { BookOpen, Download, LayoutGrid, List, Loader2, Pencil, Plus, Search, Tr
 import { Cover } from "./Cover";
 import { ItemEditor } from "./ItemEditor";
 import { ImportDialog } from "./ImportDialog";
-import { CATEGORIES, categoryName } from "@/lib/library-categories";
+import { CategoryNamesDialog } from "./CategoryNamesDialog";
+import { allCategories, categoryName, defaultName, setCustomNames } from "@/lib/library-categories";
+import { getCategoryNameStore } from "@/lib/library-category-names";
 import { KINDS, KIND_LABEL, filterItems, getLibraryStore, type LibraryItem, type LibraryKind, type LibrarySort } from "@/lib/library";
 import { libraryFileBlob } from "@/lib/library-files";
 import { connectDrive, driveStatus, driveTrash, type DriveStatus } from "@/lib/google-drive";
@@ -30,6 +32,9 @@ export function LibraryApp({ email }: { email: string }) {
   const [drive, setDrive] = useState<DriveStatus | null>(null);
   const [opening, setOpening] = useState(false);
   const [note, setNote] = useState("");
+  const nameStore = useMemo(() => getCategoryNameStore(), []);
+  const [renaming, setRenaming] = useState(false);
+  const [, setNamesVersion] = useState(0);
 
   const reload = useCallback(async () => {
     try {
@@ -40,6 +45,7 @@ export function LibraryApp({ email }: { email: string }) {
     }
   }, [store]);
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void nameStore.load().then((n) => { setCustomNames(n); setNamesVersion((v) => v + 1); }).catch(() => undefined); }, [nameStore]);
   useEffect(() => { if (!store.local) void driveStatus().then(setDrive).catch(() => undefined); }, [store]);
 
   const shown = useMemo(() => filterItems(items ?? [], { query, kind, category, sort }), [items, query, kind, category, sort]);
@@ -116,11 +122,12 @@ export function LibraryApp({ email }: { email: string }) {
       <div className="grid gap-4 lg:grid-cols-[13rem_1fr_20rem]">
         <nav aria-label="Categories" className="flex flex-wrap gap-1.5 lg:flex-col lg:gap-0.5">
           <button type="button" onClick={() => setCategory("all")} aria-pressed={category === "all"} className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-bold ${category === "all" ? "bg-slate text-white" : "hover:bg-white dark:hover:bg-dark-card"}`}>All <span className="text-xs opacity-70">{items?.length ?? 0}</span></button>
-          {[...CATEGORIES.map((c) => c.id), "other"].filter((id) => counts.get(id)).map((id) => (
+          {allCategories().map((c) => c.id).filter((id) => counts.get(id)).map((id) => (
             <button key={id} type="button" onClick={() => setCategory(id)} aria-pressed={category === id} className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-bold ${category === id ? "bg-slate text-white" : "hover:bg-white dark:hover:bg-dark-card"}`}>
               {categoryName(id)} <span className="text-xs opacity-70">{counts.get(id)}</span>
             </button>
           ))}
+          {(items?.length ?? 0) > 0 && <button type="button" onClick={() => setRenaming(true)} className="rounded-lg px-3 py-2 text-left text-xs font-bold text-slate underline hover:bg-white dark:text-sky dark:hover:bg-dark-card" data-testid="rename-categories">Rename categories</button>}
         </nav>
 
         <section aria-label="Your books">
@@ -184,6 +191,13 @@ export function LibraryApp({ email }: { email: string }) {
         </aside>
       </div>
 
+      {renaming && <CategoryNamesDialog counts={counts} onClose={() => setRenaming(false)} onSave={async (names) => {
+        const ids = allCategories().map((c) => c.id);
+        await nameStore.save(names, defaultName, ids);
+        setCustomNames(Object.fromEntries(ids.filter((id) => (names[id] ?? "").trim() && names[id]!.trim() !== defaultName(id)).map((id) => [id, names[id]!.trim()])));
+        setNamesVersion((v) => v + 1);
+        setRenaming(false);
+      }} />}
       {importing && <ImportDialog store={store} existing={items ?? []} onClose={() => setImporting(false)} onAdded={() => { void reload(); }} />}
       {editing && <ItemEditor item={editing} onClose={() => setEditing(null)} onSave={async (i) => { await store.update(i); setEditing(null); await reload(); }} />}
       {removing && (
