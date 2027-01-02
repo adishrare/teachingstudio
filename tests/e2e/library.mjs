@@ -211,6 +211,25 @@ await step("papers are listed under Journals with categories from their keywords
   assert.equal(await page.getByTestId("major-journals").count(), 0);
   await page.getByTestId("shelf-item").first().click();
 });
+await step("references of ticked books can be exported as BibTeX and RIS", async () => {
+  await page.getByTestId("export-mode").click();
+  await page.getByTestId("export-bar").waitFor();
+  const first = page.getByTestId("shelf-item").first();
+  await first.click();
+  assert.ok((await page.getByTestId("export-bar").innerText()).includes("1 selected"));
+  const grab = async (format) => {
+    await page.getByTestId("export-format").selectOption(format);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-go").click()]);
+    return { name: dl.suggestedFilename(), text: (await import("node:fs")).readFileSync(await dl.path(), "utf8") };
+  };
+  const bib = await grab("bibtex");
+  assert.ok(bib.name.endsWith(".bib")); assert.ok(/^@(book|article|misc)\{/.test(bib.text), bib.text.slice(0, 80)); assert.ok(!bib.text.includes("gdrive"));
+  assert.equal((bib.text.match(/^@/gm) ?? []).length, 1);
+  const ris = await grab("ris");
+  assert.ok(ris.name.endsWith(".ris")); assert.ok(ris.text.startsWith("TY  - ")); assert.ok(ris.text.includes("ER  - "));
+  await page.getByTestId("export-mode").click();
+  await page.getByTestId("export-bar").waitFor({ state: "detached" });
+});
 await step("a book can be removed", async () => {
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByTestId("confirm-remove").click();

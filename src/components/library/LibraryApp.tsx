@@ -3,7 +3,7 @@
 /** The Library: shelf of covers or a list, with search, filters and a details window beside it. */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Download, LayoutGrid, List, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { BookOpen, Check, Download, LayoutGrid, List, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Cover } from "./Cover";
 import { ItemEditor } from "./ItemEditor";
 import { ImportDialog } from "./ImportDialog";
@@ -11,6 +11,7 @@ import { CategoryNamesDialog } from "./CategoryNamesDialog";
 import { MAJOR_LABEL, allCategories, categoryFor, categoryName, isCategoryInUse, isTopicId, majorOf, paperTerms, rememberTopic, setCategoryPrefs, termFrequency, topicId, type CategoryPrefs, type Major } from "@/lib/library-categories";
 import { getCategoryNameStore } from "@/lib/library-category-names";
 import { KINDS, KIND_LABEL, filterItems, getLibraryStore, normaliseItem, type LibraryItem, type LibraryKind, type LibrarySort } from "@/lib/library";
+import { EXPORT_FORMATS, exportFileName, exportItems, type ExportFormat } from "@/lib/library-export";
 import { libraryFileBlob } from "@/lib/library-files";
 import { connectDrive, driveStatus, driveTrash, type DriveStatus } from "@/lib/google-drive";
 
@@ -27,6 +28,9 @@ export function LibraryApp({ email }: { email: string }) {
   const [sort, setSort] = useState<LibrarySort>("added");
   const [view, setView] = useState<"covers" | "list">("covers");
   const [selected, setSelected] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [format, setFormat] = useState<ExportFormat>("bibtex");
   const [editing, setEditing] = useState<LibraryItem | null>(null);
   const [importing, setImporting] = useState(false);
   const [removing, setRemoving] = useState<LibraryItem | null>(null);
@@ -64,6 +68,15 @@ export function LibraryApp({ email }: { email: string }) {
   }, [store]);
 
   const shown = useMemo(() => filterItems((items ?? []).filter((i) => major === "all" || majorOf(i.kind) === major), { query, kind, category, sort }), [items, query, kind, category, sort, major]);
+  const toExport = useMemo(() => (picked.size ? (items ?? []).filter((i) => picked.has(i.id)) : shown), [picked, items, shown]);
+  function download() {
+    const f = EXPORT_FORMATS.find((x) => x.id === format)!;
+    const blob = new Blob([exportItems(format, toExport, categoryName)], { type: `${f.mime};charset=utf-8` });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = exportFileName(format); a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  const choose = (id: string) => (picking ? setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; }) : setSelected(id));
   const current = items?.find((i) => i.id === selected) ?? null;
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -124,9 +137,22 @@ export function LibraryApp({ email }: { email: string }) {
           <button type="button" aria-pressed={view === "covers"} onClick={() => setView("covers")} className={`p-2 ${view === "covers" ? "bg-slate text-white" : "bg-white dark:bg-dark-card"}`} aria-label="Covers"><LayoutGrid className="h-4 w-4" /></button>
           <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} className={`p-2 ${view === "list" ? "bg-slate text-white" : "bg-white dark:bg-dark-card"}`} aria-label="List"><List className="h-4 w-4" /></button>
         </div>
+        <button type="button" onClick={() => { setPicking((v) => !v); setPicked(new Set()); }} aria-pressed={picking} className={`inline-flex items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-black ${picking ? "bg-slate text-white" : "bg-white dark:bg-dark-card"}`} data-testid="export-mode"><Download className="h-4 w-4" aria-hidden /> Export references</button>
         <button type="button" onClick={() => setImporting(true)} className="inline-flex items-center gap-2 rounded-xl bg-slate px-4 py-2.5 text-sm font-black text-white" data-testid="add-books"><Plus className="h-4 w-4" aria-hidden /> Add books</button>
       </div>
 
+      {picking && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 text-sm dark:bg-dark-card" data-testid="export-bar">
+          <span className="font-bold" role="status">{picked.size ? `${picked.size} selected` : `Nothing ticked: all ${shown.length} shown will be exported`}</span>
+          <button type="button" onClick={() => setPicked(new Set(shown.map((i) => i.id)))} className="rounded-lg border border-line px-3 py-1.5 font-bold">Tick all shown</button>
+          <button type="button" onClick={() => setPicked(new Set())} className="rounded-lg border border-line px-3 py-1.5 font-bold">Clear</button>
+          <select aria-label="Export format" className={sel} value={format} onChange={(e) => setFormat(e.target.value as ExportFormat)} data-testid="export-format">
+            {EXPORT_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
+          <button type="button" disabled={!toExport.length} onClick={download} className="inline-flex items-center gap-2 rounded-lg bg-slate px-4 py-1.5 font-black text-white disabled:opacity-50" data-testid="export-go"><Download className="h-4 w-4" aria-hidden /> Download</button>
+          <span className="basis-full text-xs text-muted">{EXPORT_FORMATS.find((f) => f.id === format)?.hint}. Your files and Drive links are never included.</span>
+        </div>
+      )}
       {store.local && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">You are not signed in online, so books stay in this browser only and are lost when you clear it.</p>}
       {needsDrive && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white p-3 text-sm dark:bg-dark-card" data-testid="drive-banner">
@@ -168,7 +194,8 @@ export function LibraryApp({ email }: { email: string }) {
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4" data-testid="shelf">
                 {shown.map((i) => (
                   <li key={i.id}>
-                    <button type="button" onClick={() => setSelected(i.id)} aria-pressed={selected === i.id} className={`w-full rounded-xl p-1.5 text-left hover:bg-white dark:hover:bg-dark-card ${selected === i.id ? "bg-white ring-2 ring-slate dark:bg-dark-card" : ""}`} data-testid="shelf-item">
+                    <button type="button" onClick={() => choose(i.id)} aria-pressed={picking ? picked.has(i.id) : selected === i.id} className={`relative w-full rounded-xl p-1.5 text-left hover:bg-white dark:hover:bg-dark-card ${(picking ? picked.has(i.id) : selected === i.id) ? "bg-white ring-2 ring-slate dark:bg-dark-card" : ""}`} data-testid="shelf-item">
+                      {picking && <span className={`absolute left-2.5 top-2.5 z-10 flex h-5 w-5 items-center justify-center rounded border-2 ${picked.has(i.id) ? "border-slate bg-slate text-white" : "border-slate bg-white"}`} aria-hidden>{picked.has(i.id) && <Check className="h-3.5 w-3.5" />}</span>}
                       <Cover title={i.title} coverUrl={i.coverUrl} kind={i.kind} />
                       <p className="mt-1.5 line-clamp-2 text-sm font-black leading-tight">{i.title}</p>
                       <p className="line-clamp-1 text-xs text-muted">{i.authors.join("; ")}</p>
@@ -180,7 +207,8 @@ export function LibraryApp({ email }: { email: string }) {
               <ul className="divide-y divide-line rounded-xl border border-line bg-white dark:bg-dark-card" data-testid="shelf">
                 {shown.map((i) => (
                   <li key={i.id}>
-                    <button type="button" onClick={() => setSelected(i.id)} className={`flex w-full items-center gap-3 p-2.5 text-left hover:bg-mist dark:hover:bg-dark-bg ${selected === i.id ? "bg-mist dark:bg-dark-bg" : ""}`} data-testid="shelf-item">
+                    <button type="button" onClick={() => choose(i.id)} aria-pressed={picking ? picked.has(i.id) : undefined} className={`flex w-full items-center gap-3 p-2.5 text-left hover:bg-mist dark:hover:bg-dark-bg ${(picking ? picked.has(i.id) : selected === i.id) ? "bg-mist dark:bg-dark-bg" : ""}`} data-testid="shelf-item">
+                      {picking && <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 ${picked.has(i.id) ? "border-slate bg-slate text-white" : "border-slate bg-white"}`} aria-hidden>{picked.has(i.id) && <Check className="h-3.5 w-3.5" />}</span>}
                       <div className="w-9 shrink-0"><Cover title={i.title} coverUrl={i.coverUrl} kind={i.kind} /></div>
                       <span className="min-w-0 flex-1"><span className="block truncate text-sm font-black">{i.title}</span><span className="block truncate text-xs text-muted">{i.authors.join("; ")}{i.year ? ` · ${i.year}` : ""}</span></span>
                       <span className="hidden text-xs font-semibold text-muted sm:block">{KIND_LABEL[i.kind]} · {categoryName(i.category)}</span>
